@@ -12,6 +12,7 @@ Outputs (validation/results/):
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -58,9 +59,12 @@ def expert(name, rows, px):
 def in_statement(r, truth):
     """Truth inside mean ± U, or inside the stated range when not certified."""
     if r.get("certified", True):
-        return abs(r["mean_ecd_nm"] - truth) <= r["expanded_uncertainty_nm"]
-    lo, hi = r["population_mean_range_nm"]
-    return lo <= truth <= hi
+        return float(abs(r["mean_ecd_nm"] - truth) <= r["expanded_uncertainty_nm"])
+    rng = r.get("population_mean_range_nm")
+    if rng is None:  # e.g. too few particles: no claim is made
+        return np.nan
+    lo, hi = rng
+    return float(lo <= truth <= hi)
 
 
 def main():
@@ -93,9 +97,10 @@ def main():
         cert_all, _ = run(images, td / "all", extra)
 
     pi = pd.DataFrame(per_image)
+    pi["in_statement"] = pi.in_statement.astype(float)
     mt = pd.DataFrame(matched)
-    pi.to_csv(OUT / "bam_per_image.csv", index=False)
-    mt.to_csv(OUT / "bam_matched.csv", index=False)
+    pi.to_csv(OUT / f"bam_per_image{os.environ.get('PC_TAG', '')}.csv", index=False)
+    mt.to_csv(OUT / f"bam_matched{os.environ.get('PC_TAG', '')}.csv", index=False)
 
     e_total = []
     for f in images:
@@ -111,7 +116,7 @@ def main():
         f"Pooled difference: {ra['mean_ecd_nm'] - np.mean(e_total):+.2f} nm "
         f"({100 * (ra['mean_ecd_nm'] / np.mean(e_total) - 1):+.2f} %); within U: {abs(ra['mean_ecd_nm'] - np.mean(e_total)) <= ra['expanded_uncertainty_nm']}",
         f"Pooled certified: {ra.get('certified', True)}; expert inside the stated result (mean ± U or range): {in_statement(ra, np.mean(e_total))}",
-        f"Per-image: certified {100 * pi.certified.mean():.0f} %; expert inside the stated result {100 * pi.in_statement.mean():.0f} %; "
+        f"Per-image: certified {100 * pi.certified.mean():.0f} %; no claim (too few) {int(pi.in_statement.isna().sum())}; expert inside the stated result {100 * pi.in_statement.mean():.0f} %; "
         f"inside it among certified images {100 * pi[pi.certified].in_statement.mean():.0f} % (n={int(pi.certified.sum())})",
         f"Budget: " + ", ".join(f"{t['source']} {t['u_nm']:.2f}" for t in cert_all["uncertainty_budget"]),
         f"Dominant source: {cert_all['dominant_source']}",
@@ -125,7 +130,7 @@ def main():
         "Warnings: " + " | ".join(cert_all["warnings"]),
     ]
     txt = "\n".join(lines)
-    (OUT / "bam_summary.txt").write_text(txt, encoding="utf-8")
+    (OUT / f"bam_summary{os.environ.get('PC_TAG', '')}.txt").write_text(txt, encoding="utf-8")
     print(txt)
 
 

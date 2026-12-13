@@ -90,18 +90,107 @@ fn median(mut v: Vec<f32>) -> f32 {
     *x
 }
 
+/// How far each tail of the histogram (0.05 % and 99.95 % quantiles)
+/// reaches from the median, i.e. from the background whenever particles
+/// cover less than half the field: (bright reach, dark reach).
+fn tail_reach(data: &[f32]) -> (f32, f32) {
+    let mut v = data.to_vec();
+    let n = v.len();
+    if n == 0 {
+        return (0.0, 0.0);
+    }
+    let k = (n as f64 * 0.0005) as usize;
+    let lo = *v.select_nth_unstable_by(k, |a, b| a.total_cmp(b)).1;
+    let hi = *v.select_nth_unstable_by(n - 1 - k, |a, b| a.total_cmp(b)).1;
+    let med = *v.select_nth_unstable_by(n / 2, |a, b| a.total_cmp(b)).1;
+    (hi - med, med - lo)
+}
+
+/// One tail reaches this many times farther than the other: that side
+/// holds the particles even when Otsu split the background itself.
+const TAIL_ASYMMETRY: f32 = 1.5;
+
 /// Returns (background level, particle level, particles_are_bright).
-/// `force`: None = automatic (particles are the minority class).
+/// `force`: None = automatic. Particles are the minority Otsu class, unless
+/// one histogram tail reaches clearly farther than the other (textured or
+/// mottled backgrounds, where Otsu separates two background phases and the
+/// particles are a small, high-contrast third population); the particles
+/// are then on the far-reaching side. If the particle side is the Otsu
+/// majority while its tail clearly dominates, Otsu split the background:
+/// it is re-run on that side to isolate the particles.
 pub fn levels(data: &[f32], t0: f32, force: Option<bool>) -> (f32, f32, bool) {
-    let above: Vec<f32> = data.iter().copied().filter(|&v| v > t0).collect();
-    let below: Vec<f32> = data.iter().copied().filter(|&v| v <= t0).collect();
-    let bright = force.unwrap_or(above.len() < below.len());
+    let n_above = data.iter().filter(|&&v| v > t0).count();
+    let minority_bright = 2 * n_above < data.len();
+    let (reach_b, reach_d) = tail_reach(data);
+    let dominant = if reach_b > TAIL_ASYMMETRY * reach_d {
+        Some(true)
+    } else if reach_d > TAIL_ASYMMETRY * reach_b {
+        Some(false)
+    } else {
+        None
+    };
+    let bright = force.unwrap_or(dominant.unwrap_or(minority_bright));
+    let mut t = t0;
+    if dominant == Some(bright) && bright != minority_bright {
+        let side: Vec<f32> = data
+            .iter()
+            .copied()
+            .filter(|&v| if bright { v > t0 } else { v <= t0 })
+            .collect();
+        t = otsu(&side);
+    }
+    let above: Vec<f32> = data.iter().copied().filter(|&v| v > t).collect();
+    let below: Vec<f32> = data.iter().copied().filter(|&v| v <= t).collect();
     let (hi, lo) = (median(above), median(below));
     if bright {
         (lo, hi, true)
     } else {
         (hi, lo, false)
     }
+}
+
+/// Detection mask: threshold and hole filling (closed interior regions,
+/// e.g. dark cores of shaded particles, belong to the particle).
+///
+/// A 3x3 closing was also evaluated (bridges one-pixel dark lines inside
+/// textured particles): it lowered confident errors on the expert-mask set
+/// (12 -> 10 of 65 certified) but merged touching particles in dense
+/// aggregates, shifting the BAM TiO2 result away from the manual reference;
+/// hole filling alone is the conservative choice.
+pub fn detection_mask(data: &[f32], w: usize, h: usize, thr: f32, bright: bool) -> Vec<bool> {
+    fill_holes(&mask(data, thr, bright), w, h)
+}
+
+/// Set every background region that does not reach the image border.
+pub fn fill_holes(m: &[bool], w: usize, h: usize) -> Vec<bool> {
+    let mut outside = vec![false; w * h];
+    let mut st: Vec<usize> = (0..w * h)
+        .filter(|&i| {
+            let (x, y) = (i % w, i / w);
+            (x == 0 || y == 0 || x == w - 1 || y == h - 1) && !m[i]
+        })
+        .collect();
+    for &i in &st {
+        outside[i] = true;
+    }
+    while let Some(i) = st.pop() {
+        let (x, y) = (i % w, i / w);
+        for j in [
+            (x > 0).then(|| i - 1),
+            (x + 1 < w).then(|| i + 1),
+            (y > 0).then(|| i - w),
+            (y + 1 < h).then(|| i + w),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if !m[j] && !outside[j] {
+                outside[j] = true;
+                st.push(j);
+            }
+        }
+    }
+    (0..w * h).map(|i| m[i] || !outside[i]).collect()
 }
 
 pub fn mask(data: &[f32], thr: f32, bright: bool) -> Vec<bool> {
@@ -151,4 +240,74 @@ pub fn label_conn(mask: &[bool], w: usize, h: usize, eight: bool) -> (Vec<u32>, 
         }
     }
     (labels, n as usize)
+}
+
+#[cfg(test)]
+mod level_tests {
+    use super::*;
+
+    #[test]
+    fn mottled_background_does_not_flip_polarity() {
+        // 60 % background at 130, 39.8 % dark mottling at 100 (noise ±3) and
+        // 0.2 % bright particles at 250: Otsu separates the two background
+        // phases, and the minority class (mottling) would be taken as the
+        // particles. The bright tail reaches much farther, so it must win.
+        let mut v = Vec::new();
+        for i in 0..100_000u32 {
+            let noise = ((i.wrapping_mul(2_654_435_761) >> 20) % 7) as f32 - 3.0;
+            v.push(
+                match i % 1000 {
+                    0..=1 => 250.0,
+                    2..=399 => 100.0,
+                    _ => 130.0,
+                } + noise,
+            );
+        }
+        let (bg, fg, bright) = levels(&v, otsu(&v), None);
+        assert!(bright, "polarity");
+        assert!(
+            fg > 200.0 && (120.0..140.0).contains(&bg),
+            "bg {bg} fg {fg}"
+        );
+        // Forcing the polarity gives the same levels.
+        assert_eq!(levels(&v, otsu(&v), Some(true)), (bg, fg, true));
+    }
+
+    #[test]
+    fn ordinary_images_keep_the_minority_rule() {
+        // 30 % bright particles at 200 on a 60 background: unchanged.
+        let v: Vec<f32> = (0..10_000)
+            .map(|i| if i % 10 < 3 { 200.0 } else { 60.0 })
+            .collect();
+        assert_eq!(levels(&v, otsu(&v), None), (60.0, 200.0, true));
+        let d: Vec<f32> = v.iter().map(|x| 255.0 - x).collect();
+        assert_eq!(levels(&d, otsu(&d), None), (195.0, 55.0, false));
+    }
+}
+
+#[cfg(test)]
+mod mask_tests {
+    use super::*;
+
+    #[test]
+    fn detection_mask_fills_holes() {
+        // A 20x20 bright square with a 3x3 dark hole: one solid object.
+        let (w, h) = (40, 40);
+        let data: Vec<f32> = (0..w * h)
+            .map(|i| {
+                let (x, y) = (i % w, i / w);
+                let inside = (10..30).contains(&x) && (10..30).contains(&y);
+                let hole = (14..17).contains(&x) && (14..17).contains(&y);
+                if inside && !hole {
+                    200.0
+                } else {
+                    10.0
+                }
+            })
+            .collect();
+        let m = detection_mask(&data, w, h, 100.0, true);
+        let (_, n) = label(&m, w, h);
+        assert_eq!(n, 1);
+        assert_eq!(m.iter().filter(|&&b| b).count(), 400);
+    }
 }

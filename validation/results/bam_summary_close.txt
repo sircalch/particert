@@ -1,0 +1,13 @@
+Images: 40   options: (defaults)
+Pooled PartiCert: NOT CERTIFIED (size-selective capture). Mean ECD of the captured particles = 249.37 nm; population mean estimated between 194.0 and 282.7 nm (raw and capture-weighted means ± U without the selection term); N = 816 particles in 40 image(s)
+Pooled expert mean ECD: 178.58 nm (N = 5581)
+Pooled difference: +70.79 nm (+39.64 %); within U: False
+Pooled certified: False; expert inside the stated result (mean ± U or range): 0.0
+Per-image: certified 0 %; no claim (too few) 5; expert inside the stated result 69 %; inside it among certified images nan % (n=0)
+Budget: sampling 4.49, edge_criterion 0.38, calibration 4.99, blur_correction 0.20, particle_splitting 4.52, selection_bias 12.69, touching_particles 14.06, diameter_definition 3.77, border_exclusion 0.87
+Dominant source: touching_particles
+Particles found / expert: 816 / 5581
+Per-image coverage of expert mean by PartiCert ± U: 35 %
+Matched particles: 791  ECD rel. diff median +3.51 %, IQR +0.3 .. +13.0 %, r = 0.673
+Matched isolated particles: median ECD diff +3.31 % (n=86); touching: +3.53 % (n=705)
+Warnings: 60 % of objects were excluded as aggregates/touching particles; the result may be biased towards isolated particles | 7 detected objects were rejected as not distinguishable from background noise or texture (Rose criterion: contrast / noise x sqrt(area) < 5) | 332 small segments were excluded as watershed fragments of larger particles (smaller than 15 % of the largest segment in the same agglomerate) | size-selective capture: spikes of 358 nm were recovered 1.9x as often as spikes of 121 nm (D90 vs D10); the mean of the captured particles is biased and the result is NOT certified — trace the particles with another tool and use --masks | 188 particles touching the image border were excluded; the mean is corrected for this (Miles–Lantuéjoul)

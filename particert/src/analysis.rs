@@ -16,6 +16,9 @@ use std::path::{Path, PathBuf};
 pub const CERTIFICATE_SCHEMA_VERSION: &str = "1.0";
 /// Monte Carlo draws for the GUM framework check.
 const MC_DRAWS: usize = 20_000;
+/// Below this many measured particles the sampling term (bootstrap) and
+/// the coverage factor are not reliable, and no result is certified.
+pub const MIN_CERTIFIED_PARTICLES: usize = 30;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub struct Analysis {
@@ -288,6 +291,18 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             100.0 * agg_frac
         ));
     }
+    let n_undet: usize = results.iter().map(|r| r.n_undetectable).sum();
+    if n_undet > 0 {
+        warnings.push(format!(
+            "{n_undet} detected objects were rejected as not distinguishable from background noise or texture (Rose criterion: contrast / noise x sqrt(area) < {})",
+            crate::local::ROSE_K
+        ));
+    }
+    if n < MIN_CERTIFIED_PARTICLES {
+        warnings.push(format!(
+            "only {n} particles: at least {MIN_CERTIFIED_PARTICLES} are required for a certified result"
+        ));
+    }
     if n_frag > 0 {
         warnings.push(format!(
             "{n_frag} small segments were excluded as watershed fragments of larger particles (smaller than {:.0} % of the largest segment in the same agglomerate)",
@@ -329,6 +344,14 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             warnings.push(format!(
                 "size-selective capture: spikes of {:.0} nm were recovered {:.1}x as often as spikes of {:.0} nm (D90 vs D10); the mean of the captured particles is biased and the result is NOT certified — trace the particles with another tool and use --masks",
                 s.d90, s.ratio, s.d10
+            ));
+        } else if (s.ratio_ci.0 > 1.0 || s.ratio_ci.1 < 1.0)
+            && s.ratio <= 1.5
+            && s.ratio >= 1.0 / 1.5
+        {
+            warnings.push(format!(
+                "moderate size-selective capture: capture ratio D90/D10 = {:.2} (95 % interval {:.2}-{:.2}) excludes 1 but is within the 1.5 certification limit; its effect on the mean is carried by the selection_bias term",
+                s.ratio, s.ratio_ci.0, s.ratio_ci.1
             ));
         } else if s.ratio > 1.5 || s.ratio < 1.0 / 1.5 {
             warnings.push(format!(
@@ -391,6 +414,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         "external_masks": p.masks_dir.is_some(),
         "feret_correction_px": crate::measure::FERET_CORRECTION_PX,
     });
+    let too_few = n < MIN_CERTIFIED_PARTICLES;
     let selective = sel.as_ref().map(|s| s.selective).unwrap_or(false);
     let u_rest = k_cov
         * terms
@@ -409,6 +433,11 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "NOT CERTIFIED (size-selective capture). Mean ECD of the captured particles = {:.2} nm; population mean estimated between {lo:.1} and {hi:.1} nm (raw and capture-weighted means ± U without the selection term); N = {n} particles in {n_img} image(s)",
             m
         )
+    } else if too_few {
+        format!(
+            "NOT CERTIFIED (too few particles). Mean ECD = {:.2} nm; U = {:.2} nm (k = {:.2}) from only {n} particles (at least {MIN_CERTIFIED_PARTICLES} are required); N = {n} particles in {n_img} image(s)",
+            m, big_u, k_cov
+        )
     } else if !incomplete.is_empty() {
         format!(
             "NOT CERTIFIED (incomplete uncertainty budget). Mean ECD = {:.2} nm; U = {:.2} nm (k = {:.2}) covers only the evaluated terms; N = {n} particles in {n_img} image(s)",
@@ -420,7 +449,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             m, big_u, k_cov
         )
     };
-    let certified = !selective && incomplete.is_empty();
+    let certified = !selective && !too_few && incomplete.is_empty();
     let core = json!({
         "tool": "PartiCert", "version": VERSION, "schema_version": CERTIFICATE_SCHEMA_VERSION,
         "measurand": if p.border_correction { "number-weighted arithmetic mean equivalent circular diameter (ECD) of the isolated particles, corrected for border exclusion (Miles–Lantuéjoul)" } else { "arithmetic mean equivalent circular diameter (ECD) of isolated particles not touching the image border" },
@@ -458,7 +487,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "images_needed": if cluster { Some(img_req) } else { None },
             "note": "assumes the same per-image particle density and variability"
         },
-        "excluded": {"touching_border": n_edge, "aggregates": n_agg, "fragments": n_frag},
+        "excluded": {"touching_border": n_edge, "aggregates": n_agg, "fragments": n_frag, "undetectable": n_undet},
         "resolution": {"effective_blur_sigma_px_median": bl.sigma_median_px,
                        "mean_blur_correction_nm": bl.mean_corr_nm,
                        "particles_not_blur_corrected": bl.n_uncorrected},

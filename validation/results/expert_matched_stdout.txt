@@ -1,0 +1,160 @@
+  1/153 included   264 matched     0 expert    23
+  2/153 included   351 matched    11 expert    46
+  3/153 included   149 matched   131 expert   373
+  4/153 included     6 matched     5 expert    37
+  5/153 included    16 matched    16 expert    21
+  6/153 included   243 matched   238 expert   291
+  7/153 included    20 matched    14 expert    27
+  8/153 included     7 matched     3 expert     6
+  9/153 included    14 matched    14 expert    17
+ 10/153 included    37 matched    27 expert    59
+ 11/153 included    19 matched    19 expert    30
+ 12/153 included    46 matched    33 expert    55
+ 13/153 included    84 matched    81 expert   113
+ 14/153 included     6 matched     6 expert    10
+ 15/153 included    13 matched     0 expert    35
+ 16/153 included     5 matched     0 expert   152
+ 17/153 included     3 matched     0 expert    16
+ 18/153 included    39 matched    22 expert    47
+ 19/153 included    56 matched    20 expert   105
+ 20/153 included    19 matched    16 expert    72
+ 21/153 included    31 matched    25 expert    42
+ 22/153 included    20 matched    20 expert    22
+error: only 1 measurable particles found; check polarity, pixel size or min area
+ 24/153 included    38 matched    29 expert    38
+ 25/153 included    32 matched    32 expert    41
+ 26/153 included    51 matched    44 expert    79
+ 27/153 included    35 matched    30 expert    52
+ 28/153 included    43 matched    38 expert    73
+ 29/153 included     6 matched     6 expert     7
+ 30/153 included    55 matched    54 expert    77
+ 31/153 included   376 matched    15 expert    36
+ 32/153 included    91 matched    75 expert   379
+ 33/153 included   166 matched   141 expert   181
+ 34/153 included     9 matched     9 expert    18
+ 35/153 included     4 matched     0 expert    10
+ 36/153 included    17 matched    17 expert    53
+ 37/153 included    10 matched    10 expert    48
+ 38/153 included    48 matched    48 expert    68
+ 39/153 included    16 matched     8 expert    40
+ 40/153 included    77 matched    75 expert    87
+ 41/153 included    52 matched    46 expert    84
+ 42/153 included   131 matched    60 expert    88
+ 43/153 included   320 matched    13 expert    49
+ 44/153 included   252 matched   222 expert   359
+ 45/153 included     8 matched     8 expert    12
+ 46/153 included   234 matched   232 expert   251
+error: only 0 measurable particles found; check polarity, pixel size or min area
+ 48/153 included    21 matched    12 expert    31
+ 49/153 included    81 matched    81 expert    85
+ 50/153 included    36 matched    11 expert    36
+ 51/153 included    13 matched    10 expert    17
+ 52/153 included    15 matched    14 expert    20
+ 53/153 included   126 matched   107 expert   239
+ 54/153 included    33 matched    33 expert    75
+ 55/153 included    20 matched    16 expert    77
+ 56/153 included   176 matched   173 expert   227
+ 57/153 included    22 matched    22 expert    25
+ 58/153 included    19 matched    19 expert    30
+ 59/153 included     4 matched     4 expert    43
+ 60/153 included    13 matched     6 expert    67
+ 61/153 included    60 matched    40 expert    58
+ 62/153 included    13 matched    12 expert    19
+error: only 0 measurable particles found; check polarity, pixel size or min area
+ 64/153 included   396 matched     3 expert    22
+ 65/153 included   164 matched   112 expert   172
+ 66/153 included     9 matched     9 expert    10
+ 67/153 included   119 matched   118 expert   138
+ 68/153 included    50 matched    11 expert    58
+ 69/153 included    23 matched    23 expert    40
+ 70/153 included    17 matched    13 expert    19
+ 71/153 included  1298 matched   656 expert  1439
+ 72/153 included    23 matched    21 expert    36
+ 73/153 included    73 matched     0 expert    52
+ 74/153 included    28 matched    28 expert    32
+ 75/153 included    18 matched     4 expert    26
+ 76/153 included    35 matched    31 expert   138
+ 77/153 included    11 matched    11 expert    16
+ 78/153 included    90 matched    83 expert   174
+error: only 0 measurable particles found; check polarity, pixel size or min area
+ 80/153 included    54 matched    27 expert   170
+ 81/153 included    28 matched    28 expert    36
+ 82/153 included    45 matched    29 expert    60
+ 83/153 included    66 matched    63 expert    80
+ 84/153 included    34 matched    26 expert    46
+ 85/153 included    11 matched     8 expert    23
+ 86/153 included    10 matched     6 expert    44
+ 87/153 included    90 matched    86 expert   142
+ 88/153 included    27 matched    15 expert    25
+ 89/153 included    28 matched    24 expert    40
+ 90/153 included    19 matched     5 expert    21
+ 91/153 included   114 matched   112 expert   126
+ 92/153 included  2863 matched    14 expert    23
+ 93/153 included   125 matched    18 expert   141
+ 94/153 included    40 matched    40 expert    50
+ 95/153 included   126 matched    94 expert   181
+ 96/153 included    17 matched    11 expert    21
+ 97/153 included     5 matched     5 expert    14
+ 98/153 included    97 matched    97 expert   170
+ 99/153 included     3 matched     1 expert     6
+error: only 0 measurable particles found; check polarity, pixel size or min area
+101/153 included    13 matched    13 expert    22
+102/153 included    21 matched    21 expert    67
+103/153 included    26 matched    12 expert    30
+104/153 included   136 matched   119 expert   271
+105/153 included    30 matched    26 expert    39
+106/153 included   299 matched   235 expert   507
+107/153 included   152 matched   103 expert   190
+108/153 included   417 matched   192 expert   309
+109/153 included    10 matched     6 expert    23
+110/153 included   876 matched   876 expert   936
+111/153 included    11 matched     7 expert    12
+112/153 included    25 matched    16 expert   293
+113/153 included   125 matched   124 expert   141
+114/153 included    12 matched     6 expert   185
+115/153 included    12 matched     5 expert    13
+116/153 included     7 matched     7 expert     8
+117/153 included    16 matched    16 expert    21
+118/153 included     8 matched     8 expert   106
+119/153 included   120 matched    40 expert    61
+120/153 included   115 matched    25 expert    39
+121/153 included    44 matched    19 expert    39
+122/153 included    52 matched    28 expert    50
+123/153 included   772 matched   308 expert   848
+124/153 included   136 matched   129 expert   155
+125/153 included    71 matched     2 expert    14
+126/153 included    14 matched    14 expert    24
+127/153 included    47 matched     0 expert   333
+128/153 included     7 matched     7 expert    16
+129/153 included     7 matched     6 expert     8
+130/153 included   147 matched    37 expert    62
+131/153 included    41 matched    19 expert    37
+132/153 included   349 matched   307 expert   857
+133/153 included   118 matched   107 expert   140
+134/153 included    12 matched    12 expert    21
+135/153 included   555 matched    10 expert    32
+136/153 included    35 matched    34 expert    41
+137/153 included   100 matched   100 expert   147
+138/153 included    14 matched     8 expert    18
+139/153 included   249 matched   249 expert   283
+error: only 1 measurable particles found; check polarity, pixel size or min area
+141/153 included    11 matched    11 expert    17
+142/153 included    55 matched    53 expert    77
+143/153 included    22 matched     5 expert    24
+144/153 included    63 matched    61 expert   264
+145/153 included    16 matched    15 expert    30
+146/153 included   283 matched   246 expert   285
+147/153 included     3 matched     3 expert     4
+148/153 included    29 matched    20 expert    33
+149/153 included    32 matched    24 expert    49
+150/153 included   106 matched   101 expert   147
+151/153 included    54 matched    54 expert    72
+152/153 included   106 matched   106 expert   117
+153/153 included    47 matched    32 expert    68
+
+matched particles: 8289; ECD ratio own/expert median 0.859 (IQR 0.775-0.921); difference median -2.28 px
+included PartiCert objects without an expert match (IoU >= 0.5): 49.3 %
+  expert ECD   0-  8 px: n=  387 median diff -1.50 px
+  expert ECD   8- 15 px: n= 2407 median diff -1.76 px
+  expert ECD  15- 30 px: n= 4256 median diff -2.94 px
+  expert ECD  30-inf px: n= 1239 median diff -2.99 px

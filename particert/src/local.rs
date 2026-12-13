@@ -18,6 +18,11 @@ fn quantile(mut v: Vec<f32>, q: f64) -> f32 {
     v[lo] + (v[hi] - v[lo]) * (pos - lo as f64) as f32
 }
 
+/// Rose criterion (Rose 1948): an object is detectable when its contrast
+/// over the background noise, times the square root of its area in pixels,
+/// is at least 5.
+pub const ROSE_K: f64 = 5.0;
+
 pub struct LocalResult {
     /// One entry per edge fraction; None when the contour leaked into the
     /// background (threshold not separable locally).
@@ -26,6 +31,10 @@ pub struct LocalResult {
     pub nominal_pixels: Option<Vec<usize>>,
     pub bg: f32,
     pub peak: f32,
+    /// |peak - bg| / sigma_bg * sqrt(area): the Rose detectability of the
+    /// object (sigma_bg: robust SD of the surrounding background; infinite
+    /// when the background is noiseless).
+    pub rose: f64,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -98,10 +107,17 @@ pub fn local_sweep(
             }
         }
     }
-    let bg = if bgv.len() >= 8 {
-        quantile(bgv, 0.5)
+    let (bg, sigma_bg) = if bgv.len() >= 8 {
+        let med = quantile(bgv.clone(), 0.5);
+        let mad = quantile(bgv.iter().map(|v| (v - med).abs()).collect(), 0.5);
+        (med, 1.4826 * mad as f64)
     } else {
-        global_bg
+        (global_bg, 0.0)
+    };
+    let rose = if sigma_bg > 0.0 {
+        (peak - bg).abs() as f64 / sigma_bg * (pix.len() as f64).sqrt()
+    } else {
+        f64::INFINITY
     };
     let seed = *pix
         .iter()
@@ -191,6 +207,51 @@ pub fn local_sweep(
                     }
                 }
             }
+            // Fill holes: background pixels of the window that cannot be
+            // reached from the window's border without crossing the
+            // particle (shaded or textured interiors). ECD is the projected
+            // area, holes included.
+            let bh = by1 - by0 + 1;
+            let mut outside = vec![false; bw * bh];
+            let mut st: Vec<usize> = (0..bw * bh)
+                .filter(|&k| {
+                    let (x, y) = (k % bw, k / bw);
+                    (x == 0 || y == 0 || x == bw - 1 || y == bh - 1) && !mask[k]
+                })
+                .collect();
+            for &k in &st {
+                outside[k] = true;
+            }
+            while let Some(k) = st.pop() {
+                let (x, y) = (k % bw, k / bw);
+                let mut go = |nk: usize| {
+                    if !mask[nk] && !outside[nk] {
+                        outside[nk] = true;
+                        st.push(nk);
+                    }
+                };
+                if x > 0 {
+                    go(k - 1);
+                }
+                if x + 1 < bw {
+                    go(k + 1);
+                }
+                if y > 0 {
+                    go(k - bw);
+                }
+                if y + 1 < bh {
+                    go(k + bw);
+                }
+            }
+            for k in 0..bw * bh {
+                if !mask[k] && !outside[k] {
+                    let j = (by0 + k / bw) * w + bx0 + k % bw;
+                    if labels[j] == 0 || labels[j] == lab {
+                        mask[k] = true;
+                        list.push(j);
+                    }
+                }
+            }
             let q = measure_region(&list, w, h, lab, |j| {
                 let (x, y) = (j % w, j / w);
                 in_box(x, y) && mask[idx(x, y)]
@@ -205,5 +266,77 @@ pub fn local_sweep(
         nominal_pixels,
         bg,
         peak,
+        rose,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::segment::{label, mask};
+
+    #[test]
+    fn hollow_particle_is_measured_with_its_hole() {
+        // Bright annulus (r 6..14 px) with a dark centre at background level.
+        let (w, h) = (80, 80);
+        let data: Vec<f32> = (0..w * h)
+            .map(|i| {
+                let d = (((i % w) as f64 - 40.0).powi(2) + ((i / w) as f64 - 40.0).powi(2)).sqrt();
+                if (6.0..=14.0).contains(&d) {
+                    200.0
+                } else {
+                    20.0
+                }
+            })
+            .collect();
+        let img = GrayImage { w, h, data };
+        let (lab, n) = label(&mask(&img.data, 110.0, true), w, h);
+        assert_eq!(n, 1);
+        let pix: Vec<usize> = (0..w * h).filter(|&i| lab[i] == 1).collect();
+        let r = local_sweep(&img, &lab, 1, &pix, true, &[0.5], 20.0, None);
+        let q = r.per_fraction[0].as_ref().unwrap();
+        let disk = std::f64::consts::PI * 14.0 * 14.0;
+        assert!(
+            (q.area_px as f64 - disk).abs() / disk < 0.05,
+            "area {} vs {disk}",
+            q.area_px
+        );
+    }
+}
+
+#[cfg(test)]
+mod rose_tests {
+    use super::*;
+    use crate::segment::label;
+
+    fn noisy(contrast: f32, r: f64, seed: u64) -> (GrayImage, Vec<u32>, Vec<usize>) {
+        let (w, h) = (64, 64);
+        let mut rng = crate::stats::Rng::new(seed);
+        let data: Vec<f32> = (0..w * h)
+            .map(|i| {
+                let d = (((i % w) as f64 - 32.0).powi(2) + ((i / w) as f64 - 32.0).powi(2)).sqrt();
+                let n = ((rng.next_u64() >> 40) as f32 / (1u64 << 24) as f32 - 0.5) * 2.0 * 17.3;
+                100.0 + n + if d <= r { contrast } else { 0.0 }
+            })
+            .collect();
+        let core: Vec<bool> = (0..w * h)
+            .map(|i| {
+                (((i % w) as f64 - 32.0).powi(2) + ((i / w) as f64 - 32.0).powi(2)).sqrt() <= r
+            })
+            .collect();
+        let (lab, _) = label(&core, w, h);
+        let pix = (0..w * h).filter(|&i| lab[i] == 1).collect();
+        (GrayImage { w, h, data }, lab, pix)
+    }
+
+    #[test]
+    fn rose_separates_particles_from_noise() {
+        // Noise SD 10 (uniform ±17.3). A 10 px radius particle with
+        // contrast 30 has Rose ~ 3 x 17.7 = 53; a 2 px speck at contrast 3
+        // has Rose ~ 0.3 x 3.5 ~ 1.
+        let (img, lab, pix) = noisy(30.0, 10.0, 1);
+        assert!(local_sweep(&img, &lab, 1, &pix, true, &[0.5], 100.0, None).rose > 20.0);
+        let (img, lab, pix) = noisy(3.0, 2.0, 2);
+        assert!(local_sweep(&img, &lab, 1, &pix, true, &[0.5], 100.0, None).rose < ROSE_K);
     }
 }

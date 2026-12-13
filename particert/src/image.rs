@@ -3,9 +3,10 @@
 
 use crate::image_io::{load_tiff, LoadedImage};
 use crate::local::local_sweep;
+use crate::local::ROSE_K;
 use crate::measure::{pixel_lists, Particle};
 use crate::params::{Params, Polarity};
-use crate::segment::{gaussian_blur, label, levels, mask, otsu};
+use crate::segment::{detection_mask, gaussian_blur, label, levels, otsu};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +29,8 @@ pub(crate) struct ImageResult {
     pub(crate) level_fg: f32,
     /// Detected objects whose local contour could not be closed.
     pub(crate) n_leaked: usize,
+    /// Own-segmentation objects rejected by the Rose criterion.
+    pub(crate) n_undetectable: usize,
     /// Per detected particle, one measurement per edge fraction.
     pub(crate) comps: Vec<Vec<Option<Particle>>>,
     /// Per particle: (effective blur sigma px, diameter correction px).
@@ -291,7 +294,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         (bo, fi, bright, lab, n, format!("external labels: {src}"))
     } else {
         let (bg, fg, bright) = levels(&img.data, t0, force);
-        let detect = mask(&img.data, bg + 0.5 * (fg - bg), bright);
+        let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
         let (lab, n) = own_labels(&detect, img.w, img.h, p);
         let s = if p.split_touching {
             "PartiCert (local threshold + watershed)"
@@ -302,18 +305,23 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     };
     let pix = pixel_lists(&lab, n);
     let min_area = p.min_area_px.max(1);
-    let detect = mask(&img.data, bg + 0.5 * (fg - bg), bright);
+    let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
     let (rel, f_contact) = if clip.is_none() {
         rel_sizes(&detect, &pix, img.w, img.h, min_area)
     } else {
         (vec![f64::INFINITY; n + 1], 0.0)
     };
     let keep_pix = p.save_masks || (p.selection_test && clip.is_none());
-    let (comps, nominal_pix): (Vec<Sweep>, Vec<Option<Vec<usize>>>) = (1..=n)
+    let swept: Vec<Option<(Sweep, Option<Vec<usize>>)>> = (1..=n)
         .into_par_iter()
         .filter(|&l| pix[l].len() >= min_area)
         .map(|l| {
             let r = local_sweep(&img, &lab, l as u32, &pix[l], bright, &fracs, bg, clip);
+            // Own segmentation: objects that fail the Rose criterion cannot
+            // be told apart from background noise or texture.
+            if clip.is_none() && r.rose < ROSE_K {
+                return None;
+            }
             let c: Vec<Option<Particle>> = r
                 .per_fraction
                 .into_iter()
@@ -324,15 +332,18 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
                     })
                 })
                 .collect();
-            (c, if keep_pix { r.nominal_pixels } else { None })
+            Some((c, if keep_pix { r.nominal_pixels } else { None }))
         })
-        .unzip();
+        .collect();
+    let n_undetectable = swept.iter().filter(|s| s.is_none()).count();
+    let (comps, nominal_pix): (Vec<Sweep>, Vec<Option<Vec<usize>>>) =
+        swept.into_iter().flatten().unzip();
     let n_leaked = comps.iter().filter(|c| c[NOMINAL].is_none()).count();
 
     // Splitting sensitivity: re-segment with a stricter and a looser neck
     // criterion and keep the raw 50 % ECDs (nm) of the included particles.
     let alt_split: Vec<Vec<f64>> = if p.split_touching && clip.is_none() && p.neck_range > 0.0 {
-        let detect = mask(&img.data, bg + 0.5 * (fg - bg), bright);
+        let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
         [p.neck_ratio - p.neck_range, p.neck_ratio + p.neck_range]
             .iter()
             .map(|&nr| {
@@ -344,7 +355,10 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
                     .into_par_iter()
                     .filter(|&l| pix2[l].len() >= min_area)
                     .filter_map(|l| {
-                        local_sweep(&img, &lab2, l as u32, &pix2[l], bright, &[0.5], bg, None)
+                        let r =
+                            local_sweep(&img, &lab2, l as u32, &pix2[l], bright, &[0.5], bg, None);
+                        (r.rose >= ROSE_K)
+                            .then_some(r)?
                             .per_fraction
                             .pop()
                             .flatten()
@@ -376,6 +390,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         level_bg: bg,
         level_fg: fg,
         n_leaked,
+        n_undetectable,
         comps,
         blur,
         nominal_pix,
@@ -406,7 +421,7 @@ pub(crate) fn nominal_particles(
     let img = gaussian_blur(raw, p.sigma);
     let t0 = otsu(&img.data);
     let (bg, fg, bright) = levels(&img.data, t0, Some(bright));
-    let detect = mask(&img.data, bg + 0.5 * (fg - bg), bright);
+    let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
     let (lab, n) = own_labels(&detect, img.w, img.h, p);
     let pix = pixel_lists(&lab, n);
     let min_area = p.min_area_px.max(1);
@@ -415,7 +430,9 @@ pub(crate) fn nominal_particles(
         .into_par_iter()
         .filter(|&l| pix[l].len() >= min_area)
         .filter_map(|l| {
-            local_sweep(&img, &lab, l as u32, &pix[l], bright, &[0.5], bg, None)
+            let r = local_sweep(&img, &lab, l as u32, &pix[l], bright, &[0.5], bg, None);
+            (r.rose >= ROSE_K)
+                .then_some(r)?
                 .per_fraction
                 .pop()
                 .flatten()

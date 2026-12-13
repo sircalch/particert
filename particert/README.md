@@ -37,8 +37,15 @@ Warnings:
    It removes the instrument databar automatically (from FEI metadata or by detecting
    the dark band). You can also give the pixel size by hand; if it disagrees with the
    metadata, the calibration uncertainty is enlarged.
-2. **Local 50 % edge per particle**: each particle gets its own background and plateau
-   level, so uneven illumination and small, blurred particles are not biased.
+2. **Detection, then a local 50 % edge per particle**. Polarity (bright or dark
+   particles) is decided from the intensity histogram: the side whose tail reaches
+   much further from the median (≥ 1.5×) holds the particles; otherwise the minority
+   side does. `--polarity` overrides it. Closed interior regions, such as the dark
+   cores of shaded particles, are filled. Each particle then gets its own background
+   (median of a surrounding ring) and plateau level, so uneven illumination and
+   small, blurred particles are not biased. Objects that are not distinguishable from
+   background noise or texture are rejected by the Rose criterion
+   (contrast / σ_background × √area ≥ 5) and counted in `excluded.undetectable`.
 3. **Measures the blur from the data**: the contour is swept from 35 % to 65 % of
    the local contrast. For a Gaussian-blurred edge this gives the effective blur σ of
    every particle. It is used to correct the known inward shift of blurred convex
@@ -86,6 +93,9 @@ Warnings:
    A result is also **not certified** when a budget term cannot be evaluated (for
    example, particles too small to be measured across the whole edge sweep):
    `result.budget_complete` is then false and a warning names the missing term.
+   With fewer than 30 measured particles no certificate is issued at all
+   ("NOT CERTIFIED (too few particles)"): the mean is shown, but no interval is
+   claimed.
    Parameters outside their valid range and images with NaN/infinite pixels are
    rejected with an error.
 8. **Certificate**: `certificate.json` holds the inputs (SHA-256 of every image),
@@ -98,17 +108,28 @@ Warnings:
 The question tested is whether *mean ± U* contains the true mean about 95 % of the time.
 Each sample is three 1024² images with lognormal particles, PSF blur, noise and a
 random 2 % calibration error. See [`../validation/coverage_test.py`](https://github.com/sircalch/particert/blob/main/validation/coverage_test.py).
-40 independent samples per scenario (with the selection test; the earlier 100-sample run without it gave 94/98/100/95/91 % coverage):
+40 independent samples per scenario (with 40 samples, 35–40 covered is
+consistent with a true 95 %; the earlier 100-sample run of the first five
+scenarios gave 94/98/100/95/91 %):
 
 | scenario | particles/sample | PartiCert coverage | mean ± 2·SEM coverage | PartiCert rel. U | bias | z-SD | selection flagged |
 |---|---|---|---|---|---|---|---|
-| clean, ~20 px particles | 331 | **97.5 %** | 50 % | 4.4 % | −0.4 % | 1.07 | 0 % |
-| blurry (PSF σ 2.5 px) | 330 | **97.5 %** | 50 % | 5.0 % | −0.8 % | 0.89 | 0 % |
-| small, ~7 px particles | 581 | **100 %** | 53 % | 14.4 % | −0.2 % | 0.30 | 0 % |
-| touching (≤ 20 % overlap) | 1230 | **97.5 %** | 30 % | 4.5 % | −0.4 % | 1.02 | 0 % |
-| heavily overlapping | 1051 | **95 %** | 15 % | 5.5 % | +2.9 % | 0.59 | 0 % |
+| clean, ~20 px particles | 331 | **97.5 %** | 50 % | 4.5 % | +0.1 % | 1.06 | 0 % |
+| blurry (PSF σ 2.5 px) | 330 | **100 %** | 60 % | 5.0 % | −0.3 % | 0.88 | 0 % |
+| small, ~7 px particles | 581 | **100 %** | 50 % | 14.4 % | −0.1 % | 0.30 | 0 % |
+| touching (≤ 20 % overlap) | 1229 | **97.5 %** | 22.5 % | 4.5 % | +0.2 % | 1.01 | 0 % |
+| heavily overlapping | 1050 | **92.5 %** | 12.5 % | 5.6 % | +3.1 % | 0.60 | 0 % |
+| dark particles (TEM bright field) | 332 | **97.5 %** | 60 % | 4.5 % | +0.1 % | 1.01 | 0 % |
+| polydisperse (GSD 1.5) | 412 | **92.5 %** | 82.5 % | 5.2 % | −1.4 % | 1.11 | 0 % |
+| noisy, low contrast | 324 | **100 %** | 67.5 % | 7.3 % | +0.5 % | 0.59 | 5 % |
+| one image only | 110 | **97.5 %** | 85 % | 5.5 % | +0.1 % | 0.83 | 0 % |
+| ten sparse images | 230 | **97.5 %** | 70 % | 4.8 % | +0.6 % | 0.98 | 0 % |
 
-The selection test raised no false alarm (median capture ratio 1.00–1.19).
+The truth is the mean of the particles actually drawn in the field of view
+(the process truth), not the nominal lognormal mean.
+The selection test raised a false alarm only in 2 of 40 noisy, low-contrast
+samples (median capture ratio 0.74–1.19 across scenarios); a false alarm withholds
+the certificate, it never certifies a wrong result.
 A z-SD near 1 means the stated uncertainty matches the real error. Below 1 the
 statement is conservative, as intended for small particles, which are flagged.
 
@@ -121,14 +142,15 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
 
 | | PartiCert segmentation + selection test | expert masks + PartiCert budget |
 |---|---|---|
-| particles measured / expert | 1101 / 5581 | 5382 / 5581 |
-| pooled result (expert 178.6 nm) | **not certified** (size-selective capture); range 157.7–253.9 nm | 192.8 ± 18.3 nm |
-| expert mean inside the stated result, per image | 82 % (32 of 40 flagged; v0.1.1 without the test: 55 %) | 100 % |
-| per-particle ECD vs expert (median) | +3.2 % (r = 0.62) | +7.4 % (r = 0.98) |
-| dominant source | touching particles | diameter definition |
+| particles measured / expert | 901 / 5581 | 5382 / 5581 |
+| pooled result (expert 178.6 nm) | **not certified** (size-selective capture); range 181.4–271.8 nm (expert 1.6 % below it) | 194.8 ± 18.3 nm |
+| certified images | **0 of 40** (33 flagged for selection, 7 with < 30 particles; v0.2.1: 8 certified, 3 of them wrong) | 38 of 40 |
+| expert mean inside the stated result, per image | 79 % of the 33 stated ranges | 100 % |
+| per-particle ECD vs expert (median) | +3.4 % (r = 0.64) | +7.5 % (r = 0.98) |
+| dominant source | selection bias | diameter definition |
 
 * **Size-selection bias with PartiCert's own segmentation in dense agglomerates.**
-  The particles it accepts are measured well (median +3.2 % vs the expert, the
+  The particles it accepts are measured well (median +3.4 % vs the expert, the
   same edge offset as below), but it accepts large, cleanly separable particles far
   more often than small ones (in a 20-image audit: 44 % of 300–400 nm particles vs
   4 % of 80–120 nm), so the mean of the captured particles is 27 % above the
@@ -136,16 +158,50 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
   D90/D10 = 3.0 on the 40 images; 2.2 on two separate sets of 20, 95 % intervals
   1.7–2.8) and withholds the certificate. It underestimates how strong the selection
   is (spikes are cleaner than real particles), so the capture-weighted mean is not
-  used as a correction. With one image the test still misses some cases: 8 images
-  were certified and 3 of them do not contain the expert mean. For dense
+  used as a correction, and the stated range can still miss (here the pooled range
+  ends 1.6 % above the expert mean). No single image is certified any more (v0.2.1
+  certified 8, and 3 of them missed): images with fewer than 30 particles now get
+  no certificate. For dense
   agglomerates use `--masks` with a better segmentation (e.g. a neural network):
   with the expert's masks the expert mean is inside ± U in every image.
 * A visual audit found that the watershed left small convex pieces of large
   particles that passed the shape filter; v0.1.1 excludes them as fragments
   (segments < 15 % of the largest one in the same agglomerate, `--fragment-ratio`).
 * With the expert's segmentation, the local 50 % physical edge gives diameters
-  **+3.4 % larger** than the manual tracing for isolated particles (median, n = 109).
+  **+3.9 % larger** than the manual tracing for isolated particles (median, n = 109).
   This is a systematic edge-definition difference that usual reports do not show.
+
+## Validation on a second, independent expert set (153 SEM scans)
+
+Data: Possart et al., *SEM Nanoparticle Instance Segmentation Reference Data*
+(Zenodo 10.5281/zenodo.23770920, CC BY 4.0), expert-verified tier: 153 SEM scans of
+varied nanomaterials (from Aversa et al. 2018) with double-annotated, adjudicated
+instance masks. PartiCert's own segmentation and full budget were compared with the
+mean of the expert instances on every scan, with identical settings and no tuning
+to this set. Script: [`../validation/expert_masks_compare.py`](https://github.com/sircalch/particert/blob/main/validation/expert_masks_compare.py).
+
+| | result |
+|---|---|
+| scans analysed | 147 of 153 (6 refused with an error: fewer than 2 measurable particles) |
+| certified | 65 (44 %); the rest withheld (34 size-selective capture, 1 incomplete budget, the others < 30 particles) |
+| expert mean inside mean ± U, certified scans | **53 / 65 = 82 %** (median difference +0.1 %, IQR −5.7 … +3.3 %) |
+| particles per scan, own / expert (certified) | median 0.89 |
+| matched particles (IoU ≥ 0.5) | 8289; own ECD / expert ECD median 0.86 (−2.3 px) |
+
+**This is below the nominal 95 %, and it is the main open limitation.** Of the 12
+certified scans that miss the expert mean, 4 are off by about 10 % with ~50 particles,
+3 by about 20 %, and 5 are gross errors (−27 to −81 %): there the own segmentation
+cuts large, textured or shaded particles into many small objects that each look like
+a clean particle, a failure the spike-in test cannot see (pasted particles are whole).
+On such material use `--masks`. The matched particles show that these annotators
+traced the outer boundary, about 2 px outside PartiCert's 50 % edge (the BAM
+annotators traced 3 % inside it): the size of a particle in an image depends on the
+edge definition, which PartiCert states, while a manual tracing does not.
+
+A 3×3 morphological closing before hole filling was also tested. It reduced the
+certified misses here (12 → 10) but merged touching particles in the dense BAM
+agglomerates and moved that result away from the manual reference, so it was not
+adopted.
 
 Known limitations: classical segmentation struggles with dense agglomerates
 of irregular particles (use `--masks` with a better segmentation). Heavily overlapping

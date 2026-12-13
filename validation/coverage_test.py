@@ -13,6 +13,7 @@ Usage:  python coverage_test.py [n_datasets_per_scenario]
 
 import json
 import subprocess
+import time
 import sys
 import tempfile
 from pathlib import Path
@@ -106,8 +107,26 @@ def run_particert(folder, px_nominal, min_area, out, dark=False):
     cmd = [str(EXE), "analyze", str(folder), "--out", str(out), "--quiet",
            "--pixel-size-nm", f"{px_nominal:.9f}", "--min-area-px", str(min_area),
            "--bootstrap", "1000"] + (["--polarity", "dark"] if dark else [])
-    subprocess.run(cmd, check=True)
+    for attempt in range(4):
+        # Retry only Windows process-launch failures (e.g. 0xC0000142),
+        # never an error reported by PartiCert itself.
+        rc = subprocess.run(cmd).returncode
+        if rc == 0:
+            break
+        if rc < 0xC0000000 or attempt == 3:
+            raise subprocess.CalledProcessError(rc, cmd)
+        time.sleep(2)
     return json.loads((out / "certificate.json").read_text(encoding="utf-8"))
+
+
+def save_rows(rows):
+    import csv
+    name = f"coverage_rows_{sys.argv[3]}.csv" if len(sys.argv) > 3 else "coverage_rows.csv"
+    with open(OUT / name, "w", newline="", encoding="utf-8") as f:
+        keys = sorted({k for r in rows for k in r})
+        w = csv.DictWriter(f, fieldnames=keys)
+        w.writeheader()
+        w.writerows(rows)
 
 
 def main():
@@ -156,13 +175,8 @@ def main():
               f"bias {bias:+5.2f} %  z-sd {z.std(ddof=1):4.2f}  "
               f"selection flagged {np.mean([r['selective'] for r in sub])*100:4.1f} %  "
               f"capture ratio {np.nanmedian([r['capture_ratio'] for r in sub]):.2f}", flush=True)
-    import csv
-    with open(OUT / (f"coverage_rows_{sys.argv[3]}.csv" if len(sys.argv) > 3 else "coverage_rows.csv"), "w", newline="", encoding="utf-8") as f:
-        keys = sorted({k for r in rows for k in r})
-        w = csv.DictWriter(f, fieldnames=keys)
-        w.writeheader()
-        w.writerows(rows)
-
+        save_rows(rows)
+    save_rows(rows)
 
 if __name__ == "__main__":
     main()
