@@ -54,6 +54,13 @@ Warnings:
    particles − 1) for the sampling term and the Type B terms taken as exact; k is never
    below 2. With few images and a dominant sampling term k grows (3 images: up to 4.3).
 
+   The GUM result is then checked by Monte Carlo propagation of the same budget
+   (JCGM 101:2008, §8): 20 000 draws combining the bootstrap sampling deviations
+   (their empirical shape, not a normal), a normal calibration error and the
+   rectangular Type B terms. If mean ± U does not contain the Monte Carlo 95 %
+   interval, U is enlarged until it does, and a warning says so
+   (`monte_carlo_check` in the certificate).
+
    | term | what it captures |
    |---|---|
    | `sampling` | cluster bootstrap over images (between-field variability), or over particles if < 3 images |
@@ -64,6 +71,7 @@ Warnings:
    | `selection_bias` | size-selective capture by the own segmentation (spike-in test, below) |
    | `calibration` | pixel-size (magnification) uncertainty, default 2 % |
    | `diameter_definition` | ECD vs mean Feret diameter |
+   | `border_exclusion` | ±50 % of the Miles–Lantuéjoul correction for particles dropped at the image border (large particles touch it more often; the reported mean is corrected, `--no-border-correction` turns this off) |
 
 7. **Tests its own segmentation for size-selective capture**: clean particles from
    the images are cut out, rescaled to random sizes and pasted back, into

@@ -2,7 +2,8 @@
   "isolated_sem_3img": {
     "budget": {
       "blur_correction": 0.10911344433606378,
-      "calibration": 0.7977695686690632,
+      "border_exclusion": 0.024698158085107193,
+      "calibration": 0.7994807072553342,
       "diameter_definition": 0.15728859049238295,
       "edge_criterion": 0.011968132322417403,
       "particle_splitting": 0.0,
@@ -13,11 +14,16 @@
     "budget_complete": true,
     "capture_ratio": 1.0,
     "certified": true,
-    "combined_standard_uncertainty_nm": 0.9519183890944661,
-    "coverage_factor": 2.0415109442002572,
+    "combined_standard_uncertainty_nm": 0.9536727610077089,
+    "coverage_factor": 2.0408887251214622,
     "dominant_source": "calibration",
-    "expanded_uncertainty_nm": 1.9433518093218314,
-    "mean_ecd_nm": 39.88847843345316,
+    "expanded_uncertainty_nm": 1.946339985396088,
+    "mc_interval_95_nm": [
+      38.06985630751899,
+      41.833641156429394
+    ],
+    "mc_interval_covered": true,
+    "mean_ecd_nm": 39.974035362766706,
     "n_particles": 60,
     "size_selective": false,
     "true_mean_ecd_nm": 39.865321464396
@@ -25,7 +31,8 @@
   "isolated_tem_dark_3img": {
     "budget": {
       "blur_correction": 0.09309147220139487,
-      "calibration": 0.9305184159011946,
+      "border_exclusion": 0.016897953357520763,
+      "calibration": 0.9316891404515607,
       "diameter_definition": 0.15690270833753345,
       "edge_criterion": 0.02018224331337557,
       "particle_splitting": 0.0,
@@ -36,11 +43,16 @@
     "budget_complete": true,
     "capture_ratio": 1.0,
     "certified": true,
-    "combined_standard_uncertainty_nm": 1.0398801082812044,
+    "combined_standard_uncertainty_nm": 1.0410649895807187,
     "coverage_factor": 2.0,
     "dominant_source": "calibration",
-    "expanded_uncertainty_nm": 2.0797602165624087,
-    "mean_ecd_nm": 46.525920795059726,
+    "expanded_uncertainty_nm": 2.0821299791614374,
+    "mc_interval_95_nm": [
+      44.542182256599624,
+      48.580946436908334
+    ],
+    "mc_interval_covered": true,
+    "mean_ecd_nm": 46.584457022578036,
     "n_particles": 48,
     "size_selective": false,
     "true_mean_ecd_nm": 46.54457396634169
@@ -48,7 +60,8 @@
   "no_selection_test": {
     "budget": {
       "blur_correction": 0.10577945525328043,
-      "calibration": 0.8003187606945472,
+      "border_exclusion": 0.00009053579298473276,
+      "calibration": 0.8003250331982814,
       "diameter_definition": 0.18872956085872747,
       "edge_criterion": 0.025497764721348015,
       "particle_splitting": 0.0,
@@ -58,11 +71,16 @@
     "budget_complete": true,
     "capture_ratio": null,
     "certified": true,
-    "combined_standard_uncertainty_nm": 0.8294481286846996,
+    "combined_standard_uncertainty_nm": 0.8294541858472078,
     "coverage_factor": 2.0,
     "dominant_source": "calibration",
-    "expanded_uncertainty_nm": 1.6588962573693993,
-    "mean_ecd_nm": 40.01593803472736,
+    "expanded_uncertainty_nm": 1.6589083716944155,
+    "mc_interval_95_nm": [
+      38.39063999871582,
+      41.644515900882524
+    ],
+    "mc_interval_covered": true,
+    "mean_ecd_nm": 40.01625165991407,
     "n_particles": 60,
     "size_selective": null,
     "true_mean_ecd_nm": 40.0
@@ -70,7 +88,8 @@
   "single_image": {
     "budget": {
       "blur_correction": 0.13911908965864253,
-      "calibration": 0.6421314324497907,
+      "border_exclusion": 0.04403809114439704,
+      "calibration": 0.6451824809030084,
       "diameter_definition": 0.15064205701172903,
       "edge_criterion": 0.030108395993858592,
       "particle_splitting": 0.0,
@@ -81,11 +100,16 @@
     "budget_complete": true,
     "capture_ratio": 1.0,
     "certified": true,
-    "combined_standard_uncertainty_nm": 1.266006662515743,
-    "coverage_factor": 2.0027892807033254,
+    "combined_standard_uncertainty_nm": 1.2683216784909235,
+    "coverage_factor": 2.002470886728366,
     "dominant_source": "sampling",
-    "expanded_uncertainty_nm": 2.5355445729855224,
-    "mean_ecd_nm": 32.10657162248953,
+    "expanded_uncertainty_nm": 2.539777236184529,
+    "mc_interval_95_nm": [
+      29.747209188807005,
+      34.74184217177963
+    ],
+    "mc_interval_covered": true,
+    "mean_ecd_nm": 32.25912404515042,
     "n_particles": 30,
     "size_selective": false,
     "true_mean_ecd_nm": 32.11337386448959
@@ -93,7 +117,8 @@
   "tiny_incomplete": {
     "budget": {
       "blur_correction": 0.0,
-      "calibration": 0.21688310962427074,
+      "border_exclusion": 0.00037201675039952146,
+      "calibration": 0.2169088837007891,
       "diameter_definition": 0.07184999488608532,
       "edge_criterion": 0.0,
       "particle_splitting": 0.0,
@@ -104,11 +129,16 @@
     "budget_complete": false,
     "capture_ratio": 1.0,
     "certified": false,
-    "combined_standard_uncertainty_nm": 0.23898157546937177,
+    "combined_standard_uncertainty_nm": 0.23900525600562558,
     "coverage_factor": 2.0,
     "dominant_source": "calibration",
-    "expanded_uncertainty_nm": 0.47796315093874353,
-    "mean_ecd_nm": 10.844155481213537,
+    "expanded_uncertainty_nm": 0.47801051201125117,
+    "mc_interval_95_nm": [
+      10.378322631170555,
+      11.316733335847086
+    ],
+    "mc_interval_covered": true,
+    "mean_ecd_nm": 10.845444185039455,
     "n_particles": 40,
     "size_selective": false,
     "true_mean_ecd_nm": 10.399999999999993
@@ -116,7 +146,8 @@
   "touching_pairs_4img": {
     "budget": {
       "blur_correction": 0.10769889848535234,
-      "calibration": 0.7274364360366607,
+      "border_exclusion": 0.0058965807310707155,
+      "calibration": 0.7278449631333466,
       "diameter_definition": 0.2842011508250667,
       "edge_criterion": 0.02739868785925617,
       "particle_splitting": 0.005578364790530057,
@@ -127,11 +158,16 @@
     "budget_complete": true,
     "capture_ratio": 1.2667384019879282,
     "certified": true,
-    "combined_standard_uncertainty_nm": 0.8246781553044727,
+    "combined_standard_uncertainty_nm": 0.8250596047471781,
     "coverage_factor": 2.0,
     "dominant_source": "calibration",
-    "expanded_uncertainty_nm": 1.6493563106089455,
-    "mean_ecd_nm": 36.371821801833036,
+    "expanded_uncertainty_nm": 1.6501192094943562,
+    "mc_interval_95_nm": [
+      34.775382238643346,
+      38.01284161360834
+    ],
+    "mc_interval_covered": true,
+    "mean_ecd_nm": 36.39224815666733,
     "n_particles": 98,
     "size_selective": false,
     "true_mean_ecd_nm": 36.35018553448436

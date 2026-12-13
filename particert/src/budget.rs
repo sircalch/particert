@@ -241,6 +241,44 @@ pub(crate) fn splitting(results: &[ImageResult], p: &Params) -> f64 {
     rect(&means).unwrap_or(0.0)
 }
 
+/// Term 5 — Border exclusion. Particles touching the image border are
+/// dropped, and a particle of bounding box w x h is kept only when it falls
+/// in a (W - w - 1)(H - h - 1) window of positions, so large particles are
+/// under-represented. The Miles–Lantuéjoul estimator weights each kept
+/// particle by the inverse of that window (Horvitz–Thompson), which is
+/// unbiased for the number-weighted population mean. Returns the correction
+/// (weighted minus plain mean, nm), and its uncertainty (±50 %, rectangular).
+pub(crate) fn border(results: &[ImageResult], p: &Params, m_raw: f64) -> (f64, f64) {
+    if !p.border_correction {
+        return (0.0, 0.0);
+    }
+    let kept: Vec<(f64, f64)> = results
+        .iter()
+        .flat_map(|r| {
+            let (w, h) = (r.loaded.image.w as f64, r.loaded.image.h as f64);
+            r.nominal().filter(|q| included(q, p)).map(move |q| {
+                let win = (w - q.bbox_w_px as f64 - 1.0) * (h - q.bbox_h_px as f64 - 1.0);
+                (q.ecd_px * r.pixel_size_nm, win)
+            })
+        })
+        .collect();
+    let Some(m_ml) = miles_lantuejoul_mean(&kept) else {
+        return (0.0, 0.0);
+    };
+    let delta = m_ml - m_raw;
+    (delta, 0.5 * delta.abs() / SQRT3)
+}
+
+/// Horvitz–Thompson mean of (diameter, window of admissible positions)
+/// pairs: each particle weighted by 1 / window. None when no window is > 0.
+pub(crate) fn miles_lantuejoul_mean(kept: &[(f64, f64)]) -> Option<f64> {
+    let (sw, swd) = kept
+        .iter()
+        .filter(|x| x.1 > 0.0)
+        .fold((0.0, 0.0), |(a, b), &(d, win)| (a + 1.0 / win, b + d / win));
+    (sw > 0.0).then(|| swd / sw)
+}
+
 /// Term 4 — Calibration: relative pixel-size uncertainty, enlarged when a user
 /// value disagrees with the metadata. Returns (u, relative u, discrepancy).
 pub(crate) fn calibration(results: &[ImageResult], p: &Params, m: f64) -> (f64, f64, f64) {
@@ -288,6 +326,78 @@ pub(crate) fn combine(terms: &[Term], u_a: f64, nu_a: f64) -> Combined {
     }
 }
 
+/// Monte Carlo check of the GUM uncertainty framework (JCGM 101:2008, §8).
+///
+/// Each draw adds to the mean: a sampling deviation drawn from the bootstrap
+/// replicates (their empirical shape, not a normal), a normal calibration
+/// error, and a uniform deviation of half-width sqrt(3) u for every other
+/// Type B term (the rectangular distributions the budget assumes). The
+/// probabilistically symmetric 95 % interval of the draws is compared with
+/// mean ± U; the numerical tolerance follows u_c quoted to two significant
+/// digits.
+pub(crate) struct MonteCarlo {
+    pub draws: usize,
+    pub interval: (f64, f64),
+    pub tolerance: f64,
+    /// Both ends agree within the tolerance (JCGM 101 §8 validation).
+    pub validated: bool,
+    /// mean ± U contains the Monte Carlo interval (within the tolerance).
+    pub covered: bool,
+    /// Half-width needed for mean ± U to contain the Monte Carlo interval.
+    pub u_needed: f64,
+}
+
+pub(crate) fn monte_carlo(
+    terms: &[Term],
+    sampling_devs: &[f64],
+    m: f64,
+    big_u: f64,
+    seed: u64,
+    draws: usize,
+) -> MonteCarlo {
+    let mut rng = stats::Rng::new(seed ^ 0x6A09_E667_F3BC_C908);
+    let mut unif = || ((rng.next_u64() >> 11) as f64 + 0.5) / (1u64 << 53) as f64;
+    let uc = terms.iter().map(|t| t.u * t.u).sum::<f64>().sqrt();
+    let mut y: Vec<f64> = (0..draws)
+        .map(|_| {
+            let mut v = m;
+            for t in terms {
+                v += match t.source {
+                    "sampling" if !sampling_devs.is_empty() => {
+                        sampling_devs[((unif() * sampling_devs.len() as f64) as usize)
+                            .min(sampling_devs.len() - 1)]
+                    }
+                    "sampling" | "calibration" => {
+                        // Box-Muller.
+                        let (a, b) = (unif(), unif());
+                        t.u * (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()
+                    }
+                    _ => t.u * SQRT3 * (2.0 * unif() - 1.0),
+                };
+            }
+            v
+        })
+        .collect();
+    y.sort_by(f64::total_cmp);
+    let (lo, hi) = (
+        stats::quantile_sorted(&y, 0.025),
+        stats::quantile_sorted(&y, 0.975),
+    );
+    let tolerance = if uc > 0.0 {
+        0.5 * 10f64.powf(uc.log10().floor() - 1.0)
+    } else {
+        0.0
+    };
+    MonteCarlo {
+        draws,
+        interval: (lo, hi),
+        tolerance,
+        validated: ((m - big_u) - lo).abs() <= tolerance && ((m + big_u) - hi).abs() <= tolerance,
+        covered: lo >= m - big_u - tolerance && hi <= m + big_u + tolerance,
+        u_needed: (m - lo).max(hi - m),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,5 +433,75 @@ mod tests {
         let c = combine(&[t(1.0, "A"), t(5.0, "B")], 1.0, 30.0);
         assert_eq!(c.k, 2.0);
         assert_eq!(c.dominant, "calibration");
+    }
+
+    #[test]
+    fn miles_lantuejoul_removes_border_bias() {
+        // Stationary disks on a large plane, viewed through a 200 x 200 px
+        // frame; a disk is kept when its bounding box does not reach the
+        // frame's outer pixel rows/columns. Diameters 4..60 px, uniform.
+        let mut rng = stats::Rng::new(9);
+        let mut u = || ((rng.next_u64() >> 11) as f64) / (1u64 << 53) as f64;
+        let (fw, n) = (200.0, 400_000);
+        let (mut kept, mut all) = (Vec::new(), 0.0);
+        for _ in 0..n {
+            let d: f64 = 4.0 + 56.0 * u();
+            all += d;
+            let (x, y) = (-80.0 + (fw + 160.0) * u(), -80.0 + (fw + 160.0) * u());
+            let b = d.ceil();
+            let (x0, y0) = ((x - b / 2.0).floor(), (y - b / 2.0).floor());
+            if x0 >= 1.0 && y0 >= 1.0 && x0 + b <= fw - 1.0 && y0 + b <= fw - 1.0 {
+                kept.push((d, (fw - b - 1.0) * (fw - b - 1.0)));
+            }
+        }
+        let truth = all / n as f64;
+        let plain = kept.iter().map(|k| k.0).sum::<f64>() / kept.len() as f64;
+        let ml = miles_lantuejoul_mean(&kept).unwrap();
+        assert!(plain < truth - 2.0, "plain {plain} vs {truth}");
+        assert!((ml - truth).abs() < 0.15, "ML {ml} vs {truth}");
+        assert_eq!(miles_lantuejoul_mean(&[(5.0, 0.0)]), None);
+    }
+
+    fn rect_term(u: f64) -> Term {
+        Term {
+            source: "edge_criterion",
+            kind: "B",
+            u,
+            basis: String::new(),
+        }
+    }
+
+    #[test]
+    fn monte_carlo_matches_known_distributions() {
+        // One normal term: the 95 % interval is ±1.96 u, inside ±2 u.
+        let mc = monte_carlo(&[t(1.0, "B")], &[], 10.0, 2.0, 1, 200_000);
+        assert!(
+            (mc.interval.1 - 10.0 - 1.96).abs() < 0.03,
+            "{:?}",
+            mc.interval
+        );
+        assert!(mc.covered);
+        // One rectangular term: 95 % of a uniform of half-width sqrt(3) u is
+        // ±0.95 sqrt(3) u = ±1.645 u; k = 2 is conservative but covers.
+        let mc = monte_carlo(&[rect_term(1.0)], &[], 0.0, 2.0, 2, 200_000);
+        assert!((mc.interval.1 - 0.95 * SQRT3).abs() < 0.02 && mc.covered && !mc.validated);
+        // A heavy-tailed sampling distribution is not covered by k = 2.
+        let devs: Vec<f64> = (0..1000)
+            .map(|i| if i % 20 == 0 { 8.0 } else { 0.0 })
+            .collect();
+        let mc = monte_carlo(
+            &[Term {
+                source: "sampling",
+                kind: "A",
+                u: 1.7,
+                basis: String::new(),
+            }],
+            &devs,
+            0.0,
+            3.4,
+            3,
+            50_000,
+        );
+        assert!(!mc.covered && mc.u_needed >= 7.9);
     }
 }

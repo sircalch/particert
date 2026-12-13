@@ -20,6 +20,9 @@ pub struct Particle {
     pub feret_min_px: f64,
     pub solidity: f64,
     pub touches_edge: bool,
+    /// Axis-aligned bounding-box size (px), for the border-exclusion correction.
+    pub bbox_w_px: usize,
+    pub bbox_h_px: usize,
     /// Area of this object's segment divided by the area of the largest other
     /// segment in the same detected component (infinite when it is alone).
     /// Very small values mark watershed fragments of a larger particle.
@@ -123,6 +126,7 @@ pub fn measure_region(
 ) -> Particle {
     let area = pix.len();
     let (mut sx, mut sy, mut touches) = (0f64, 0f64, false);
+    let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);
     let mut boundary: Vec<P> = Vec::new();
     for &i in pix {
         let (x, y) = (i % w, i / w);
@@ -130,6 +134,7 @@ pub fn measure_region(
         sy += y as f64;
         let edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
         touches |= edge;
+        (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
         if edge || !member(i - 1) || !member(i + 1) || !member(i - w) || !member(i + w) {
             boundary.push((x as i64, y as i64));
         }
@@ -150,6 +155,8 @@ pub fn measure_region(
             1.0
         },
         touches_edge: touches,
+        bbox_w_px: x1 + 1 - x0.min(x1 + 1),
+        bbox_h_px: y1 + 1 - y0.min(y1 + 1),
         rel_size: f64::INFINITY,
     }
 }

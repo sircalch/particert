@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 
 /// Version of schema/certificate.schema.json that certificates follow.
 pub const CERTIFICATE_SCHEMA_VERSION: &str = "1.0";
+/// Monte Carlo draws for the GUM framework check.
+const MC_DRAWS: usize = 20_000;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub struct Analysis {
@@ -76,12 +78,15 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         ));
     }
     let nominal_summary = stats::summarize(&flat);
-    let m = nominal_summary.mean;
+    // Plain mean of the kept particles, then the border-exclusion correction.
+    let m_raw = nominal_summary.mean;
+    let (border_delta, u_border) = budget::border(&results, p, m_raw);
+    let m = m_raw + border_delta;
 
     let samp = budget::sampling(&groups, p);
     let cluster = samp.cluster;
     let edge = budget::edge(&results, p);
-    let (u_def, m_feret) = budget::definition(&results, p, m);
+    let (u_def, m_feret) = budget::definition(&results, p, m_raw);
     let bl = budget::blur(&results, p);
     let u_touch = budget::touching(&results, p);
     let u_split = budget::splitting(&results, p);
@@ -173,7 +178,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "B",
             s.u,
             format!(
-                "spike-in recovery ({} spikes): raw mean {m:.2} nm vs capture-weighted mean {:.2} nm (1/p, p >= {}); bias not corrected; rectangular",
+                "spike-in recovery ({} spikes): raw mean {m_raw:.2} nm vs capture-weighted mean {:.2} nm (1/p, p >= {}); bias not corrected; rectangular",
                 s.n_spikes, s.corrected, crate::selection::P_FLOOR
             ),
         ));
@@ -195,7 +200,17 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "diameter_definition",
             "B",
             u_def,
-            format!("ECD {m:.3} nm vs mean Feret {m_feret:.3} nm; rectangular"),
+            format!("ECD {m_raw:.3} nm vs mean Feret {m_feret:.3} nm; rectangular"),
+        ));
+    }
+    if p.border_correction {
+        terms.push(term(
+            "border_exclusion",
+            "B",
+            u_border,
+            format!(
+                "Miles–Lantuéjoul correction for particles dropped at the image border: {border_delta:+.3} nm applied (plain mean {m_raw:.3} nm); ±50 % rectangular"
+            ),
         ));
     }
     // Reasons why the budget is incomplete (the result is then not certified).
@@ -219,8 +234,14 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         }
     }
     let comb = budget::combine(&terms, samp.u, samp.nu);
-    let (uc, nu_eff, k_cov, big_u, dominant) =
-        (comb.uc, comb.nu_eff, comb.k, comb.big_u, comb.dominant);
+    let (uc, nu_eff, dominant) = (comb.uc, comb.nu_eff, comb.dominant);
+    // Monte Carlo check of the GUM framework; if mean ± U does not contain
+    // the Monte Carlo 95 % interval, U is enlarged to contain it.
+    let rep_mean = stats::mean(&samp.reps.iter().map(|s| s.mean).collect::<Vec<_>>());
+    let devs: Vec<f64> = samp.reps.iter().map(|s| s.mean - rep_mean).collect();
+    let mc = budget::monte_carlo(&terms, &devs, m, comb.big_u, p.seed, MC_DRAWS);
+    let big_u = if mc.covered { comb.big_u } else { mc.u_needed };
+    let k_cov = if uc > 0.0 { big_u / uc } else { comb.k };
     let u_samp = samp.u;
     let reps = &samp.reps;
     let budget: Vec<Value> = terms
@@ -318,6 +339,12 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     } else if p.selection_test && !external {
         warnings.push("selection test skipped (too few clean particles to use as spikes)".into());
     }
+    if !mc.covered {
+        warnings.push(format!(
+            "the GUM interval (k = {:.2}) did not contain the Monte Carlo 95 % interval; U was enlarged to {:.2} nm (k = {:.2})",
+            comb.k, big_u, k_cov
+        ));
+    }
     for r in &incomplete {
         warnings.push(format!(
             "incomplete uncertainty budget: {r}; the result is NOT certified"
@@ -331,7 +358,12 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     }
     if n_edge > 0 {
         warnings.push(format!(
-            "{n_edge} particles touching the image border were excluded (this slightly favours small particles)"
+            "{n_edge} particles touching the image border were excluded{}",
+            if p.border_correction {
+                "; the mean is corrected for this (Miles–Lantuéjoul)"
+            } else {
+                " (this favours small particles; border correction is off)"
+            }
         ));
     }
 
@@ -353,7 +385,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         "calibration_relative_u": p.cal_rel_u, "edge_fraction_range": p.edge_range,
         "crop_bottom_px": p.crop_bottom, "bootstrap_replicates": p.bootstrap, "seed": p.seed,
         "target_relative_sampling_u": p.target_rel, "aggregate_solidity": p.aggregate_solidity, "fragment_ratio": p.fragment_ratio,
-        "include_definitional": p.include_definitional, "blur_correction": p.blur_correction,
+        "include_definitional": p.include_definitional, "blur_correction": p.blur_correction, "border_correction": p.border_correction,
         "split_touching": p.split_touching, "neck_ratio": p.neck_ratio, "neck_range": p.neck_range,
         "selection_test": p.selection_test, "spike_rounds": p.spike_rounds, "spikes_per_image": p.spikes_per_image,
         "external_masks": p.masks_dir.is_some(),
@@ -367,9 +399,10 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             .map(|t| t.u * t.u)
             .sum::<f64>()
             .sqrt();
-    let range = sel
-        .as_ref()
-        .map(|s| (m.min(s.corrected) - u_rest, m.max(s.corrected) + u_rest));
+    let range = sel.as_ref().map(|s| {
+        let c = s.corrected + border_delta;
+        (m.min(c) - u_rest, m.max(c) + u_rest)
+    });
     let statement = if selective {
         let (lo, hi) = range.unwrap();
         format!(
@@ -390,7 +423,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let certified = !selective && incomplete.is_empty();
     let core = json!({
         "tool": "PartiCert", "version": VERSION, "schema_version": CERTIFICATE_SCHEMA_VERSION,
-        "measurand": "arithmetic mean equivalent circular diameter (ECD) of isolated particles not touching the image border",
+        "measurand": if p.border_correction { "number-weighted arithmetic mean equivalent circular diameter (ECD) of the isolated particles, corrected for border exclusion (Miles–Lantuéjoul)" } else { "arithmetic mean equivalent circular diameter (ECD) of isolated particles not touching the image border" },
         "inputs": inputs, "parameters": params,
         "result": {"mean_ecd_nm": m, "combined_standard_uncertainty_nm": uc,
                    "expanded_uncertainty_nm": big_u, "coverage_factor": k_cov,
@@ -401,6 +434,13 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
                    "population_mean_range_nm": if selective { json!([range.unwrap().0, range.unwrap().1]) } else { Value::Null },
                    "statement": statement},
         "selection_test": sel.as_ref().map(|s| s.json.clone()),
+        "monte_carlo_check": {
+            "method": "JCGM 101:2008 section 8: draws of the budget (bootstrap sampling deviations, normal calibration, rectangular Type B terms); probabilistically symmetric 95 % interval compared with mean ± U",
+            "draws": mc.draws, "interval_95_nm": [mc.interval.0, mc.interval.1],
+            "gum_interval_nm": [m - comb.big_u, m + comb.big_u], "tolerance_nm": mc.tolerance,
+            "gum_validated": mc.validated, "gum_interval_covers": mc.covered,
+            "expanded_uncertainty_enlarged": !mc.covered
+        },
         "uncertainty_budget": budget, "dominant_source": dominant,
         "distribution_nm": {
             "nominal": summary_json(&nominal_summary),

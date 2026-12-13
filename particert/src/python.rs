@@ -7,7 +7,7 @@ use std::path::PathBuf;
 #[pyo3(signature = (paths, out_dir=None, pixel_size_nm=None, polarity="auto", sigma=1.0,
                     min_area_px=20, cal_rel_u=0.02, edge_range=0.15, crop_bottom=0,
                     bootstrap=2000, seed=42, target_rel=0.01, aggregate_solidity=0.95, fragment_ratio=0.15,
-                    include_definitional=true, blur_correction=true,
+                    include_definitional=true, blur_correction=true, border_correction=true,
                     split_touching=true, neck_ratio=0.85, neck_range=0.10, save_masks=false,
                     masks_dir=None, selection_test=true, spike_rounds=4, spikes_per_image=12))]
 #[allow(clippy::too_many_arguments)]
@@ -29,6 +29,7 @@ fn analyze(
     fragment_ratio: f64,
     include_definitional: bool,
     blur_correction: bool,
+    border_correction: bool,
     split_touching: bool,
     neck_ratio: f64,
     neck_range: f64,
@@ -53,6 +54,7 @@ fn analyze(
         fragment_ratio,
         include_definitional,
         blur_correction,
+        border_correction,
         split_touching,
         neck_ratio,
         neck_range,

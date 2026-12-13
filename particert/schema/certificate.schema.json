@@ -5,7 +5,7 @@
   "description": "certificate.json written by PartiCert. schema_version 1.0 (PartiCert >= 0.3.0).",
   "type": "object",
   "required": ["tool", "version", "schema_version", "measurand", "inputs", "parameters", "result",
-               "uncertainty_budget", "dominant_source", "distribution_nm", "edge_sweep",
+               "uncertainty_budget", "dominant_source", "monte_carlo_check", "distribution_nm", "edge_sweep",
                "recommendation", "excluded", "resolution", "warnings", "result_hash", "generated_unix_time"],
   "properties": {
     "tool": { "const": "PartiCert" },
@@ -74,7 +74,7 @@
         "required": ["source", "type", "u_nm", "contribution_percent", "basis"],
         "properties": {
           "source": { "enum": ["sampling", "edge_criterion", "calibration", "blur_correction", "particle_splitting",
-                               "selection_bias", "touching_particles", "diameter_definition"] },
+                               "selection_bias", "touching_particles", "diameter_definition", "border_exclusion"] },
           "type": { "enum": ["A", "B"] },
           "u_nm": { "type": "number", "minimum": 0 },
           "contribution_percent": { "type": "number", "minimum": 0, "maximum": 100.000001 },
@@ -83,6 +83,19 @@
       }
     },
     "dominant_source": { "type": "string" },
+    "monte_carlo_check": {
+      "type": "object",
+      "required": ["draws", "interval_95_nm", "gum_interval_nm", "tolerance_nm", "gum_validated", "gum_interval_covers",
+                   "expanded_uncertainty_enlarged"],
+      "properties": {
+        "draws": { "type": "integer", "minimum": 1000 },
+        "interval_95_nm": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+        "gum_interval_nm": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+        "gum_validated": { "type": "boolean" },
+        "gum_interval_covers": { "type": "boolean" },
+        "expanded_uncertainty_enlarged": { "type": "boolean" }
+      }
+    },
     "selection_test": {
       "oneOf": [
         { "type": "null" },

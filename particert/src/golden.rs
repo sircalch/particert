@@ -138,6 +138,8 @@ fn extract(c: &Value) -> Value {
         "budget_complete": r["budget_complete"],
         "budget": terms,
         "dominant_source": c["dominant_source"],
+        "mc_interval_covered": c["monte_carlo_check"]["gum_interval_covers"],
+        "mc_interval_95_nm": c["monte_carlo_check"]["interval_95_nm"],
         "size_selective": if sel.is_null() { Value::Null } else { sel["size_selective"].clone() },
         "capture_ratio": if sel.is_null() { Value::Null } else { sel["capture_ratio_d90_d10"].clone() },
     })
@@ -160,6 +162,11 @@ fn close(a: &Value, b: &Value, path: &str, errs: &mut Vec<String>) {
                     &format!("{path}.{k}"),
                     errs,
                 );
+            }
+        }
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+            for (i, (u, v)) in x.iter().zip(y).enumerate() {
+                close(u, v, &format!("{path}[{i}]"), errs);
             }
         }
         _ if a == b => {}

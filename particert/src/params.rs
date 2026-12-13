@@ -46,6 +46,10 @@ pub struct Params {
     pub include_definitional: bool,
     /// Correct the inward shift of blurred convex contours (sigma^2 / R).
     pub blur_correction: bool,
+    /// Correct the mean for border exclusion (Miles–Lantuéjoul weights):
+    /// particles touching the image border are dropped, which removes large
+    /// particles more often than small ones.
+    pub border_correction: bool,
     /// Separate touching particles (distance transform + watershed).
     pub split_touching: bool,
     /// Two particles are separated where the neck is thinner than this
@@ -82,6 +86,7 @@ impl Default for Params {
             fragment_ratio: 0.15,
             include_definitional: true,
             blur_correction: true,
+            border_correction: true,
             split_touching: true,
             neck_ratio: 0.85,
             neck_range: 0.10,

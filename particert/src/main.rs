@@ -61,6 +61,9 @@ enum Cmd {
         /// Disable the blur-curvature correction.
         #[arg(long)]
         no_blur_correction: bool,
+        /// Disable the Miles–Lantuéjoul correction for border exclusion.
+        #[arg(long)]
+        no_border_correction: bool,
         /// Do not split touching particles (watershed).
         #[arg(long)]
         no_split: bool,
@@ -111,6 +114,7 @@ fn main() {
         fragment_ratio,
         no_definitional,
         no_blur_correction,
+        no_border_correction,
         no_split,
         neck_ratio,
         neck_range,
@@ -137,6 +141,7 @@ fn main() {
             fragment_ratio,
             include_definitional: !no_definitional,
             blur_correction: !no_blur_correction,
+            border_correction: !no_border_correction,
             split_touching: !no_split,
             neck_ratio,
             neck_range,
