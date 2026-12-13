@@ -7,11 +7,14 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 pub mod analysis;
+mod budget;
 #[cfg(test)]
 mod golden;
+mod image;
 pub mod image_io;
 pub mod local;
 pub mod measure;
+pub mod params;
 #[cfg(test)]
 mod props;
 pub mod segment;

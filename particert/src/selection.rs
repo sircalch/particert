@@ -14,9 +14,13 @@
 //! difference between the raw and the corrected mean enters the budget as
 //! a rectangular term, and a size-selective result is flagged.
 
-use crate::analysis::{isolated, nominal_particles, Params};
+use crate::image::{included, isolated, nominal_particles, ImageResult, NOMINAL};
 use crate::image_io::GrayImage;
+use crate::params::{Params, MAX_SPIKE_ROUNDS};
 use crate::stats::Rng;
+use crate::stats::{self, SQRT3};
+use rayon::prelude::*;
+use serde_json::{json, Value};
 
 pub(crate) const P_FLOOR: f64 = 0.05;
 const OVERLAP: (f64, f64) = (0.20, 0.55);
@@ -442,6 +446,182 @@ pub(crate) fn ipw_mean(c: &Capture, d: &[f64]) -> (f64, f64) {
     let sw2: f64 = w.iter().map(|x| x * x).sum();
     let m = w.iter().zip(d).map(|(w, d)| w * d).sum::<f64>() / sw;
     (m, sw * sw / sw2)
+}
+
+// ---- Spike-in test over a whole analysis ----
+
+pub(crate) struct Selection {
+    pub(crate) n_spikes: usize,
+    pub(crate) corrected: f64,
+    pub(crate) u: f64,
+    pub(crate) selective: bool,
+    pub(crate) ratio: f64,
+    pub(crate) ratio_ci: (f64, f64),
+    pub(crate) d10: f64,
+    pub(crate) d90: f64,
+    pub(crate) json: Value,
+}
+
+/// Spike-in recovery over all images (see `selection`).
+pub(crate) fn selection_test(
+    results: &[ImageResult],
+    p: &Params,
+    incl_nm: &[f64],
+) -> Option<Selection> {
+    use crate::selection as sl;
+    let srt = stats::sorted(incl_nm);
+    let (q05, q95) = (
+        stats::quantile_sorted(&srt, 0.05),
+        stats::quantile_sorted(&srt, 0.95),
+    );
+    let (d10, d90) = (
+        stats::quantile_sorted(&srt, 0.10),
+        stats::quantile_sorted(&srt, 0.90),
+    );
+    let range_nm = (0.5 * q05, 1.5 * q95);
+    // Donors: clean included particles (nominal contour), per image.
+    let per_img: Vec<(Vec<u32>, Vec<sl::Donor>)> = results
+        .par_iter()
+        .map(|r| {
+            let (w, h) = (r.loaded.image.w, r.loaded.image.h);
+            let mut owner = vec![0u32; w * h];
+            let mut parts = Vec::new();
+            for (k, (c, px)) in r.comps.iter().zip(&r.nominal_pix).enumerate() {
+                if let (Some(q), Some(px)) = (c[NOMINAL].as_ref(), px) {
+                    let id = k as u32 + 1;
+                    for &i in px {
+                        owner[i] = id;
+                    }
+                    if included(q, p) && q.solidity >= 0.97 {
+                        parts.push((id, px, q.ecd_px));
+                    }
+                }
+            }
+            let d = sl::donors(&r.loaded.image, &owner, &parts, r.level_bg, r.level_fg);
+            (owner, d)
+        })
+        .collect();
+    let pooled: Vec<&sl::Donor> = per_img.iter().flat_map(|x| x.1.iter()).collect();
+    if pooled.len() < 3 {
+        return None;
+    }
+    // At least MIN_SPIKES spikes in total, so that a few images still give
+    // the test enough power.
+    const MIN_SPIKES: usize = 400;
+    let per_round = p.spikes_per_image * results.len();
+    let rounds = p
+        .spike_rounds
+        .max(MIN_SPIKES.div_ceil(per_round.max(1)))
+        .min(MAX_SPIKE_ROUNDS);
+    let tasks: Vec<(usize, usize)> = (0..results.len())
+        .flat_map(|i| (0..rounds).map(move |k| (i, k)))
+        .collect();
+    let outcomes: Vec<sl::Outcome> = tasks
+        .par_iter()
+        .flat_map(|&(i, k)| {
+            let r = &results[i];
+            let own: Vec<&sl::Donor> = per_img[i].1.iter().collect();
+            let donors = if own.len() >= 3 { own } else { pooled.clone() };
+            let min_d = 2.0 * (2.0 * p.min_area_px.max(1) as f64 / std::f64::consts::PI).sqrt();
+            let rng_px = (
+                (range_nm.0 / r.pixel_size_nm).max(min_d),
+                range_nm.1 / r.pixel_size_nm,
+            );
+            let seed = p.seed ^ (0x5851_F42D_4C95_7F2D_u64.wrapping_mul((i * 1009 + k + 1) as u64));
+            sl::run_round(
+                &r.loaded.image,
+                &r.detect,
+                &donors,
+                p,
+                r.bright,
+                r.pixel_size_nm,
+                rng_px,
+                r.f_contact,
+                seed,
+            )
+        })
+        .collect();
+    if outcomes.len() < 30 {
+        return None;
+    }
+    let f_contact = results.iter().map(|r| r.f_contact).sum::<f64>() / results.len() as f64;
+    let refs: Vec<&sl::Outcome> = outcomes.iter().collect();
+    let cap = sl::fit_capture(&refs, f_contact)?;
+    let (corrected, n_eff) = sl::ipw_mean(&cap, incl_nm);
+    let m = stats::mean(incl_nm);
+    let (p10, p90) = (cap.p(d10), cap.p(d90));
+    let ratio = p90 / p10.max(1e-9);
+    // Bootstrap over spikes for the capture ratio (deterministic).
+    let mut rng = stats::Rng::new(p.seed ^ 0xC0FF_EE00);
+    let mut boot: Vec<f64> = (0..200)
+        .filter_map(|_| {
+            let rs: Vec<&sl::Outcome> = (0..outcomes.len())
+                .map(|_| &outcomes[rng.below(outcomes.len())])
+                .collect();
+            let c = sl::fit_capture(&rs, f_contact)?;
+            Some((c.p(d90) / c.p(d10).max(1e-9)).ln())
+        })
+        .collect();
+    boot.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let (r_lo, r_hi) = if boot.len() >= 50 {
+        (
+            stats::quantile_sorted(&boot, 0.025).exp(),
+            stats::quantile_sorted(&boot, 0.975).exp(),
+        )
+    } else {
+        (f64::NAN, f64::NAN)
+    };
+    let selective = (r_lo > 1.0 && ratio > 1.5) || (r_hi < 1.0 && ratio < 1.0 / 1.5);
+    let yy: Vec<bool> = outcomes.iter().map(|o| o.recovered).collect();
+    // Recovery in 8 log-spaced size bins.
+    let (l0, l1) = (range_nm.0.ln(), range_nm.1.ln());
+    let bins: Vec<Value> = (0..8)
+        .filter_map(|j| {
+            let (lo, hi) = (
+                (l0 + (l1 - l0) * j as f64 / 8.0).exp(),
+                (l0 + (l1 - l0) * (j + 1) as f64 / 8.0).exp(),
+            );
+            let v: Vec<bool> = outcomes
+                .iter()
+                .filter(|o| o.d_true_nm >= lo && o.d_true_nm < hi)
+                .map(|o| o.recovered)
+                .collect();
+            (!v.is_empty()).then(|| {
+                json!({"d_lo_nm": lo, "d_hi_nm": hi, "n": v.len(),
+                "recovered_fraction": v.iter().filter(|&&x| x).count() as f64 / v.len() as f64})
+            })
+        })
+        .collect();
+    let n_rec = yy.iter().filter(|&&x| x).count();
+    let n_contact = outcomes.iter().filter(|o| o.contact).count();
+    let lg = |x: (f64, f64, f64)| json!({"a": x.0, "b_per_ln_nm": x.1, "se_b": x.2});
+    let json = json!({
+        "method": "spike-in recovery: clean particles rescaled to log-uniform sizes and pasted back (in agglomerates with the image's agglomerated-foreground fraction, else on background); re-segmented; recovered = included particle within 0.35 R of the spike centre with ECD within ±30 %",
+        "n_spikes": outcomes.len(), "rounds": rounds, "min_spikes": MIN_SPIKES, "n_recovered": n_rec, "n_in_contact": n_contact,
+        "agglomerated_foreground_fraction_mean": f_contact,
+        "size_range_nm": [range_nm.0, range_nm.1],
+        "recovery_by_size": bins,
+        "capture_model": {"form": "p(D) = f * logistic_contact(ln D) + (1 - f) * logistic_isolated(ln D)",
+                          "f": cap.f, "contact": lg(cap.contact), "isolated": cap.isolated.map(lg)},
+        "capture_probability_at_d10": p10, "capture_probability_at_d90": p90,
+        "capture_ratio_d90_d10": ratio, "capture_ratio_ci95": [r_lo, r_hi],
+        "raw_mean_nm": m, "capture_weighted_mean_nm": corrected, "effective_n_weighted": n_eff,
+        "p_floor": sl::P_FLOOR,
+        "size_selective": selective,
+        "criterion": "size-selective when the capture ratio p(D90)/p(D10) (D10, D90 of the included particles) is beyond 1.5 (or 1/1.5) and its 95 % bootstrap interval (200 resamples of the spikes) excludes 1",
+        "note": "the capture-weighted mean is a diagnostic, not a certified correction; |raw - weighted| / sqrt(3) enters the budget as selection_bias"
+    });
+    Some(Selection {
+        n_spikes: outcomes.len(),
+        corrected,
+        u: (m - corrected).abs() / SQRT3,
+        selective,
+        ratio,
+        ratio_ci: (r_lo, r_hi),
+        d10,
+        d90,
+        json,
+    })
 }
 
 #[cfg(test)]

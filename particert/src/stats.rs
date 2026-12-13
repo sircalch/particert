@@ -1,5 +1,8 @@
 //! Deterministic statistics and bootstrap.
 
+/// sqrt(3): divisor of a rectangular distribution's half-width.
+pub const SQRT3: f64 = 1.732_050_807_568_877_2;
+
 /// SplitMix64: tiny, deterministic, platform-independent RNG.
 pub struct Rng(u64);
 

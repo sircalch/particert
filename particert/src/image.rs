@@ -1,0 +1,508 @@
+//! Per-image processing: loading, segmentation, local edge sweep and the
+//! per-particle measurements every budget term is computed from.
+
+use crate::image_io::{load_tiff, LoadedImage};
+use crate::local::local_sweep;
+use crate::measure::{pixel_lists, Particle};
+use crate::params::{Params, Polarity};
+use crate::segment::{gaussian_blur, label, levels, mask, otsu};
+use rayon::prelude::*;
+use std::path::{Path, PathBuf};
+
+/// One particle measured at every edge fraction (None where the contour
+/// could not be closed).
+pub(crate) type Sweep = Vec<Option<Particle>>;
+
+pub(crate) const SWEEP_STEPS: usize = 7;
+pub(crate) const NOMINAL: usize = SWEEP_STEPS / 2;
+
+pub(crate) struct ImageResult {
+    pub(crate) loaded: LoadedImage,
+    pub(crate) pixel_size_nm: f64,
+    pub(crate) scale_source: String,
+    /// |user - metadata| / metadata, when both exist.
+    pub(crate) scale_discrepancy: Option<f64>,
+    pub(crate) bright: bool,
+    pub(crate) otsu: f32,
+    pub(crate) level_bg: f32,
+    pub(crate) level_fg: f32,
+    /// Detected objects whose local contour could not be closed.
+    pub(crate) n_leaked: usize,
+    /// Per detected particle, one measurement per edge fraction.
+    pub(crate) comps: Vec<Vec<Option<Particle>>>,
+    /// Per particle: (effective blur sigma px, diameter correction px).
+    pub(crate) blur: Vec<Option<(f64, f64)>>,
+    /// Nominal contour pixels (only kept when masks are saved).
+    pub(crate) nominal_pix: Vec<Option<Vec<usize>>>,
+    pub(crate) segmentation: String,
+    /// Raw nominal ECDs (nm) with the alternative neck ratios.
+    pub(crate) alt_split: Vec<Vec<f64>>,
+    /// Detection mask (50 % global threshold) of the own segmentation.
+    pub(crate) detect: Vec<bool>,
+    /// Fraction of detected foreground lying in agglomerates (components
+    /// holding two or more segments).
+    pub(crate) f_contact: f64,
+}
+
+/// Find and load a mask/label image for `image` in `dir`. Accepted names:
+/// <stem>.tif, <stem>_m.tif, <stem>_mask.tif, <stem>_labels.tif (.tiff too).
+/// Binary masks are labelled with 4-connectivity (touching particles must be
+/// separated by a background line); images with more than two values are
+/// taken as label images.
+pub(crate) fn load_external_labels(
+    dir: &Path,
+    image: &Path,
+    w: usize,
+    h: usize,
+) -> Result<(Vec<u32>, usize, String), String> {
+    let stem = image
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let cand = ["", "_m", "_mask", "_labels"]
+        .iter()
+        .flat_map(|suf| ["tif", "tiff"].map(|e| dir.join(format!("{stem}{suf}.{e}"))))
+        .find(|q| q.is_file() && q != image)
+        .ok_or_else(|| format!("no mask for {stem} in {}", dir.display()))?;
+    let m = load_tiff(&cand, 0, false)?;
+    if m.image.w != w || m.image.h < h {
+        return Err(format!(
+            "{}: mask size {}x{} does not match image {}x{}",
+            cand.display(),
+            m.image.w,
+            m.image.h,
+            w,
+            h
+        ));
+    }
+    let data = &m.image.data[..w * h];
+    let mut vals: Vec<u32> = data.iter().map(|&v| v.max(0.0).round() as u32).collect();
+    let mut uniq = vals.clone();
+    uniq.sort_unstable();
+    uniq.dedup();
+    let name = cand
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if uniq.len() <= 2 {
+        let b: Vec<bool> = vals.iter().map(|&v| v > 0).collect();
+        let (l, n) = crate::segment::label_conn(&b, w, h, false);
+        return Ok((l, n, format!("{name} (binary, 4-connected)")));
+    }
+    let map: std::collections::HashMap<u32, u32> = uniq
+        .iter()
+        .filter(|&&v| v > 0)
+        .enumerate()
+        .map(|(i, &v)| (v, i as u32 + 1))
+        .collect();
+    vals.iter_mut()
+        .for_each(|v| *v = if *v == 0 { 0 } else { map[v] });
+    Ok((vals, map.len(), format!("{name} (label image)")))
+}
+
+impl ImageResult {
+    /// Nominal (50 % local edge) measurements with the blur-curvature
+    /// correction applied.
+    pub(crate) fn nominal(&self) -> impl Iterator<Item = Particle> + '_ {
+        self.comps.iter().zip(&self.blur).filter_map(|(c, b)| {
+            c[NOMINAL].as_ref().map(|q| {
+                let d = b.map(|x| x.1).unwrap_or(0.0);
+                let mut q = q.clone();
+                q.ecd_px += d;
+                q.feret_max_px += d;
+                q.feret_min_px += d;
+                q
+            })
+        })
+    }
+}
+
+/// Inverse standard normal CDF (Acklam's rational approximation).
+pub(crate) fn probit(p: f64) -> f64 {
+    let a = [
+        -3.969683028665376e+01,
+        2.209460984245205e+02,
+        -2.759285104469687e+02,
+        1.383_577_518_672_69e+02,
+        -3.066479806614716e+01,
+        2.506628277459239e+00,
+    ];
+    let b = [
+        -5.447609879822406e+01,
+        1.615858368580409e+02,
+        -1.556989798598866e+02,
+        6.680131188771972e+01,
+        -1.328068155288572e+01,
+    ];
+    let c = [
+        -7.784894002430293e-03,
+        -3.223964580411365e-01,
+        -2.400758277161838e+00,
+        -2.549732539343734e+00,
+        4.374664141464968e+00,
+        2.938163982698783e+00,
+    ];
+    let d = [
+        7.784695709041462e-03,
+        3.224671290700398e-01,
+        2.445134137142996e+00,
+        3.754408661907416e+00,
+    ];
+    let pl = 0.02425;
+    if p < pl {
+        let q = (-2.0 * p.ln()).sqrt();
+        (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5])
+            / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1.0)
+    } else if p <= 1.0 - pl {
+        let q = p - 0.5;
+        let r = q * q;
+        (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q
+            / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1.0)
+    } else {
+        -probit(1.0 - p)
+    }
+}
+
+/// Effective blur from the edge sweep and the curvature correction.
+///
+/// For a Gaussian-blurred edge the contour at fraction f sits at
+/// sigma * probit(f) from the true edge, so the radius change across the
+/// sweep gives sigma. A blurred convex contour of radius R is pulled inwards
+/// by about sigma^2 / (2R) at the 50 % level; the diameter correction is
+/// therefore sigma^2 / R. Applied only where R >= 3 sigma (asymptotic regime).
+pub(crate) fn blur_correction(
+    c: &[Option<Particle>],
+    z_span: f64,
+    enabled: bool,
+) -> Option<(f64, f64)> {
+    let (lo, nom, hi) = (
+        c.first()?.as_ref()?,
+        c[NOMINAL].as_ref()?,
+        c.last()?.as_ref()?,
+    );
+    let sigma = (lo.ecd_px - hi.ecd_px) / 2.0 / z_span;
+    if !(sigma > 0.0) {
+        return None;
+    }
+    let r = nom.ecd_px / 2.0;
+    let delta = if enabled && r >= 3.0 * sigma {
+        sigma * sigma / r
+    } else {
+        0.0
+    };
+    Some((sigma, delta))
+}
+
+pub fn collect_paths(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    let mut out = Vec::new();
+    for p in inputs {
+        if p.is_dir() {
+            let mut v: Vec<PathBuf> = std::fs::read_dir(p)
+                .map_err(|e| format!("{}: {e}", p.display()))?
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|q| {
+                    q.extension()
+                        .map(|e| {
+                            matches!(e.to_string_lossy().to_lowercase().as_str(), "tif" | "tiff")
+                        })
+                        .unwrap_or(false)
+                })
+                .collect();
+            v.sort();
+            out.extend(v);
+        } else if p.is_file() {
+            out.push(p.clone());
+        } else {
+            return Err(format!("{}: not found", p.display()));
+        }
+    }
+    if out.is_empty() {
+        return Err("no TIFF images found".into());
+    }
+    Ok(out)
+}
+
+pub(crate) fn edge_fractions(range: f64) -> Vec<f64> {
+    (0..SWEEP_STEPS)
+        .map(|i| 0.5 - range + 2.0 * range * i as f64 / (SWEEP_STEPS - 1) as f64)
+        .collect()
+}
+
+pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
+    let loaded = load_tiff(path, p.crop_bottom, true)?;
+    let (pixel_size_nm, scale_source, scale_discrepancy) =
+        match (p.pixel_size_nm, loaded.metadata_pixel_size_nm) {
+            (Some(u), Some(m)) => (
+                u,
+                format!(
+                    "user value (metadata: {m:.6} nm, {})",
+                    loaded.metadata_source.clone().unwrap_or_default()
+                ),
+                Some((u - m).abs() / m),
+            ),
+            (Some(u), None) => (u, "user value (no metadata found)".to_string(), None),
+            (None, Some(m)) => (m, loaded.metadata_source.clone().unwrap_or_default(), None),
+            (None, None) => {
+                return Err(format!(
+                    "{}: no pixel size in metadata; pass the pixel size in nm",
+                    path.display()
+                ))
+            }
+        };
+    if !(pixel_size_nm > 0.0) {
+        return Err(format!("{}: pixel size must be positive", path.display()));
+    }
+    let img = gaussian_blur(&loaded.image, p.sigma);
+    let t0 = otsu(&img.data);
+    let force = match p.polarity {
+        Polarity::Auto => None,
+        Polarity::Bright => Some(true),
+        Polarity::Dark => Some(false),
+    };
+    let fracs = edge_fractions(p.edge_range);
+    let ext = match &p.masks_dir {
+        Some(d) => Some(load_external_labels(d, path, img.w, img.h)?),
+        None => None,
+    };
+    let clip = ext.as_ref().map(|_| 3usize);
+    let (bg, fg, bright, lab, n, segmentation) = if let Some((lab, n, src)) = ext {
+        // Polarity and levels from the given particles vs the rest.
+        let (mut inside, mut outside) = (Vec::new(), Vec::new());
+        for (v, &l) in img.data.iter().zip(&lab) {
+            if l > 0 {
+                inside.push(*v)
+            } else {
+                outside.push(*v)
+            }
+        }
+        let med = |mut v: Vec<f32>| {
+            if v.is_empty() {
+                return f32::NAN;
+            }
+            let m = v.len() / 2;
+            *v.select_nth_unstable_by(m, |a, b| a.partial_cmp(b).unwrap())
+                .1
+        };
+        let (fi, bo) = (med(inside), med(outside));
+        let bright = match force {
+            Some(b) => b,
+            None => fi > bo,
+        };
+        (bo, fi, bright, lab, n, format!("external labels: {src}"))
+    } else {
+        let (bg, fg, bright) = levels(&img.data, t0, force);
+        let detect = mask(&img.data, bg + 0.5 * (fg - bg), bright);
+        let (lab, n) = own_labels(&detect, img.w, img.h, p);
+        let s = if p.split_touching {
+            "PartiCert (local threshold + watershed)"
+        } else {
+            "PartiCert (local threshold)"
+        };
+        (bg, fg, bright, lab, n, s.to_string())
+    };
+    let pix = pixel_lists(&lab, n);
+    let min_area = p.min_area_px.max(1);
+    let detect = mask(&img.data, bg + 0.5 * (fg - bg), bright);
+    let (rel, f_contact) = if clip.is_none() {
+        rel_sizes(&detect, &pix, img.w, img.h, min_area)
+    } else {
+        (vec![f64::INFINITY; n + 1], 0.0)
+    };
+    let keep_pix = p.save_masks || (p.selection_test && clip.is_none());
+    let (comps, nominal_pix): (Vec<Sweep>, Vec<Option<Vec<usize>>>) = (1..=n)
+        .into_par_iter()
+        .filter(|&l| pix[l].len() >= min_area)
+        .map(|l| {
+            let r = local_sweep(&img, &lab, l as u32, &pix[l], bright, &fracs, bg, clip);
+            let c: Vec<Option<Particle>> = r
+                .per_fraction
+                .into_iter()
+                .map(|q| {
+                    q.filter(|q| q.area_px >= min_area).map(|mut q| {
+                        q.rel_size = rel[l];
+                        q
+                    })
+                })
+                .collect();
+            (c, if keep_pix { r.nominal_pixels } else { None })
+        })
+        .unzip();
+    let n_leaked = comps.iter().filter(|c| c[NOMINAL].is_none()).count();
+
+    // Splitting sensitivity: re-segment with a stricter and a looser neck
+    // criterion and keep the raw 50 % ECDs (nm) of the included particles.
+    let alt_split: Vec<Vec<f64>> = if p.split_touching && clip.is_none() && p.neck_range > 0.0 {
+        let detect = mask(&img.data, bg + 0.5 * (fg - bg), bright);
+        [p.neck_ratio - p.neck_range, p.neck_ratio + p.neck_range]
+            .iter()
+            .map(|&nr| {
+                let nr = nr.clamp(0.3, 0.99);
+                let (lab2, n2) = crate::split::split(&detect, img.w, img.h, nr, 2.0);
+                let pix2 = pixel_lists(&lab2, n2);
+                let rel2 = rel_sizes(&detect, &pix2, img.w, img.h, min_area).0;
+                (1..=n2)
+                    .into_par_iter()
+                    .filter(|&l| pix2[l].len() >= min_area)
+                    .filter_map(|l| {
+                        local_sweep(&img, &lab2, l as u32, &pix2[l], bright, &[0.5], bg, None)
+                            .per_fraction
+                            .pop()
+                            .flatten()
+                            .map(|mut q| {
+                                q.rel_size = rel2[l];
+                                q
+                            })
+                    })
+                    .filter(|q| q.area_px >= min_area && included(q, p))
+                    .map(|q| q.ecd_px * pixel_size_nm)
+                    .collect()
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let z_span = probit(0.5 + p.edge_range) - probit(0.5 - p.edge_range);
+    let blur = comps
+        .iter()
+        .map(|c| blur_correction(c, z_span, p.blur_correction))
+        .collect();
+    Ok(ImageResult {
+        loaded,
+        pixel_size_nm,
+        scale_source,
+        scale_discrepancy,
+        bright,
+        otsu: t0,
+        level_bg: bg,
+        level_fg: fg,
+        n_leaked,
+        comps,
+        blur,
+        nominal_pix,
+        segmentation,
+        alt_split,
+        detect,
+        f_contact,
+    })
+}
+
+/// Own segmentation labels (watershed split or plain components).
+pub(crate) fn own_labels(detect: &[bool], w: usize, h: usize, p: &Params) -> (Vec<u32>, usize) {
+    if p.split_touching {
+        crate::split::split(detect, w, h, p.neck_ratio, 2.0)
+    } else {
+        label(detect, w, h)
+    }
+}
+
+/// Nominal (50 % local edge, no blur correction) particles of an in-memory
+/// image with the own segmentation and a fixed polarity. Used by the
+/// spike-in selection test.
+pub(crate) fn nominal_particles(
+    raw: &crate::image_io::GrayImage,
+    p: &Params,
+    bright: bool,
+) -> Vec<Particle> {
+    let img = gaussian_blur(raw, p.sigma);
+    let t0 = otsu(&img.data);
+    let (bg, fg, bright) = levels(&img.data, t0, Some(bright));
+    let detect = mask(&img.data, bg + 0.5 * (fg - bg), bright);
+    let (lab, n) = own_labels(&detect, img.w, img.h, p);
+    let pix = pixel_lists(&lab, n);
+    let min_area = p.min_area_px.max(1);
+    let rel = rel_sizes(&detect, &pix, img.w, img.h, min_area).0;
+    (1..=n)
+        .into_par_iter()
+        .filter(|&l| pix[l].len() >= min_area)
+        .filter_map(|l| {
+            local_sweep(&img, &lab, l as u32, &pix[l], bright, &[0.5], bg, None)
+                .per_fraction
+                .pop()
+                .flatten()
+                .map(|mut q| {
+                    q.rel_size = rel[l];
+                    q
+                })
+        })
+        .filter(|q| q.area_px >= min_area)
+        .collect()
+}
+
+pub(crate) fn included(q: &Particle, p: &Params) -> bool {
+    isolated(q, p.aggregate_solidity, p.fragment_ratio)
+}
+
+/// Not cut by the border, not an aggregate (solidity) and not a fragment.
+pub(crate) fn isolated(q: &Particle, solidity_cut: f64, fragment_ratio: f64) -> bool {
+    !q.touches_edge && q.solidity >= solidity_cut && q.rel_size >= fragment_ratio
+}
+
+/// For each segment label: its area over the area of the largest other segment
+/// lying in the same connected component of the detection mask. Also returns
+/// the fraction of foreground (in segments >= min_area) that lies in
+/// components holding two or more such segments.
+pub(crate) fn rel_sizes(
+    detect: &[bool],
+    pix: &[Vec<usize>],
+    w: usize,
+    h: usize,
+    min_area: usize,
+) -> (Vec<f64>, f64) {
+    let (comp, nc) = label(detect, w, h);
+    let n = pix.len().saturating_sub(1);
+    let parent: Vec<u32> = (0..=n)
+        .map(|l| {
+            if l == 0 || pix[l].is_empty() {
+                0
+            } else {
+                comp[pix[l][pix[l].len() / 2]]
+            }
+        })
+        .collect();
+    let (mut best, mut second) = (vec![0usize; nc + 1], vec![0usize; nc + 1]);
+    for l in 1..=n {
+        let (c, a) = (parent[l] as usize, pix[l].len());
+        if c == 0 {
+            continue;
+        }
+        if a > best[c] {
+            second[c] = best[c];
+            best[c] = a;
+        } else if a > second[c] {
+            second[c] = a;
+        }
+    }
+    let mut big = vec![0usize; nc + 1];
+    let mut area = vec![0usize; nc + 1];
+    for l in 1..=n {
+        let c = parent[l] as usize;
+        if c == 0 || pix[l].len() < min_area {
+            continue;
+        }
+        big[c] += 1;
+        area[c] += pix[l].len();
+    }
+    let tot: usize = area.iter().sum();
+    let multi: usize = (1..=nc).filter(|&c| big[c] >= 2).map(|c| area[c]).sum();
+    let f_contact = if tot > 0 {
+        multi as f64 / tot as f64
+    } else {
+        0.0
+    };
+    let rel = (0..=n)
+        .map(|l| {
+            let c = parent[l] as usize;
+            if l == 0 || c == 0 {
+                return f64::INFINITY;
+            }
+            let a = pix[l].len();
+            let other = if a == best[c] { second[c] } else { best[c] };
+            if other == 0 {
+                f64::INFINITY
+            } else {
+                a as f64 / other as f64
+            }
+        })
+        .collect();
+    (rel, f_contact)
+}
