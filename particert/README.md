@@ -118,7 +118,7 @@ about 3× the blur σ are not blur-corrected (a warning is shown).
 Command line (Rust):
 
 ```bash
-cargo install --path .
+cargo install particert
 particert analyze images_folder/ --out results
 particert analyze img1.tif img2.tif --pixel-size-nm 1.95 --polarity dark   # TEM bright field
 particert analyze images_folder/ --masks my_masks/ --out results         # your own segmentation
@@ -128,8 +128,10 @@ particert analyze images_folder/ --save-masks                             # writ
 Python:
 
 ```bash
-pip install maturin && maturin build --release && pip install target/wheels/particert-*.whl
+pip install particert
 ```
+
+Prebuilt wheels are available for Windows, Linux (x86_64, aarch64) and macOS (Intel, Apple Silicon), Python ≥ 3.9.
 
 ```python
 import particert
