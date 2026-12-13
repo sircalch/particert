@@ -70,7 +70,7 @@ Warnings:
 
 The question tested is whether *mean ± U* contains the true mean about 95 % of the time.
 Each sample is three 1024² images with lognormal particles, PSF blur, noise and a
-random 2 % calibration error. See [`../validation/coverage_test.py`](../validation/coverage_test.py).
+random 2 % calibration error. See [`../validation/coverage_test.py`](https://github.com/sircalch/particert/blob/main/validation/coverage_test.py).
 100 independent samples per scenario:
 
 | scenario | particles/sample | PartiCert coverage | mean ± 2·SEM coverage | PartiCert rel. U | bias | z-SD |
@@ -89,7 +89,7 @@ statement is conservative, as intended for small particles, which are flagged.
 Data: 40 Zeiss SEM images of agglomerated TiO2 with manual masks from BAM
 (Rühle, Krumrey & Hodoroaba, *Sci. Rep.* 11:4942, 2021; Zenodo
 10.5281/zenodo.4563942, CC BY-NC-ND 4.0, analysed locally and not redistributed).
-Script: [`../validation/compare_bam.py`](../validation/compare_bam.py).
+Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/blob/main/validation/compare_bam.py).
 
 | | PartiCert segmentation | expert masks + PartiCert budget |
 |---|---|---|

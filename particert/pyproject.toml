@@ -17,7 +17,15 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Topic :: Scientific/Engineering :: Image Processing",
     "Topic :: Scientific/Engineering :: Physics",
+    "Operating System :: OS Independent",
+    "Development Status :: 3 - Alpha",
 ]
+
+[project.urls]
+Homepage = "https://github.com/sircalch/particert"
+Source = "https://github.com/sircalch/particert"
+Documentation = "https://github.com/sircalch/particert/blob/main/particert/README.md"
+DOI = "https://doi.org/10.5281/zenodo.25140351"
 
 [tool.maturin]
 features = ["python"]

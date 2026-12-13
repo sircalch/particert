@@ -6,6 +6,12 @@ authors = ["Andrés Monreal Hernández"]
 license = "MIT"
 description = "Particle size from SEM/TEM images with a full, reproducible uncertainty budget"
 readme = "README.md"
+repository = "https://github.com/sircalch/particert"
+homepage = "https://github.com/sircalch/particert"
+documentation = "https://github.com/sircalch/particert/blob/main/particert/README.md"
+keywords = ["microscopy", "nanoparticles", "uncertainty", "metrology", "sem"]
+categories = ["science", "command-line-utilities", "multimedia::images"]
+exclude = ["python/", "pyproject.toml", "target/"]
 
 [lib]
 name = "particert_core"
