@@ -285,6 +285,14 @@ pub fn load_tiff(path: &Path, crop_bottom: usize, detect_databar: bool) -> Resul
         (0..n).map(|i| raw[i * ch]).collect()
     };
 
+    let bad = gray.iter().filter(|v| !v.is_finite()).count();
+    if bad > 0 {
+        return Err(format!(
+            "{}: {bad} pixel(s) are NaN or infinite; replace them before the analysis",
+            path.display()
+        ));
+    }
+
     // Burned-in databar (e.g. Zeiss): a block of rows at the bottom that are
     // mostly at the image's minimum value. Detected only when the metadata
     // did not already give the scanned height.

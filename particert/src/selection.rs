@@ -326,6 +326,11 @@ pub(crate) fn fit_capture(out: &[&Outcome], f: f64) -> Option<Capture> {
     let (dc, yc) = split(true);
     let (di, yi) = split(false);
     let f = f.clamp(0.0, 1.0);
+    // Neither mode has enough spikes for a fit: no capture model (a flat
+    // default would wrongly report "no selection").
+    if dc.len() < 20 && di.len() < 20 {
+        return None;
+    }
     let contact = if dc.len() >= 20 { fit_logistic(&dc, &yc) } else if f > 0.05 { return None } else { (0.0, 0.0, 0.0) };
     let isolated = (di.len() >= 20).then(|| fit_logistic(&di, &yi));
     let f = if isolated.is_none() { 1.0 } else if dc.len() < 20 { 0.0 } else { f };
@@ -334,9 +339,71 @@ pub(crate) fn fit_capture(out: &[&Outcome], f: f64) -> Option<Capture> {
 
 /// Inverse-probability-weighted mean with p floored at P_FLOOR.
 pub(crate) fn ipw_mean(c: &Capture, d: &[f64]) -> (f64, f64) {
+    if d.is_empty() {
+        return (f64::NAN, 0.0);
+    }
     let w: Vec<f64> = d.iter().map(|&x| 1.0 / c.p(x).max(P_FLOOR)).collect();
     let sw: f64 = w.iter().sum();
     let sw2: f64 = w.iter().map(|x| x * x).sum();
     let m = w.iter().zip(d).map(|(w, d)| w * d).sum::<f64>() / sw;
     (m, sw * sw / sw2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn outcomes(n: usize, contact: bool, p_of: impl Fn(f64) -> f64, seed: u64) -> Vec<Outcome> {
+        let mut rng = Rng::new(seed);
+        (0..n)
+            .map(|_| {
+                let d = (10f64.ln() + (100f64.ln() - 10f64.ln()) * unif(&mut rng)).exp();
+                Outcome { d_true_nm: d, recovered: unif(&mut rng) < p_of(d), contact }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn logistic_recovers_slope() {
+        // p = sigmoid(-6 + 2 ln D)
+        let o = outcomes(4000, false, |d| sigmoid(-6.0, 2.0, d), 1);
+        let (d, y): (Vec<f64>, Vec<bool>) = o.iter().map(|o| (o.d_true_nm, o.recovered)).unzip();
+        let (a, b, se) = fit_logistic(&d, &y);
+        assert!((b - 2.0).abs() < 4.0 * se, "b = {b} ± {se}");
+        assert!((a + 6.0).abs() < 1.5, "a = {a}");
+    }
+
+    #[test]
+    fn flat_capture_gives_unit_ratio_and_unbiased_ipw() {
+        let o = outcomes(600, false, |_| 0.7, 2);
+        let r: Vec<&Outcome> = o.iter().collect();
+        let c = fit_capture(&r, 0.0).unwrap();
+        let ratio = c.p(80.0) / c.p(20.0);
+        assert!((ratio - 1.0).abs() < 0.25, "ratio {ratio}");
+        let d = [20.0, 40.0, 60.0, 80.0];
+        let (m, _) = ipw_mean(&c, &d);
+        assert!((m - 50.0).abs() < 3.0, "ipw mean {m}");
+    }
+
+    #[test]
+    fn too_few_spikes_give_no_model() {
+        let mut o = outcomes(15, true, |_| 0.5, 3);
+        o.extend(outcomes(15, false, |_| 0.5, 4));
+        let r: Vec<&Outcome> = o.iter().collect();
+        assert!(fit_capture(&r, 0.02).is_none());
+    }
+
+    #[test]
+    fn rotation_and_flip_keep_alpha_mass() {
+        let d = Donor { w: 7, h: 5, int: (0..35).map(|i| i as f32).collect(), alpha: (0..35).map(|i| (i % 3) as f32 / 2.0).collect(), d_px: 5.0 };
+        let base: f32 = transform(&d, 1.0, 0, false).3.iter().sum();
+        for k in 0..4 {
+            for flip in [false, true] {
+                let (h, w, _, a) = transform(&d, 1.0, k, flip);
+                assert_eq!(h * w, 35);
+                assert_eq!(if k % 2 == 1 { (h, w) } else { (w, h) }, (7, 5));
+                assert!((a.iter().sum::<f32>() - base).abs() < 1e-4);
+            }
+        }
+    }
 }

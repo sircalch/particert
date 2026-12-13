@@ -214,9 +214,11 @@ const COL={included:'--inc',aggregate:'--agg',border:'--bor',fragment:'--fra',ex
 const NAMES={included:'included',aggregate:'aggregate / touching',border:'touches border',fragment:'fragment',excluded:'filtered'};
 const f1=x=>x.toFixed(1),f2=x=>x.toFixed(2);
 const R=D.result;
-document.getElementById('headline').innerHTML=`Mean ECD = ${f1(R.mean_ecd_nm)} nm ± ${f1(R.expanded_uncertainty_nm)} nm <small>(U, k = ${R.coverage_factor}, ≈95 % · ${f1(R.relative_expanded_uncertainty_percent)} % · N = ${R.n_particles} particles in ${R.n_images} image(s))</small>`;
-if(R.certified===false){const [lo,hi]=R.population_mean_range_nm;
+document.getElementById('headline').innerHTML=`Mean ECD = ${f1(R.mean_ecd_nm)} nm ± ${f1(R.expanded_uncertainty_nm)} nm <small>(U, k = ${f2(R.coverage_factor)}, ≈95 % · ${f1(R.relative_expanded_uncertainty_percent)} % · N = ${R.n_particles} particles in ${R.n_images} image(s))</small>`;
+if(R.certified===false&&Array.isArray(R.population_mean_range_nm)){const [lo,hi]=R.population_mean_range_nm;
  document.getElementById('headline').innerHTML=`<span style="color:var(--agg)">Not certified</span> · population mean between ${f1(lo)} and ${f1(hi)} nm <small>(captured particles: ${f1(R.mean_ecd_nm)} nm; size-selective capture detected · N = ${R.n_particles} in ${R.n_images} image(s))</small>`}
+else if(R.certified===false){
+ document.getElementById('headline').innerHTML=`<span style="color:var(--agg)">Not certified</span> · mean ECD ${f1(R.mean_ecd_nm)} nm <small>(incomplete uncertainty budget: see warnings · N = ${R.n_particles} in ${R.n_images} image(s))</small>`}
 (function(){const S=D.selection,box=document.getElementById('sel');
  if(!S){document.getElementById('selcard').style.display='none';return}
  const W=320,H=170,L=34,B=24,T=8,Rm=8,[d0,d1]=S.size_range_nm,ln=Math.log;

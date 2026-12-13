@@ -49,7 +49,10 @@ Warnings:
 5. **Or uses your segmentation**: `--masks folder/` takes masks or label images from
    any tool (manual, ImageJ, Cellpose, SAM, a neural network). PartiCert then puts the
    uncertainty certificate on top of them.
-6. **Uncertainty budget** (GUM-style, combined in quadrature, k = 2):
+6. **Uncertainty budget** (GUM-style, combined in quadrature). The coverage factor is
+   k = t95(ν_eff) from the Welch–Satterthwaite formula, with ν = images − 1 (or
+   particles − 1) for the sampling term and the Type B terms taken as exact; k is never
+   below 2. With few images and a dominant sampling term k grows (3 images: up to 4.3).
 
    | term | what it captures |
    |---|---|
@@ -72,6 +75,11 @@ Warnings:
    1, the result is **not certified**: PartiCert states a range for the population
    mean instead and recommends `--masks`. The weighted mean is a diagnostic, not a
    certified correction. Skipped with `--masks`; off with `--no-selection-test`.
+   A result is also **not certified** when a budget term cannot be evaluated (for
+   example, particles too small to be measured across the whole edge sweep):
+   `result.budget_complete` is then false and a warning names the missing term.
+   Parameters outside their valid range and images with NaN/infinite pixels are
+   rejected with an error.
 8. **Certificate**: `certificate.json` holds the inputs (SHA-256 of every image),
    parameters, results, budget, warnings and a `result_hash`. Re-running on the same
    files gives the same hash. `particles.csv` lists every particle and
@@ -170,11 +178,11 @@ df = res.particles()      # pandas DataFrame
 A preprint is in preparation. Until then, please cite the software:
 
 > Monreal Hernández, A. (2026). *PartiCert: SEM/TEM nanoparticle sizing with an
-> automatic uncertainty budget* (v0.2.0) [Computer software]. Zenodo.
+> automatic uncertainty budget* (v0.2.1) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.25140351
 
 The DOI above always resolves to the latest version; version 0.1.0 specifically is
-https://doi.org/10.5281/zenodo.25140352.
+https://doi.org/10.5281/zenodo.25140352 and version 0.2.0 is https://doi.org/10.5281/zenodo.25144013.
 
 ## License
 

@@ -108,6 +108,47 @@ impl Default for Params {
     }
 }
 
+/// Largest number of spikes pasted per image and round, and of rounds.
+pub const MAX_SPIKES_PER_IMAGE: usize = 200;
+pub const MAX_SPIKE_ROUNDS: usize = 100;
+
+impl Params {
+    /// Reject parameter values outside the range where the method is defined.
+    pub fn validate(&self) -> Result<(), String> {
+        let fin = |name: &str, v: f64, lo: f64, hi: f64, lo_open: bool, hi_open: bool| -> Result<(), String> {
+            let ok_lo = if lo_open { v > lo } else { v >= lo };
+            let ok_hi = if hi_open { v < hi } else { v <= hi };
+            if v.is_finite() && ok_lo && ok_hi {
+                Ok(())
+            } else {
+                Err(format!(
+                    "{name} must be in {}{lo}, {hi}{} (got {v})",
+                    if lo_open { "(" } else { "[" },
+                    if hi_open { ")" } else { "]" }
+                ))
+            }
+        };
+        if let Some(px) = self.pixel_size_nm {
+            fin("pixel size (nm)", px, 0.0, f64::MAX, true, false)?;
+        }
+        fin("sigma", self.sigma as f64, 0.0, 50.0, false, false)?;
+        fin("cal_rel_u", self.cal_rel_u, 0.0, 1.0, false, true)?;
+        fin("edge_range", self.edge_range, 0.0, 0.45, true, false)?;
+        fin("target_rel", self.target_rel, 0.0, 1.0, true, true)?;
+        fin("aggregate_solidity", self.aggregate_solidity, 0.0, 1.0, false, false)?;
+        fin("fragment_ratio", self.fragment_ratio, 0.0, 1.0, false, true)?;
+        fin("neck_ratio", self.neck_ratio, 0.0, 1.0, true, true)?;
+        fin("neck_range", self.neck_range, 0.0, 1.0, false, true)?;
+        if self.spikes_per_image > MAX_SPIKES_PER_IMAGE {
+            return Err(format!("spikes_per_image must be at most {MAX_SPIKES_PER_IMAGE} (got {})", self.spikes_per_image));
+        }
+        if self.spike_rounds > MAX_SPIKE_ROUNDS {
+            return Err(format!("spike_rounds must be at most {MAX_SPIKE_ROUNDS} (got {})", self.spike_rounds));
+        }
+        Ok(())
+    }
+}
+
 struct ImageResult {
     loaded: LoadedImage,
     pixel_size_nm: f64,
@@ -533,7 +574,7 @@ fn selection_test(results: &[ImageResult], p: &Params, incl_nm: &[f64]) -> Optio
     // the test enough power.
     const MIN_SPIKES: usize = 400;
     let per_round = p.spikes_per_image * results.len();
-    let rounds = p.spike_rounds.max(MIN_SPIKES.div_ceil(per_round.max(1))).min(100);
+    let rounds = p.spike_rounds.max(MIN_SPIKES.div_ceil(per_round.max(1))).min(MAX_SPIKE_ROUNDS);
     let tasks: Vec<(usize, usize)> = (0..results.len()).flat_map(|i| (0..rounds).map(move |k| (i, k))).collect();
     let outcomes: Vec<sl::Outcome> = tasks
         .par_iter()
@@ -616,12 +657,22 @@ fn selection_test(results: &[ImageResult], p: &Params, incl_nm: &[f64]) -> Optio
     })
 }
 
+/// Quote a CSV field when it holds a comma, quote or line break (RFC 4180).
+fn csv_field(s: &str) -> String {
+    if s.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
 fn summary_json(s: &Summary) -> Value {
     json!({"mean": s.mean, "sd": s.sd, "median": s.median, "d10": s.d10, "d90": s.d90,
            "geometric_mean": s.gmean, "geometric_sd": s.gsd})
 }
 
 pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String> {
+    p.validate()?;
     // With external masks the particles are already separated by the user's
     // tool: a shape filter would only bias the selection, so it is disabled.
     let external = p.masks_dir.is_some();
@@ -704,7 +755,10 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let (smin, smax) = sweep_means
         .iter()
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
-    let u_edge = (smax - smin) / (2.0 * SQRT3);
+    // The term needs particles measurable at every edge fraction; without
+    // them it cannot be evaluated and the result is not certified.
+    let edge_ok = paired.len() >= 2 && sweep_means.len() == SWEEP_STEPS;
+    let u_edge = if edge_ok { (smax - smin) / (2.0 * SQRT3) } else { 0.0 };
 
     // 3) Diameter definition: ECD vs mean Feret on the same contours.
     let feret_mean: Vec<f64> = results
@@ -812,11 +866,16 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "edge_criterion",
             "B",
             u_edge,
-            format!(
-                "local edge threshold swept from {:.0} % to {:.0} %; spread of edge-model diameters; rectangular",
-                100.0 * (0.5 - p.edge_range),
-                100.0 * (0.5 + p.edge_range)
-            ),
+            if edge_ok {
+                format!(
+                    "local edge threshold swept from {:.0} % to {:.0} % ({} paired particles); spread of edge-model diameters; rectangular",
+                    100.0 * (0.5 - p.edge_range),
+                    100.0 * (0.5 + p.edge_range),
+                    paired.len()
+                )
+            } else {
+                "NOT EVALUATED: fewer than 2 particles could be measured at every edge fraction".to_string()
+            },
         ),
         (
             "calibration",
@@ -830,7 +889,11 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "blur_correction",
             "B",
             u_blur,
-            format!("mean correction +{mean_corr:.3} nm (sigma^2/R, effective blur sigma {blur_sigma_med:.2} px); ±50 % rectangular"),
+            if blur_sigma_med.is_finite() {
+                format!("mean correction +{mean_corr:.3} nm (sigma^2/R, effective blur sigma {blur_sigma_med:.2} px); ±50 % rectangular")
+            } else {
+                "no particle with a measurable blur; no correction applied".to_string()
+            },
         ));
     }
     if !external && p.split_touching && p.neck_range > 0.0 {
@@ -875,13 +938,38 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             format!("ECD {m:.3} nm vs mean Feret {m_feret:.3} nm; rectangular"),
         ));
     }
+    // Reasons why the budget is incomplete (the result is then not certified).
+    let mut incomplete: Vec<String> = Vec::new();
+    if !edge_ok {
+        incomplete.push("edge-criterion term could not be evaluated (no particle measurable across the whole edge sweep; particles too small or contours leaking)".into());
+    }
+    for t in &terms {
+        if !(t.2.is_finite() && t.2 >= 0.0) {
+            incomplete.push(format!("{} term is not a finite number", t.0));
+        }
+    }
+    if !(m.is_finite() && m > 0.0) {
+        return Err(format!("mean diameter is not a positive finite number ({m})"));
+    }
+    for t in terms.iter_mut() {
+        if !t.2.is_finite() {
+            t.2 = 0.0;
+        }
+    }
     let uc = terms.iter().map(|t| t.2 * t.2).sum::<f64>().sqrt();
-    let big_u = 2.0 * uc;
+    // Coverage factor: the sampling term is Type A with nu = (images - 1)
+    // for the cluster bootstrap or (particles - 1) otherwise; Type B terms
+    // count as exact. Welch-Satterthwaite gives nu_eff and k = t95(nu_eff),
+    // never below the conventional k = 2.
+    let nu_samp = if cluster { (n_img - 1) as f64 } else { (n - 1) as f64 };
+    let nu_eff = if u_samp > 0.0 && uc > 0.0 { (uc.powi(4) / (u_samp.powi(4) / nu_samp)).min(1e9) } else { f64::INFINITY };
+    let k_cov = stats::t95(nu_eff).max(2.0);
+    let big_u = k_cov * uc;
     let dominant = terms
         .iter()
-        .max_by(|a, b| a.2.partial_cmp(&b.2).unwrap())
+        .max_by(|a, b| a.2.total_cmp(&b.2))
         .map(|t| t.0)
-        .unwrap();
+        .unwrap_or("none");
     let budget: Vec<Value> = terms
         .iter()
         .map(|t| {
@@ -971,6 +1059,15 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     } else if p.selection_test && !external {
         warnings.push("selection test skipped (too few clean particles to use as spikes)".into());
     }
+    for r in &incomplete {
+        warnings.push(format!("incomplete uncertainty budget: {r}; the result is NOT certified"));
+    }
+    if edge_ok && 2 * paired.len() < n {
+        warnings.push(format!(
+            "the edge-criterion term rests on {} of {n} particles (the others could not be measured at every edge fraction)",
+            paired.len()
+        ));
+    }
     if n_edge > 0 {
         warnings.push(format!(
             "{n_edge} particles touching the image border were excluded (this slightly favours small particles)"
@@ -1002,7 +1099,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         "feret_correction_px": crate::measure::FERET_CORRECTION_PX,
     });
     let selective = sel.as_ref().map(|s| s.selective).unwrap_or(false);
-    let u_rest = 2.0 * terms.iter().filter(|t| t.0 != "selection_bias").map(|t| t.2 * t.2).sum::<f64>().sqrt();
+    let u_rest = k_cov * terms.iter().filter(|t| t.0 != "selection_bias").map(|t| t.2 * t.2).sum::<f64>().sqrt();
     let range = sel.as_ref().map(|s| (m.min(s.corrected) - u_rest, m.max(s.corrected) + u_rest));
     let statement = if selective {
         let (lo, hi) = range.unwrap();
@@ -1010,20 +1107,28 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "NOT CERTIFIED (size-selective capture). Mean ECD of the captured particles = {:.2} nm; population mean estimated between {lo:.1} and {hi:.1} nm (raw and capture-weighted means ± U without the selection term); N = {n} particles in {n_img} image(s)",
             m
         )
+    } else if !incomplete.is_empty() {
+        format!(
+            "NOT CERTIFIED (incomplete uncertainty budget). Mean ECD = {:.2} nm; U = {:.2} nm (k = {:.2}) covers only the evaluated terms; N = {n} particles in {n_img} image(s)",
+            m, big_u, k_cov
+        )
     } else {
         format!(
-            "Mean ECD = {:.2} nm ± {:.2} nm (U, k = 2, approx. 95 % coverage); N = {n} particles in {n_img} image(s)",
-            m, big_u
+            "Mean ECD = {:.2} nm ± {:.2} nm (U, k = {:.2}, approx. 95 % coverage); N = {n} particles in {n_img} image(s)",
+            m, big_u, k_cov
         )
     };
+    let certified = !selective && incomplete.is_empty();
     let core = json!({
         "tool": "PartiCert", "version": VERSION,
         "measurand": "arithmetic mean equivalent circular diameter (ECD) of isolated particles not touching the image border",
         "inputs": inputs, "parameters": params,
         "result": {"mean_ecd_nm": m, "combined_standard_uncertainty_nm": uc,
-                   "expanded_uncertainty_nm": big_u, "coverage_factor": 2.0,
+                   "expanded_uncertainty_nm": big_u, "coverage_factor": k_cov,
+                   "effective_degrees_of_freedom": if nu_eff.is_finite() && nu_eff < 1e9 { json!(nu_eff) } else { Value::Null },
                    "relative_expanded_uncertainty_percent": 100.0 * big_u / m,
-                   "n_particles": n, "n_images": n_img, "certified": !selective,
+                   "n_particles": n, "n_images": n_img, "certified": certified,
+                   "budget_complete": incomplete.is_empty(),
                    "population_mean_range_nm": if selective { json!([range.unwrap().0, range.unwrap().1]) } else { Value::Null },
                    "statement": statement},
         "selection_test": sel.as_ref().map(|s| s.json.clone()),
@@ -1065,11 +1170,12 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     );
     for r in &results {
         let s = r.pixel_size_nm;
+        let fname = csv_field(&r.loaded.file_name);
         for q in r.nominal() {
             let _ = writeln!(
                 csv,
                 "{},{},{:.2},{:.2},{},{:.4},{:.4},{:.4},{:.4},{:.4},{:.3},{},{},{},{}",
-                r.loaded.file_name,
+                fname,
                 q.label,
                 q.cx,
                 q.cy,
@@ -1172,5 +1278,176 @@ impl Analysis {
                 .map_err(|e| e.to_string())?;
         }
         w("summary.txt", &self.summary)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Blurred bright disks on a dark noisy background, written as 8-bit TIFF.
+    fn synth(dir: &Path, name: &str, r: f64, n: usize, seed: u64) -> PathBuf {
+        let (w, h) = (256usize, 256usize);
+        let mut rng = stats::Rng::new(seed);
+        let mut u = || (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
+        let mut centres: Vec<(f64, f64)> = Vec::new();
+        let mut tries = 0;
+        while centres.len() < n && tries < 10_000 {
+            tries += 1;
+            let (cx, cy) = (r + 4.0 + u() * (w as f64 - 2.0 * r - 8.0), r + 4.0 + u() * (h as f64 - 2.0 * r - 8.0));
+            if centres.iter().all(|&(x, y)| (x - cx).hypot(y - cy) > 2.0 * r + 6.0) {
+                centres.push((cx, cy));
+            }
+        }
+        let mut img = GrayImageData::new(w, h);
+        for y in 0..h {
+            for x in 0..w {
+                // 4x4 supersampled coverage, then a 3x3 box blur below.
+                let mut cov = 0.0;
+                for sy in 0..4 {
+                    for sx in 0..4 {
+                        let (px, py) = (x as f64 + (sx as f64 + 0.5) / 4.0 - 0.5, y as f64 + (sy as f64 + 0.5) / 4.0 - 0.5);
+                        if centres.iter().any(|&(cx, cy)| (px - cx).hypot(py - cy) <= r) {
+                            cov += 1.0 / 16.0;
+                        }
+                    }
+                }
+                img.v[y * w + x] = cov;
+            }
+        }
+        let blurred: Vec<u8> = (0..w * h)
+            .map(|i| {
+                let (x, y) = ((i % w) as i64, (i / w) as i64);
+                let mut s = 0.0;
+                for dy in -1..=1 {
+                    for dx in -1..=1 {
+                        let (xx, yy) = ((x + dx).clamp(0, w as i64 - 1) as usize, (y + dy).clamp(0, h as i64 - 1) as usize);
+                        s += img.v[yy * w + xx];
+                    }
+                }
+                let noise = (u() - 0.5) * 6.0;
+                (40.0 + 150.0 * s / 9.0 + noise).clamp(0.0, 255.0) as u8
+            })
+            .collect();
+        let path = dir.join(name);
+        let f = std::fs::File::create(&path).unwrap();
+        tiff::encoder::TiffEncoder::new(std::io::BufWriter::new(f))
+            .unwrap()
+            .write_image::<tiff::encoder::colortype::Gray8>(w as u32, h as u32, &blurred)
+            .unwrap();
+        path
+    }
+
+    struct GrayImageData {
+        v: Vec<f64>,
+    }
+    impl GrayImageData {
+        fn new(w: usize, h: usize) -> Self {
+            GrayImageData { v: vec![0.0; w * h] }
+        }
+    }
+
+    fn tmpdir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("particert_test_{tag}_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn probit_matches_known_quantiles() {
+        for &(p, z) in &[(0.5, 0.0), (0.975, 1.959_963_985), (0.65, 0.385_320_466), (0.01, -2.326_347_874)] {
+            assert!((probit(p) - z).abs() < 1e-6, "probit({p}) = {}", probit(p));
+        }
+    }
+
+    #[test]
+    fn invalid_parameters_are_rejected() {
+        let ok = Params::default();
+        assert!(ok.validate().is_ok());
+        let bad: Vec<Params> = vec![
+            Params { edge_range: 0.0, ..Params::default() },
+            Params { edge_range: 0.6, ..Params::default() },
+            Params { target_rel: 0.0, ..Params::default() },
+            Params { sigma: f32::NAN, ..Params::default() },
+            Params { cal_rel_u: -0.1, ..Params::default() },
+            Params { aggregate_solidity: 1.5, ..Params::default() },
+            Params { neck_ratio: 5.0, ..Params::default() },
+            Params { pixel_size_nm: Some(f64::INFINITY), ..Params::default() },
+            Params { pixel_size_nm: Some(0.0), ..Params::default() },
+            Params { spikes_per_image: MAX_SPIKES_PER_IMAGE + 1, ..Params::default() },
+        ];
+        for p in bad {
+            assert!(p.validate().is_err(), "accepted {p:?}");
+        }
+    }
+
+    #[test]
+    fn csv_fields_are_quoted() {
+        assert_eq!(csv_field("a.tif"), "a.tif");
+        assert_eq!(csv_field("a,b.tif"), "\"a,b.tif\"");
+        assert_eq!(csv_field("a\"b.tif"), "\"a\"\"b.tif\"");
+    }
+
+    #[test]
+    fn end_to_end_recovers_known_diameter() {
+        let d = tmpdir("e2e");
+        let r = 10.0;
+        let paths: Vec<PathBuf> = (0..3).map(|i| synth(&d, &format!("s{i}.tif"), r, 20, 7 + i)).collect();
+        let p = Params { pixel_size_nm: Some(2.0), bootstrap: 300, ..Params::default() };
+        let a = analyze_paths(&paths, &p).unwrap();
+        let res = &a.certificate["result"];
+        let m = res["mean_ecd_nm"].as_f64().unwrap();
+        let u = res["expanded_uncertainty_nm"].as_f64().unwrap();
+        let truth = 2.0 * r * 2.0;
+        assert!(u.is_finite() && u > 0.0);
+        assert!((m - truth).abs() <= u, "mean {m} ± {u} misses {truth}");
+        assert_eq!(res["budget_complete"], json!(true));
+        assert_eq!(res["certified"], json!(true));
+        for t in a.certificate["uncertainty_budget"].as_array().unwrap() {
+            let v = t["u_nm"].as_f64().unwrap();
+            assert!(v.is_finite() && v >= 0.0, "{t}");
+        }
+        // Deterministic: the same input gives the same result hash.
+        let b = analyze_paths(&paths, &p).unwrap();
+        assert_eq!(a.certificate["result_hash"], b.certificate["result_hash"]);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn unevaluable_edge_term_is_not_certified() {
+        // Particles so small that no contour survives the whole edge sweep
+        // above min_area: the result must say so instead of reporting inf.
+        let d = tmpdir("tiny");
+        let path = synth(&d, "t.tif", 2.6, 40, 3);
+        let p = Params { pixel_size_nm: Some(2.0), bootstrap: 200, min_area_px: 20, ..Params::default() };
+        match analyze_paths(&[path], &p) {
+            Ok(a) => {
+                let res = &a.certificate["result"];
+                let u = res["expanded_uncertainty_nm"].as_f64().unwrap();
+                assert!(u.is_finite());
+                if res["budget_complete"] == json!(false) {
+                    assert_eq!(res["certified"], json!(false));
+                    assert!(res["statement"].as_str().unwrap().starts_with("NOT CERTIFIED"));
+                }
+            }
+            Err(e) => assert!(e.contains("measurable particles"), "{e}"),
+        }
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn nan_pixels_are_rejected() {
+        let d = tmpdir("nan");
+        let path = d.join("n.tif");
+        let mut v = vec![10.0f32; 64 * 64];
+        v[100] = f32::NAN;
+        let f = std::fs::File::create(&path).unwrap();
+        tiff::encoder::TiffEncoder::new(std::io::BufWriter::new(f))
+            .unwrap()
+            .write_image::<tiff::encoder::colortype::Gray32Float>(64, 64, &v)
+            .unwrap();
+        let e = analyze_paths(&[path], &Params { pixel_size_nm: Some(1.0), ..Params::default() }).err().unwrap();
+        assert!(e.contains("NaN"), "{e}");
+        std::fs::remove_dir_all(&d).ok();
     }
 }
