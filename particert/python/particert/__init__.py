@@ -1,0 +1,64 @@
+"""PartiCert: particle size from SEM/TEM images with a full uncertainty budget.
+
+Example
+-------
+>>> import particert
+>>> res = particert.analyze("my_sem_images/", out_dir="results")
+>>> print(res.summary)
+>>> res.certificate["result"]["statement"]
+>>> df = res.particles()          # pandas DataFrame (if pandas is installed)
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+from dataclasses import dataclass
+from typing import Iterable, Union
+
+from ._core import __version__
+from ._core import analyze as _analyze
+
+PathLike = Union[str, os.PathLike]
+
+__all__ = ["analyze", "Result", "__version__"]
+
+
+@dataclass
+class Result:
+    certificate: dict
+    particles_csv: str
+    summary: str
+
+    @property
+    def mean_nm(self) -> float:
+        return self.certificate["result"]["mean_ecd_nm"]
+
+    @property
+    def expanded_uncertainty_nm(self) -> float:
+        return self.certificate["result"]["expanded_uncertainty_nm"]
+
+    def particles(self):
+        """Per-particle table as a pandas DataFrame."""
+        import pandas as pd
+
+        return pd.read_csv(io.StringIO(self.particles_csv))
+
+    def __repr__(self) -> str:
+        return f"<particert.Result {self.certificate['result']['statement']}>"
+
+
+def analyze(paths: Union[PathLike, Iterable[PathLike]], out_dir: PathLike | None = None, **kwargs) -> Result:
+    """Analyse TIFF images (files or folders) of one sample.
+
+    Keyword arguments mirror the command-line options: pixel_size_nm,
+    polarity ("auto" | "bright" | "dark"), sigma, min_area_px, cal_rel_u,
+    edge_range, crop_bottom, bootstrap, seed, target_rel,
+    aggregate_solidity, include_definitional, blur_correction.
+    """
+    if isinstance(paths, (str, os.PathLike)):
+        paths = [paths]
+    cert, csv, summary = _analyze([os.fspath(p) for p in paths],
+                                  None if out_dir is None else os.fspath(out_dir), **kwargs)
+    return Result(json.loads(cert), csv, summary)

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "particert"
+version = "0.1.0"
+description = "Particle size from SEM/TEM images with a full, reproducible uncertainty budget"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Andrés Monreal Hernández" }]
+keywords = ["electron microscopy", "SEM", "TEM", "nanoparticles", "particle size", "measurement uncertainty", "metrology"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering :: Image Processing",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+
+[tool.maturin]
+features = ["python"]
+module-name = "particert._core"
+python-source = "python"
+bindings = "pyo3"

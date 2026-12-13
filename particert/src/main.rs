@@ -1,0 +1,121 @@
+use clap::{Parser, Subcommand};
+use particert_core::{analyze_paths, Params, Polarity};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(name = "particert", version, about = "Particle size from SEM/TEM images with a full uncertainty budget")]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Analyse TIFF images (files or folders) of one sample.
+    Analyze {
+        /// TIFF files or folders containing them.
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// Output folder for certificate.json, particles.csv and summary.txt.
+        #[arg(short, long, default_value = "particert_out")]
+        out: PathBuf,
+        /// Pixel size in nm (overrides metadata).
+        #[arg(long)]
+        pixel_size_nm: Option<f64>,
+        /// Particle polarity: auto, bright (SEM) or dark (TEM bright field).
+        #[arg(long, default_value = "auto")]
+        polarity: String,
+        /// Gaussian smoothing before thresholding (pixels).
+        #[arg(long, default_value_t = 1.0)]
+        sigma: f32,
+        #[arg(long, default_value_t = 20)]
+        min_area_px: usize,
+        /// Relative standard uncertainty of the pixel size.
+        #[arg(long, default_value_t = 0.02)]
+        cal_rel_u: f64,
+        /// Edge criterion range around 50 % (fraction).
+        #[arg(long, default_value_t = 0.15)]
+        edge_range: f64,
+        /// Rows to remove at the bottom (databar) if not detected automatically.
+        #[arg(long, default_value_t = 0)]
+        crop_bottom: usize,
+        #[arg(long, default_value_t = 2000)]
+        bootstrap: usize,
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+        /// Target relative sampling uncertainty for the N recommendation.
+        #[arg(long, default_value_t = 0.01)]
+        target_rel: f64,
+        #[arg(long, default_value_t = 0.95)]
+        aggregate_solidity: f64,
+        /// Leave the diameter-definition term out of the combined uncertainty.
+        #[arg(long)]
+        no_definitional: bool,
+        /// Disable the blur-curvature correction.
+        #[arg(long)]
+        no_blur_correction: bool,
+        /// Do not split touching particles (watershed).
+        #[arg(long)]
+        no_split: bool,
+        /// Neck ratio for splitting touching particles.
+        #[arg(long, default_value_t = 0.85)]
+        neck_ratio: f64,
+        /// Neck-ratio range for the particle-splitting uncertainty term (0 = off).
+        #[arg(long, default_value_t = 0.10)]
+        neck_range: f64,
+        /// Save a particle label image per input (<name>_labels.tif).
+        #[arg(long)]
+        save_masks: bool,
+        /// Folder with particle masks or label images from another tool
+        /// (<image>_m.tif, _mask.tif, _labels.tif or same name).
+        #[arg(long)]
+        masks: Option<PathBuf>,
+        /// Do not print the summary.
+        #[arg(short, long)]
+        quiet: bool,
+    },
+}
+
+fn main() {
+    let cli = Cli::parse();
+    let Cmd::Analyze {
+        inputs, out, pixel_size_nm, polarity, sigma, min_area_px, cal_rel_u, edge_range,
+        crop_bottom, bootstrap, seed, target_rel, aggregate_solidity, no_definitional, no_blur_correction, no_split, neck_ratio, neck_range, save_masks, masks, quiet,
+    } = cli.cmd;
+    let run = || -> Result<String, String> {
+        let p = Params {
+            pixel_size_nm,
+            polarity: Polarity::parse(&polarity)?,
+            sigma,
+            min_area_px,
+            cal_rel_u,
+            edge_range,
+            crop_bottom,
+            bootstrap,
+            seed,
+            target_rel,
+            aggregate_solidity,
+            include_definitional: !no_definitional,
+            blur_correction: !no_blur_correction,
+            split_touching: !no_split,
+            neck_ratio,
+            neck_range,
+            save_masks,
+            masks_dir: masks.clone(),
+        };
+        let a = analyze_paths(&inputs, &p)?;
+        a.write(&out)?;
+        Ok(a.summary)
+    };
+    match run() {
+        Ok(s) => {
+            if !quiet {
+                print!("{s}");
+            }
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
+    }
+}

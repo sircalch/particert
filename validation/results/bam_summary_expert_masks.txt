@@ -1,0 +1,11 @@
+Images: 40   options: --masks data/bam_tio2/Datasets/Electron Microscopy Image Masks/TiO2_Masks_Manual_4connected
+Pooled PartiCert: Mean ECD = 192.84 nm ± 18.32 nm (U, k = 2, approx. 95 % coverage); N = 5382 particles in 40 image(s)
+Pooled expert mean ECD: 178.58 nm (N = 5581)
+Pooled difference: +14.26 nm (+7.99 %); within U: True
+Budget: sampling 2.95, edge_criterion 0.20, calibration 3.86, blur_correction 0.19, diameter_definition 7.76
+Dominant source: diameter_definition
+Particles found / expert: 5382 / 5581
+Per-image coverage of expert mean by PartiCert ± U: 100 %
+Matched particles: 5144  ECD rel. diff median +7.43 %, IQR +4.2 .. +12.9 %, r = 0.981
+Matched isolated particles: median ECD diff +3.43 % (n=109); touching: +7.54 % (n=5035)
+Warnings: external segmentation used: separation of touching particles is the responsibility of that tool and is not in the budget | 293 particles touching the image border were excluded (this slightly favours small particles)

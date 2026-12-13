@@ -1,0 +1,11 @@
+Images: 40   options: (defaults)
+Pooled PartiCert: Mean ECD = 174.77 nm ± 38.12 nm (U, k = 2, approx. 95 % coverage); N = 1635 particles in 40 image(s)
+Pooled expert mean ECD: 178.58 nm (N = 5581)
+Pooled difference: -3.81 nm (-2.13 %); within U: True
+Budget: sampling 4.47, edge_criterion 0.79, calibration 3.50, blur_correction 0.30, particle_splitting 10.00, touching_particles 14.81, diameter_definition 3.33
+Dominant source: touching_particles
+Particles found / expert: 1635 / 5581
+Per-image coverage of expert mean by PartiCert ± U: 90 %
+Matched particles: 1436  ECD rel. diff median +1.29 %, IQR -57.1 .. +7.0 %, r = 0.509
+Matched isolated particles: median ECD diff +1.26 % (n=76); touching: +1.29 % (n=1360)
+Warnings: 57 % of objects were excluded as aggregates/touching particles; the result may be biased towards isolated particles | 129 particles are smaller than 3x the blur (R < 3 sigma) and were not blur-corrected; their size is less reliable | 214 particles touching the image border were excluded (this slightly favours small particles)

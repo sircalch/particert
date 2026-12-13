@@ -1,0 +1,353 @@
+//! TIFF loading with pixel-size metadata (FEI/Thermo, Zeiss, ImageJ).
+
+use sha2::{Digest, Sha256};
+use std::io::Cursor;
+use std::path::Path;
+use tiff::decoder::{Decoder, DecodingResult};
+use tiff::tags::Tag;
+
+#[derive(Clone)]
+pub struct GrayImage {
+    pub w: usize,
+    pub h: usize,
+    pub data: Vec<f32>,
+}
+
+pub struct LoadedImage {
+    pub file_name: String,
+    pub sha256: String,
+    pub image: GrayImage,
+    /// Pixel size found in the file metadata, in nm.
+    pub metadata_pixel_size_nm: Option<f64>,
+    pub metadata_source: Option<String>,
+    pub notes: Vec<String>,
+}
+
+const TAG_FEI: u16 = 34682;
+const TAG_ZEISS: u16 = 34118;
+
+/// Minimal reader for the first IFD of a classic TIFF: returns
+/// (field type, count, raw value bytes) for a tag. Used for vendor text
+/// tags with non-ASCII bytes and for palette images.
+fn raw_tag(b: &[u8], code: u16) -> Option<(u16, usize, Vec<u8>)> {
+    let le = match b.get(0..2)? {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    let u16_at = |o: usize| -> Option<u16> {
+        let s: [u8; 2] = b.get(o..o + 2)?.try_into().ok()?;
+        Some(if le { u16::from_le_bytes(s) } else { u16::from_be_bytes(s) })
+    };
+    let u32_at = |o: usize| -> Option<u32> {
+        let s: [u8; 4] = b.get(o..o + 4)?.try_into().ok()?;
+        Some(if le { u32::from_le_bytes(s) } else { u32::from_be_bytes(s) })
+    };
+    if u16_at(2)? != 42 {
+        return None; // BigTIFF not handled here
+    }
+    let ifd = u32_at(4)? as usize;
+    let n = u16_at(ifd)? as usize;
+    for k in 0..n {
+        let e = ifd + 2 + 12 * k;
+        if u16_at(e)? != code {
+            continue;
+        }
+        let typ = u16_at(e + 2)?;
+        let count = u32_at(e + 4)? as usize;
+        let size: usize = match typ {
+            1 | 2 | 6 | 7 => 1,
+            3 | 8 => 2,
+            4 | 9 | 11 => 4,
+            5 | 10 | 12 => 8,
+            _ => return None,
+        };
+        let len = size.checked_mul(count)?;
+        let data = if len <= 4 {
+            b.get(e + 8..e + 8 + len)?.to_vec()
+        } else {
+            let off = u32_at(e + 8)? as usize;
+            b.get(off..off.checked_add(len)?)?.to_vec()
+        };
+        // Normalise multi-byte values to little-endian for the callers.
+        let data = if le || size == 1 {
+            data
+        } else {
+            data.chunks(size).flat_map(|c| c.iter().rev().copied()).collect()
+        };
+        return Some((typ, count, data));
+    }
+    None
+}
+
+fn raw_tag_text(b: &[u8], code: u16) -> Option<String> {
+    let (_, _, d) = raw_tag(b, code)?;
+    // Latin-1 decoding: vendor tags often contain bytes such as 0xB5 (µ).
+    Some(d.iter().map(|&c| if c == 0 { '\n' } else { c as char }).collect())
+}
+
+fn raw_tag_uints(b: &[u8], code: u16) -> Option<Vec<u64>> {
+    let (typ, _, d) = raw_tag(b, code)?;
+    Some(match typ {
+        1 => d.iter().map(|&x| x as u64).collect(),
+        3 => d.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]]) as u64).collect(),
+        4 => d.chunks(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as u64).collect(),
+        _ => return None,
+    })
+}
+
+/// Uncompressed 8-bit palette images (e.g. Zeiss SmartSEM), mapped through
+/// the colour map to luminance.
+fn decode_palette(b: &[u8], w: usize, h: usize) -> Option<Vec<f32>> {
+    let comp = raw_tag_uints(b, 259).map(|v| v[0]).unwrap_or(1);
+    let bits = raw_tag_uints(b, 258).map(|v| v[0]).unwrap_or(1);
+    if comp != 1 || bits != 8 {
+        return None;
+    }
+    let offs = raw_tag_uints(b, 273)?;
+    let cnts = raw_tag_uints(b, 279)?;
+    let cmap = raw_tag_uints(b, 320)?;
+    if cmap.len() != 3 * 256 || offs.len() != cnts.len() {
+        return None;
+    }
+    let mut idx = Vec::with_capacity(w * h);
+    for (o, c) in offs.iter().zip(&cnts) {
+        idx.extend_from_slice(b.get(*o as usize..(*o + *c) as usize)?);
+    }
+    if idx.len() < w * h {
+        return None;
+    }
+    Some(
+        idx[..w * h]
+            .iter()
+            .map(|&i| {
+                let i = i as usize;
+                (0.299 * cmap[i] as f32 + 0.587 * cmap[256 + i] as f32 + 0.114 * cmap[512 + i] as f32) / 257.0
+            })
+            .collect(),
+    )
+}
+
+fn tag_text<R: std::io::Read + std::io::Seek>(dec: &mut Decoder<R>, bytes: &[u8], tag: Tag) -> Option<String> {
+    let code = tag.to_u16();
+    raw_tag_text(bytes, code)
+        .or_else(|| dec.get_tag_ascii_string(tag).ok())
+        .or_else(|| dec.get_tag_u8_vec(tag).ok().map(|v| String::from_utf8_lossy(&v).into_owned()))
+}
+
+/// Convert "value unit" to nm.
+fn to_nm(value: f64, unit: &str) -> Option<f64> {
+    let u = unit.trim().to_lowercase();
+    let f = match u.as_str() {
+        "pm" => 1e-3,
+        "nm" => 1.0,
+        "um" | "µm" | "μm" | "micron" | "microns" | "\\u00b5m" => 1e3,
+        "mm" => 1e6,
+        "m" => 1e9,
+        _ => return None,
+    };
+    Some(value * f)
+}
+
+/// FEI/Thermo: [Scan] PixelWidth (m) and [Image] ResolutionY (rows without databar).
+pub fn parse_fei(text: &str) -> (Option<f64>, Option<usize>) {
+    let mut section = String::new();
+    let mut px = None;
+    let mut resy = None;
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with('[') {
+            section = l.to_string();
+            continue;
+        }
+        if let Some((k, v)) = l.split_once('=') {
+            let (k, v) = (k.trim(), v.trim());
+            if section == "[Scan]" && k == "PixelWidth" {
+                px = v.parse::<f64>().ok().filter(|x| *x > 0.0).map(|m| m * 1e9);
+            }
+            if section == "[Image]" && k == "ResolutionY" {
+                resy = v.parse::<usize>().ok();
+            }
+        }
+    }
+    (px, resy)
+}
+
+/// Zeiss SmartSEM: "Image Pixel Size = 2.345 nm".
+pub fn parse_zeiss(text: &str) -> Option<f64> {
+    for line in text.lines() {
+        if line.trim_start().starts_with("Image Pixel Size") {
+            let (_, v) = line.split_once('=')?;
+            let mut it = v.split_whitespace();
+            let val: f64 = it.next()?.parse().ok()?;
+            let unit = it.next().unwrap_or("nm");
+            return to_nm(val, unit);
+        }
+    }
+    None
+}
+
+/// ImageJ: ImageDescription "unit=nm" + XResolution (pixels per unit).
+pub fn parse_imagej(desc: &str, xres: f64) -> Option<f64> {
+    if !desc.contains("ImageJ") || xres <= 0.0 {
+        return None;
+    }
+    let unit = desc
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("unit="))?
+        .trim();
+    to_nm(1.0 / xres, unit)
+}
+
+pub fn load_tiff(path: &Path, crop_bottom: usize, detect_databar: bool) -> Result<LoadedImage, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let sha256 = format!("{:x}", Sha256::digest(&bytes));
+    let err = |e: tiff::TiffError| format!("{}: {e}", path.display());
+    let mut dec = Decoder::new(Cursor::new(&bytes)).map_err(err)?;
+    let (w, h) = dec.dimensions().map_err(err)?;
+    let (w, h) = (w as usize, h as usize);
+    let mut notes = Vec::new();
+
+    let mut meta_px = None;
+    let mut meta_src = None;
+    let mut rows = h;
+    if let Some(t) = tag_text(&mut dec, &bytes, Tag::Unknown(TAG_FEI)) {
+        let (px, resy) = parse_fei(&t);
+        if px.is_some() {
+            meta_px = px;
+            meta_src = Some("FEI/Thermo metadata ([Scan] PixelWidth)".to_string());
+        }
+        if let Some(ry) = resy {
+            if ry > 0 && ry < h {
+                rows = ry;
+                notes.push(format!("databar removed: kept {ry} of {h} rows (FEI ResolutionY)"));
+            }
+        }
+    }
+    if meta_px.is_none() {
+        if let Some(t) = tag_text(&mut dec, &bytes, Tag::Unknown(TAG_ZEISS)) {
+            if let Some(px) = parse_zeiss(&t) {
+                meta_px = Some(px);
+                meta_src = Some("Zeiss metadata (Image Pixel Size)".to_string());
+            }
+        }
+    }
+    if meta_px.is_none() {
+        // XResolution is a RATIONAL: read it as [numerator, denominator].
+        let xres = dec
+            .get_tag_u32_vec(Tag::XResolution)
+            .ok()
+            .filter(|v| v.len() == 2 && v[1] != 0)
+            .map(|v| v[0] as f64 / v[1] as f64);
+        if let (Some(desc), Some(xres)) = (tag_text(&mut dec, &bytes, Tag::ImageDescription), xres) {
+            if let Some(px) = parse_imagej(&desc, xres) {
+                meta_px = Some(px);
+                meta_src = Some("ImageJ calibration (unit + XResolution)".to_string());
+            }
+        }
+    }
+
+    let raw: Vec<f32> = match dec.read_image() {
+        Err(e) => {
+            let palette = raw_tag_uints(&bytes, 262).map(|v| v[0]) == Some(3);
+            match palette.then(|| decode_palette(&bytes, w, h)).flatten() {
+                Some(v) => {
+                    notes.push("palette TIFF mapped to luminance".to_string());
+                    v
+                }
+                None => return Err(err(e)),
+            }
+        }
+        Ok(r) => match r {
+        DecodingResult::U8(v) => v.into_iter().map(|x| x as f32).collect(),
+        DecodingResult::U16(v) => v.into_iter().map(|x| x as f32).collect(),
+        DecodingResult::U32(v) => v.into_iter().map(|x| x as f32).collect(),
+        DecodingResult::I8(v) => v.into_iter().map(|x| x as f32).collect(),
+        DecodingResult::I16(v) => v.into_iter().map(|x| x as f32).collect(),
+        DecodingResult::F32(v) => v,
+        DecodingResult::F64(v) => v.into_iter().map(|x| x as f32).collect(),
+        _ => return Err(format!("{}: unsupported sample format", path.display())),
+        },
+    };
+    let n = w * h;
+    if n == 0 || raw.len() % n != 0 {
+        return Err(format!("{}: unexpected pixel buffer size", path.display()));
+    }
+    let ch = raw.len() / n;
+    let gray: Vec<f32> = if ch == 1 {
+        raw
+    } else if ch >= 3 {
+        notes.push("color image converted to luminance".to_string());
+        (0..n)
+            .map(|i| 0.299 * raw[i * ch] + 0.587 * raw[i * ch + 1] + 0.114 * raw[i * ch + 2])
+            .collect()
+    } else {
+        (0..n).map(|i| raw[i * ch]).collect()
+    };
+
+    // Burned-in databar (e.g. Zeiss): a block of rows at the bottom that are
+    // mostly at the image's minimum value. Detected only when the metadata
+    // did not already give the scanned height.
+    if detect_databar && rows == h && crop_bottom == 0 {
+        let mn = gray.iter().copied().fold(f32::INFINITY, f32::min);
+        let dark_row = |y: usize| {
+            let r = &gray[y * w..(y + 1) * w];
+            r.iter().filter(|&&v| v <= mn + 2.0).count() as f64 >= 0.6 * w as f64
+        };
+        // Allow a few non-dark rows below the bar (some instruments add them).
+        let skip = (0..h).rev().take(4).take_while(|&y| !dark_row(y)).count();
+        if skip < 4 {
+            let k = (0..h - skip).rev().take_while(|&y| dark_row(y)).count();
+            if k >= 8 && k + skip <= h / 4 {
+                rows = h - skip - k;
+                notes.push(format!("databar detected and removed: {} rows at the bottom", k + skip));
+            }
+        }
+    }
+    if crop_bottom > 0 {
+        notes.push(format!("{crop_bottom} bottom rows removed by user"));
+    }
+    let rows = rows.saturating_sub(crop_bottom);
+    if rows < 8 {
+        return Err(format!("{}: image too small after cropping", path.display()));
+    }
+    let data = gray[..rows * w].to_vec();
+
+    let file_name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(LoadedImage {
+        file_name,
+        sha256,
+        image: GrayImage { w, h: rows, data },
+        metadata_pixel_size_nm: meta_px,
+        metadata_source: meta_src,
+        notes,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fei_parsing() {
+        let t = "[User]\nDate=x\n[Scan]\nPixelWidth=2.5e-09\n[Image]\nResolutionY=884\n";
+        let (px, ry) = parse_fei(t);
+        assert!((px.unwrap() - 2.5).abs() < 1e-12);
+        assert_eq!(ry, Some(884));
+    }
+
+    #[test]
+    fn zeiss_parsing() {
+        let t = "AP_IMAGE_PIXEL_SIZE\r\nImage Pixel Size = 1.25 µm\r\n";
+        assert!((parse_zeiss(t).unwrap() - 1250.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn imagej_parsing() {
+        let d = "ImageJ=1.54f\nunit=nm\n";
+        assert!((parse_imagej(d, 0.5).unwrap() - 2.0).abs() < 1e-12);
+    }
+}

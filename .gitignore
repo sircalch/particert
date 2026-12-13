@@ -1,0 +1,9 @@
+# Build outputs
+particert/target/
+*.pyd
+__pycache__/
+
+# BAM TiO2 dataset is CC BY-NC-ND: never commit images, masks or per-particle derivatives
+validation/data/
+validation/results/bam_matched*.csv
+validation/results/bam_per_image.csv

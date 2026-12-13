@@ -1,0 +1,33 @@
+[package]
+name = "particert"
+version = "0.1.0"
+edition = "2021"
+authors = ["Andrés Monreal Hernández"]
+license = "MIT"
+description = "Particle size from SEM/TEM images with a full, reproducible uncertainty budget"
+readme = "README.md"
+
+[lib]
+name = "particert_core"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "particert"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap"]
+python = ["dep:pyo3"]
+
+[dependencies]
+tiff = "0.9"
+serde_json = "1"
+sha2 = "0.10"
+rayon = "1"
+clap = { version = "4", features = ["derive"], optional = true }
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py39"], optional = true }
+
+[profile.release]
+opt-level = 3

@@ -1,0 +1,72 @@
+use crate::analysis::{analyze_paths, Params, Polarity};
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use std::path::PathBuf;
+
+#[pyfunction]
+#[pyo3(signature = (paths, out_dir=None, pixel_size_nm=None, polarity="auto", sigma=1.0,
+                    min_area_px=20, cal_rel_u=0.02, edge_range=0.15, crop_bottom=0,
+                    bootstrap=2000, seed=42, target_rel=0.01, aggregate_solidity=0.95,
+                    include_definitional=true, blur_correction=true,
+                    split_touching=true, neck_ratio=0.85, neck_range=0.10, save_masks=false,
+                    masks_dir=None))]
+#[allow(clippy::too_many_arguments)]
+fn analyze(
+    py: Python<'_>,
+    paths: Vec<String>,
+    out_dir: Option<String>,
+    pixel_size_nm: Option<f64>,
+    polarity: &str,
+    sigma: f32,
+    min_area_px: usize,
+    cal_rel_u: f64,
+    edge_range: f64,
+    crop_bottom: usize,
+    bootstrap: usize,
+    seed: u64,
+    target_rel: f64,
+    aggregate_solidity: f64,
+    include_definitional: bool,
+    blur_correction: bool,
+    split_touching: bool,
+    neck_ratio: f64,
+    neck_range: f64,
+    save_masks: bool,
+    masks_dir: Option<String>,
+) -> PyResult<(String, String, String)> {
+    let p = Params {
+        pixel_size_nm,
+        polarity: Polarity::parse(polarity).map_err(PyValueError::new_err)?,
+        sigma,
+        min_area_px,
+        cal_rel_u,
+        edge_range,
+        crop_bottom,
+        bootstrap,
+        seed,
+        target_rel,
+        aggregate_solidity,
+        include_definitional,
+        blur_correction,
+        split_touching,
+        neck_ratio,
+        neck_range,
+        save_masks,
+        masks_dir: masks_dir.map(PathBuf::from),
+    };
+    let inputs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    let a = py
+        .allow_threads(|| analyze_paths(&inputs, &p))
+        .map_err(PyValueError::new_err)?;
+    if let Some(d) = out_dir {
+        a.write(std::path::Path::new(&d)).map_err(PyValueError::new_err)?;
+    }
+    Ok((a.certificate.to_string(), a.particles_csv, a.summary))
+}
+
+#[pymodule]
+fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(analyze, m)?)?;
+    m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    Ok(())
+}
