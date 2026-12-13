@@ -1,5 +1,7 @@
 # PartiCert
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25140351.svg)](https://doi.org/10.5281/zenodo.25140351)
+
 SEM/TEM nanoparticle sizing with an automatic uncertainty budget and a reproducible
 measurement certificate (Rust core, CLI and Python bindings).
 

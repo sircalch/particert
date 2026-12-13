@@ -140,8 +140,14 @@ df = res.particles()      # pandas DataFrame
 
 ## How to cite
 
-A preprint is in preparation. Until then, please cite the software release
-(Zenodo DOI to be added).
+A preprint is in preparation. Until then, please cite the software:
+
+> Monreal Hernández, A. (2026). *PartiCert: SEM/TEM nanoparticle sizing with an
+> automatic uncertainty budget* (v0.1.0) [Computer software]. Zenodo.
+> https://doi.org/10.5281/zenodo.25140351
+
+The DOI above always resolves to the latest version; version 0.1.0 specifically is
+https://doi.org/10.5281/zenodo.25140352.
 
 ## License
 
