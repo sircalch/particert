@@ -93,15 +93,23 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
 
 | | PartiCert segmentation | expert masks + PartiCert budget |
 |---|---|---|
-| particles measured / expert | 1635 / 5581 | 5382 / 5581 |
-| pooled mean ECD (expert 178.6 nm) | 174.8 ± 38.1 nm | 192.8 ± 18.3 nm |
-| expert mean inside ± U, per image | 90 % | 100 % |
-| per-particle agreement | r = 0.51 | r = 0.98 |
+| particles measured / expert | 1101 / 5581 | 5382 / 5581 |
+| pooled mean ECD (expert 178.6 nm) | 226.0 ± 27.9 nm | 192.8 ± 18.3 nm |
+| expert mean inside ± U, per image | 55 % | 100 % |
+| per-particle ECD vs expert (median) | +3.2 % (r = 0.62) | +7.4 % (r = 0.98) |
 | dominant source | touching particles | diameter definition |
 
-* PartiCert's own classical segmentation finds only part of the particles in such
-  dense agglomerates (the original authors needed neural networks). The certificate
-  reports this correctly: `touching_particles` dominates and U widens.
+* **Size-selection bias with PartiCert's own segmentation in dense agglomerates.**
+  The particles it accepts are measured well (median +3.2 % vs the expert, the
+  same edge offset as below), but it accepts large, cleanly separable particles far
+  more often than small ones (in a 20-image audit: 44 % of 300–400 nm particles vs
+  4 % of 80–120 nm). The pooled mean is therefore 27 % above the expert's, and this
+  selection effect is **not yet in the uncertainty budget**. For dense agglomerates
+  use `--masks` with a better segmentation (e.g. a neural network): with the
+  expert's masks the expert mean is inside ± U in every image.
+* A visual audit found that the watershed left small convex pieces of large
+  particles that passed the shape filter; v0.1.1 excludes them as fragments
+  (segments < 15 % of the largest one in the same agglomerate, `--fragment-ratio`).
 * With the expert's segmentation, the local 50 % physical edge gives diameters
   **+3.4 % larger** than the manual tracing for isolated particles (median, n = 109).
   This is a systematic edge-definition difference that usual reports do not show.

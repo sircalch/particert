@@ -54,6 +54,9 @@ pub struct Params {
     pub target_rel: f64,
     /// Particles with digital solidity below this are treated as aggregates.
     pub aggregate_solidity: f64,
+    /// Segments smaller than this fraction of the largest segment in the same
+    /// detected component are treated as watershed fragments and excluded.
+    pub fragment_ratio: f64,
     pub include_definitional: bool,
     /// Correct the inward shift of blurred convex contours (sigma^2 / R).
     pub blur_correction: bool,
@@ -85,6 +88,7 @@ impl Default for Params {
             seed: 42,
             target_rel: 0.01,
             aggregate_solidity: 0.95,
+            fragment_ratio: 0.15,
             include_definitional: true,
             blur_correction: true,
             split_touching: true,
@@ -312,13 +316,21 @@ fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
     };
     let pix = pixel_lists(&lab, n);
     let min_area = p.min_area_px.max(1);
+    let rel = if clip.is_none() {
+        rel_sizes(&mask(&img.data, bg + 0.5 * (fg - bg), bright), &lab, &pix, img.w, img.h)
+    } else {
+        vec![f64::INFINITY; n + 1]
+    };
     let (comps, nominal_pix): (Vec<Vec<Option<Particle>>>, Vec<Option<Vec<usize>>>) = (1..=n)
         .into_par_iter()
         .filter(|&l| pix[l].len() >= min_area)
         .map(|l| {
             let r = local_sweep(&img, &lab, l as u32, &pix[l], bright, &fracs, bg, clip);
-            let c: Vec<Option<Particle>> =
-                r.per_fraction.into_iter().map(|q| q.filter(|q| q.area_px >= min_area)).collect();
+            let c: Vec<Option<Particle>> = r
+                .per_fraction
+                .into_iter()
+                .map(|q| q.filter(|q| q.area_px >= min_area).map(|mut q| { q.rel_size = rel[l]; q }))
+                .collect();
             (c, if p.save_masks { r.nominal_pixels } else { None })
         })
         .unzip();
@@ -334,6 +346,7 @@ fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
                 let nr = nr.clamp(0.3, 0.99);
                 let (lab2, n2) = crate::split::split(&detect, img.w, img.h, nr, 2.0);
                 let pix2 = pixel_lists(&lab2, n2);
+                let rel2 = rel_sizes(&detect, &lab2, &pix2, img.w, img.h);
                 (1..=n2)
                     .into_par_iter()
                     .filter(|&l| pix2[l].len() >= min_area)
@@ -342,6 +355,7 @@ fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
                             .per_fraction
                             .pop()
                             .flatten()
+                            .map(|mut q| { q.rel_size = rel2[l]; q })
                     })
                     .filter(|q| q.area_px >= min_area && included(q, p))
                     .map(|q| q.ecd_px * pixel_size_nm)
@@ -375,7 +389,38 @@ fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
 }
 
 fn included(q: &Particle, p: &Params) -> bool {
-    !q.touches_edge && q.solidity >= p.aggregate_solidity
+    isolated(q, p.aggregate_solidity, p.fragment_ratio)
+}
+
+/// Not cut by the border, not an aggregate (solidity) and not a fragment.
+fn isolated(q: &Particle, solidity_cut: f64, fragment_ratio: f64) -> bool {
+    !q.touches_edge && q.solidity >= solidity_cut && q.rel_size >= fragment_ratio
+}
+
+/// For each segment label: its area over the area of the largest other segment
+/// lying in the same connected component of the detection mask.
+fn rel_sizes(detect: &[bool], lab: &[u32], pix: &[Vec<usize>], w: usize, h: usize) -> Vec<f64> {
+    let (comp, nc) = label(detect, w, h);
+    let n = pix.len().saturating_sub(1);
+    let parent: Vec<u32> = (0..=n)
+        .map(|l| if l == 0 || pix[l].is_empty() { 0 } else { comp[pix[l][pix[l].len() / 2]] })
+        .collect();
+    let (mut best, mut second) = (vec![0usize; nc + 1], vec![0usize; nc + 1]);
+    for l in 1..=n {
+        let (c, a) = (parent[l] as usize, pix[l].len());
+        if c == 0 { continue; }
+        if a > best[c] { second[c] = best[c]; best[c] = a; } else if a > second[c] { second[c] = a; }
+    }
+    let _ = lab;
+    (0..=n)
+        .map(|l| {
+            let c = parent[l] as usize;
+            if l == 0 || c == 0 { return f64::INFINITY; }
+            let a = pix[l].len();
+            let other = if a == best[c] { second[c] } else { best[c] };
+            if other == 0 { f64::INFINITY } else { a as f64 / other as f64 }
+        })
+        .collect()
 }
 
 fn summary_json(s: &Summary) -> Value {
@@ -391,6 +436,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         let mut q = p.clone();
         if external {
             q.aggregate_solidity = 0.0;
+            q.fragment_ratio = 0.0;
         }
         q
     };
@@ -486,8 +532,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             r.comps.iter().zip(&r.blur).filter_map(move |(c, b)| {
                 let q = c[NOMINAL].as_ref()?;
                 let (sg, d) = (*b)?;
-                (!q.touches_edge && q.solidity >= p.aggregate_solidity)
-                    .then_some((sg, d * r.pixel_size_nm, q.ecd_px / 2.0))
+                included(q, p).then_some((sg, d * r.pixel_size_nm, q.ecd_px / 2.0))
             })
         })
         .collect();
@@ -498,21 +543,24 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
 
     // 3c) Touching particles: sensitivity of the mean to the aggregate
     // (solidity) cut-off. Zero when all particles are isolated.
-    let mean_at = |cut: f64| -> Option<f64> {
+    let mean_at = |cut: f64, fr: f64| -> Option<f64> {
         let v: Vec<f64> = results
             .iter()
             .flat_map(|r| {
                 r.nominal()
-                    .filter(move |q| !q.touches_edge && q.solidity >= cut)
+                    .filter(move |q| isolated(q, cut, fr))
                     .map(move |q| q.ecd_px * r.pixel_size_nm)
             })
             .collect();
         (v.len() >= 2).then(|| stats::mean(&v))
     };
-    let cut_means: Vec<f64> = [0.90, p.aggregate_solidity, 0.99]
-        .iter()
-        .filter_map(|&c| mean_at(c))
-        .collect();
+    let fr = p.fragment_ratio;
+    let mut cuts = vec![(0.90, fr), (p.aggregate_solidity, fr), (0.99, fr)];
+    if fr > 0.0 {
+        cuts.push((p.aggregate_solidity, 0.10));
+        cuts.push((p.aggregate_solidity, 0.20));
+    }
+    let cut_means: Vec<f64> = cuts.iter().filter_map(|&(c, f)| mean_at(c, f)).collect();
     let (cmin, cmax) = cut_means
         .iter()
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
@@ -602,7 +650,11 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         "touching_particles",
         "B",
         u_touch,
-        format!("mean ECD with aggregate cut-off solidity 0.90 / {:.2} / 0.99; rectangular", p.aggregate_solidity),
+        if p.fragment_ratio > 0.0 {
+            format!("mean ECD with aggregate cut-off solidity 0.90 / {:.2} / 0.99 and fragment ratio 0.10 / {:.2} / 0.20; rectangular", p.aggregate_solidity, p.fragment_ratio)
+        } else {
+            format!("mean ECD with aggregate cut-off solidity 0.90 / {:.2} / 0.99; rectangular", p.aggregate_solidity)
+        },
     )); }
     if p.include_definitional {
         terms.push((
@@ -644,6 +696,10 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         .iter()
         .filter(|q| !q.touches_edge && q.solidity < p.aggregate_solidity)
         .count();
+    let n_frag = all_nominal
+        .iter()
+        .filter(|q| !q.touches_edge && q.solidity >= p.aggregate_solidity && q.rel_size < p.fragment_ratio)
+        .count();
     if n < 500 {
         warnings.push(format!("only {n} particles measured; several hundred are commonly recommended for size distributions"));
     }
@@ -655,6 +711,12 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         warnings.push(format!(
             "{:.0} % of objects were excluded as aggregates/touching particles; the result may be biased towards isolated particles",
             100.0 * agg_frac
+        ));
+    }
+    if n_frag > 0 {
+        warnings.push(format!(
+            "{n_frag} small segments were excluded as watershed fragments of larger particles (smaller than {:.0} % of the largest segment in the same agglomerate)",
+            100.0 * p.fragment_ratio
         ));
     }
     let med_px = {
@@ -706,7 +768,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         "gaussian_sigma_px": p.sigma, "min_area_px": p.min_area_px,
         "calibration_relative_u": p.cal_rel_u, "edge_fraction_range": p.edge_range,
         "crop_bottom_px": p.crop_bottom, "bootstrap_replicates": p.bootstrap, "seed": p.seed,
-        "target_relative_sampling_u": p.target_rel, "aggregate_solidity": p.aggregate_solidity,
+        "target_relative_sampling_u": p.target_rel, "aggregate_solidity": p.aggregate_solidity, "fragment_ratio": p.fragment_ratio,
         "include_definitional": p.include_definitional, "blur_correction": p.blur_correction,
         "split_touching": p.split_touching, "neck_ratio": p.neck_ratio, "neck_range": p.neck_range,
         "external_masks": p.masks_dir.is_some(),
@@ -741,7 +803,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "images_needed": if cluster { Some(img_req) } else { None },
             "note": "assumes the same per-image particle density and variability"
         },
-        "excluded": {"touching_border": n_edge, "aggregates": n_agg},
+        "excluded": {"touching_border": n_edge, "aggregates": n_agg, "fragments": n_frag},
         "resolution": {"effective_blur_sigma_px_median": blur_sigma_med,
                        "mean_blur_correction_nm": mean_corr,
                        "particles_not_blur_corrected": n_uncorrected},
@@ -758,14 +820,14 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
 
     // Particle table (nominal edge criterion).
     let mut csv = String::from(
-        "image,label,x_px,y_px,area_px,ecd_nm,feret_max_nm,feret_min_nm,aspect_ratio,solidity,touches_border,aggregate,included\n",
+        "image,label,x_px,y_px,area_px,ecd_nm,feret_max_nm,feret_min_nm,aspect_ratio,solidity,rel_size,touches_border,aggregate,fragment,included\n",
     );
     for r in &results {
         let s = r.pixel_size_nm;
         for q in r.nominal() {
             let _ = writeln!(
                 csv,
-                "{},{},{:.2},{:.2},{},{:.4},{:.4},{:.4},{:.4},{:.4},{},{},{}",
+                "{},{},{:.2},{:.2},{},{:.4},{:.4},{:.4},{:.4},{:.4},{:.3},{},{},{},{}",
                 r.loaded.file_name,
                 q.label,
                 q.cx,
@@ -776,8 +838,10 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
                 q.feret_min_px * s,
                 if q.feret_min_px > 0.0 { q.feret_max_px / q.feret_min_px } else { f64::NAN },
                 q.solidity,
+                q.rel_size.min(999.0),
                 q.touches_edge,
                 !q.touches_edge && q.solidity < p.aggregate_solidity,
+                !q.touches_edge && q.solidity >= p.aggregate_solidity && q.rel_size < p.fragment_ratio,
                 included(&q, p)
             );
         }

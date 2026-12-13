@@ -7,6 +7,8 @@ Example
 >>> print(res.summary)
 >>> res.certificate["result"]["statement"]
 >>> df = res.particles()          # pandas DataFrame (if pandas is installed)
+>>> particert.analyze("my_sem_images/", out_dir="results", save_masks=True)
+>>> particert.report("results", "my_sem_images/")   # interactive results/report.html
 """
 
 from __future__ import annotations
@@ -19,10 +21,11 @@ from typing import Iterable, Union
 
 from ._core import __version__
 from ._core import analyze as _analyze
+from .report import report
 
 PathLike = Union[str, os.PathLike]
 
-__all__ = ["analyze", "Result", "__version__"]
+__all__ = ["analyze", "report", "Result", "__version__"]
 
 
 @dataclass
@@ -55,7 +58,8 @@ def analyze(paths: Union[PathLike, Iterable[PathLike]], out_dir: PathLike | None
     Keyword arguments mirror the command-line options: pixel_size_nm,
     polarity ("auto" | "bright" | "dark"), sigma, min_area_px, cal_rel_u,
     edge_range, crop_bottom, bootstrap, seed, target_rel,
-    aggregate_solidity, include_definitional, blur_correction.
+    aggregate_solidity, include_definitional, blur_correction, split_touching,
+    neck_ratio, neck_range, save_masks (needed for report()), masks_dir.
     """
     if isinstance(paths, (str, os.PathLike)):
         paths = [paths]

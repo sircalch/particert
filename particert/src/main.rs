@@ -48,6 +48,9 @@ enum Cmd {
         target_rel: f64,
         #[arg(long, default_value_t = 0.95)]
         aggregate_solidity: f64,
+        /// Segments smaller than this fraction of the largest segment in the same agglomerate are excluded as watershed fragments
+        #[arg(long, default_value_t = 0.15)]
+        fragment_ratio: f64,
         /// Leave the diameter-definition term out of the combined uncertainty.
         #[arg(long)]
         no_definitional: bool,
@@ -80,7 +83,7 @@ fn main() {
     let cli = Cli::parse();
     let Cmd::Analyze {
         inputs, out, pixel_size_nm, polarity, sigma, min_area_px, cal_rel_u, edge_range,
-        crop_bottom, bootstrap, seed, target_rel, aggregate_solidity, no_definitional, no_blur_correction, no_split, neck_ratio, neck_range, save_masks, masks, quiet,
+        crop_bottom, bootstrap, seed, target_rel, aggregate_solidity, fragment_ratio, no_definitional, no_blur_correction, no_split, neck_ratio, neck_range, save_masks, masks, quiet,
     } = cli.cmd;
     let run = || -> Result<String, String> {
         let p = Params {
@@ -95,6 +98,7 @@ fn main() {
             seed,
             target_rel,
             aggregate_solidity,
+            fragment_ratio,
             include_definitional: !no_definitional,
             blur_correction: !no_blur_correction,
             split_touching: !no_split,

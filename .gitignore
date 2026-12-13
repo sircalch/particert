@@ -7,3 +7,9 @@ __pycache__/
 validation/data/
 validation/results/bam_matched*.csv
 validation/results/bam_per_image.csv
+validation/results/demo/
+.claude/
+validation/results/manual20*/
+
+# Manuscript drafts stay out of the public repo (and of Zenodo releases)
+preprint/

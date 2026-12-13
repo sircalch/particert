@@ -20,6 +20,10 @@ pub struct Particle {
     pub feret_min_px: f64,
     pub solidity: f64,
     pub touches_edge: bool,
+    /// Area of this object's segment divided by the area of the largest other
+    /// segment in the same detected component (infinite when it is alone).
+    /// Very small values mark watershed fragments of a larger particle.
+    pub rel_size: f64,
 }
 
 type P = (i64, i64);
@@ -136,6 +140,7 @@ pub fn measure_region(pix: &[usize], w: usize, h: usize, label: u32, member: imp
         feret_min_px: feret_min(&hull) + FERET_CORRECTION_PX,
         solidity: if lattice > 0.0 { (area as f64 / lattice).min(1.0) } else { 1.0 },
         touches_edge: touches,
+        rel_size: f64::INFINITY,
     }
 }
 
