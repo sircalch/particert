@@ -152,7 +152,8 @@ fn close(a: &Value, b: &Value, path: &str, errs: &mut Vec<String>) {
             }
         }
         (Value::Object(x), Value::Object(y)) => {
-            for k in x.keys().chain(y.keys()) {
+            let keys: std::collections::BTreeSet<&String> = x.keys().chain(y.keys()).collect();
+            for k in keys {
                 close(
                     x.get(k).unwrap_or(&Value::Null),
                     y.get(k).unwrap_or(&Value::Null),

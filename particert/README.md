@@ -164,7 +164,7 @@ Python:
 pip install particert
 ```
 
-Prebuilt wheels are available for Windows, Linux (x86_64, aarch64) and macOS (Intel, Apple Silicon), Python ≥ 3.9.
+Prebuilt wheels are available for Windows, Linux (x86_64, aarch64) and macOS (Intel, Apple Silicon), Python ≥ 3.10.
 
 ```python
 import particert

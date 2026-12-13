@@ -330,12 +330,20 @@ pub(crate) fn run_round(
 /// a small ridge. Returns (a, b, standard error of b).
 pub(crate) fn fit_logistic(d: &[f64], y: &[bool]) -> (f64, f64, f64) {
     let l2 = 1e-3;
+    // ln D is centred so that the ridge acts on a unit-free intercept: the
+    // fit (and every number derived from it) does not depend on whether
+    // sizes are in nm, um or px.
+    let xbar = if d.is_empty() {
+        0.0
+    } else {
+        d.iter().map(|v| v.ln()).sum::<f64>() / d.len() as f64
+    };
     let (mut a, mut b) = (0.0, 0.0);
     let mut cov = [[0.0; 2]; 2];
     for _ in 0..100 {
         let (mut g0, mut g1, mut h00, mut h01, mut h11) = (-l2 * a, -l2 * b, l2, 0.0, l2);
         for (&di, &yi) in d.iter().zip(y) {
-            let x = di.ln();
+            let x = di.ln() - xbar;
             let p = 1.0 / (1.0 + (-(a + b * x)).exp());
             let r = yi as u8 as f64 - p;
             let wt = p * (1.0 - p);
@@ -360,7 +368,7 @@ pub(crate) fn fit_logistic(d: &[f64], y: &[bool]) -> (f64, f64, f64) {
             break;
         }
     }
-    (a, b, cov[1][1].max(0.0).sqrt())
+    (a - b * xbar, b, cov[1][1].max(0.0).sqrt())
 }
 
 fn sigmoid(a: f64, b: f64, d: f64) -> f64 {

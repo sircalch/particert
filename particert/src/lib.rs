@@ -12,6 +12,8 @@ mod golden;
 pub mod image_io;
 pub mod local;
 pub mod measure;
+#[cfg(test)]
+mod props;
 pub mod segment;
 mod selection;
 pub mod split;

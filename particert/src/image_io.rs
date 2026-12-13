@@ -132,7 +132,7 @@ fn decode_palette(b: &[u8], w: usize, h: usize) -> Option<Vec<f32>> {
     }
     let mut idx = Vec::with_capacity(w * h);
     for (o, c) in offs.iter().zip(&cnts) {
-        idx.extend_from_slice(b.get(*o as usize..(*o + *c) as usize)?);
+        idx.extend_from_slice(b.get(*o as usize..o.checked_add(*c)? as usize)?);
     }
     if idx.len() < w * h {
         return None;
@@ -236,9 +236,20 @@ pub fn load_tiff(
     detect_databar: bool,
 ) -> Result<LoadedImage, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let sha256 = format!("{:x}", Sha256::digest(&bytes));
+    decode_tiff(&bytes, path, crop_bottom, detect_databar)
+}
+
+/// Decode TIFF bytes; `path` only names the image in messages and results.
+/// Never panics on malformed input (see the fuzz test).
+pub fn decode_tiff(
+    bytes: &[u8],
+    path: &Path,
+    crop_bottom: usize,
+    detect_databar: bool,
+) -> Result<LoadedImage, String> {
+    let sha256 = format!("{:x}", Sha256::digest(bytes));
     let err = |e: tiff::TiffError| format!("{}: {e}", path.display());
-    let mut dec = Decoder::new(Cursor::new(&bytes)).map_err(err)?;
+    let mut dec = Decoder::new(Cursor::new(bytes)).map_err(err)?;
     let (w, h) = dec.dimensions().map_err(err)?;
     let (w, h) = (w as usize, h as usize);
     let mut notes = Vec::new();
@@ -246,7 +257,7 @@ pub fn load_tiff(
     let mut meta_px = None;
     let mut meta_src = None;
     let mut rows = h;
-    if let Some(t) = tag_text(&mut dec, &bytes, Tag::Unknown(TAG_FEI)) {
+    if let Some(t) = tag_text(&mut dec, bytes, Tag::Unknown(TAG_FEI)) {
         let (px, resy) = parse_fei(&t);
         if px.is_some() {
             meta_px = px;
@@ -262,7 +273,7 @@ pub fn load_tiff(
         }
     }
     if meta_px.is_none() {
-        if let Some(t) = tag_text(&mut dec, &bytes, Tag::Unknown(TAG_ZEISS)) {
+        if let Some(t) = tag_text(&mut dec, bytes, Tag::Unknown(TAG_ZEISS)) {
             if let Some(px) = parse_zeiss(&t) {
                 meta_px = Some(px);
                 meta_src = Some("Zeiss metadata (Image Pixel Size)".to_string());
@@ -276,8 +287,7 @@ pub fn load_tiff(
             .ok()
             .filter(|v| v.len() == 2 && v[1] != 0)
             .map(|v| v[0] as f64 / v[1] as f64);
-        if let (Some(desc), Some(xres)) = (tag_text(&mut dec, &bytes, Tag::ImageDescription), xres)
-        {
+        if let (Some(desc), Some(xres)) = (tag_text(&mut dec, bytes, Tag::ImageDescription), xres) {
             if let Some(px) = parse_imagej(&desc, xres) {
                 meta_px = Some(px);
                 meta_src = Some("ImageJ calibration (unit + XResolution)".to_string());
@@ -287,8 +297,8 @@ pub fn load_tiff(
 
     let raw: Vec<f32> = match dec.read_image() {
         Err(e) => {
-            let palette = raw_tag_uints(&bytes, 262).map(|v| v[0]) == Some(3);
-            match palette.then(|| decode_palette(&bytes, w, h)).flatten() {
+            let palette = raw_tag_uints(bytes, 262).map(|v| v[0]) == Some(3);
+            match palette.then(|| decode_palette(bytes, w, h)).flatten() {
                 Some(v) => {
                     notes.push("palette TIFF mapped to luminance".to_string());
                     v
@@ -401,5 +411,80 @@ mod tests {
     fn imagej_parsing() {
         let d = "ImageJ=1.54f\nunit=nm\n";
         assert!((parse_imagej(d, 0.5).unwrap() - 2.0).abs() < 1e-12);
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use crate::stats::Rng;
+
+    fn valid_tiff() -> Vec<u8> {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        let px: Vec<u16> = (0..48 * 40).map(|i| (i * 37 % 4096) as u16).collect();
+        let mut enc = tiff::encoder::TiffEncoder::new(&mut buf).unwrap();
+        let mut img = enc
+            .new_image::<tiff::encoder::colortype::Gray16>(48, 40)
+            .unwrap();
+        img.encoder()
+            .write_tag(Tag::ImageDescription, "ImageJ=1.53\nunit=nm\n")
+            .unwrap();
+        img.encoder()
+            .write_tag(
+                Tag::Unknown(TAG_FEI),
+                "[Scan]\nPixelWidth=2.5e-09\n[Image]\nResolutionY=36\n",
+            )
+            .unwrap();
+        img.write_data(&px).unwrap();
+        buf.into_inner()
+    }
+
+    /// Random bit flips, byte overwrites, truncations and insertions of a
+    /// valid TIFF must give Ok or Err, never a panic.
+    #[test]
+    fn malformed_tiffs_never_panic() {
+        let base = valid_tiff();
+        let ok = decode_tiff(&base, Path::new("base.tif"), 0, true).unwrap();
+        assert_eq!(ok.metadata_pixel_size_nm, Some(2.5));
+        assert_eq!(ok.image.h, 36);
+        let mut rng = Rng::new(7);
+        let n = if cfg!(debug_assertions) { 1500 } else { 6000 };
+        for case in 0..n {
+            let mut b = base.clone();
+            for _ in 0..1 + rng.below(8) {
+                match rng.below(5) {
+                    0 => {
+                        let i = rng.below(b.len());
+                        b[i] ^= 1 << rng.below(8);
+                    }
+                    1 => {
+                        let i = rng.below(b.len());
+                        b[i] = rng.next_u64() as u8;
+                    }
+                    2 => b.truncate(rng.below(b.len()).max(1)),
+                    3 => {
+                        // Header and first IFD are the sensitive part.
+                        let i = rng.below(b.len().clamp(1, 16));
+                        b[i] = [0x00, 0xFF, 0x7F, 0x80][rng.below(4)];
+                    }
+                    _ => {
+                        let i = rng.below(b.len());
+                        b.insert(i, rng.next_u64() as u8);
+                    }
+                }
+                if b.is_empty() {
+                    break;
+                }
+            }
+            let r = std::panic::catch_unwind(|| decode_tiff(&b, Path::new("f.tif"), 0, true));
+            assert!(r.is_ok(), "panic on mutated case {case}");
+        }
+        // Raw garbage and empty input.
+        for len in [0usize, 1, 4, 8, 64, 1000] {
+            let b: Vec<u8> = (0..len).map(|_| rng.next_u64() as u8).collect();
+            assert!(
+                std::panic::catch_unwind(|| decode_tiff(&b, Path::new("g.tif"), 0, true)).is_ok()
+            );
+        }
     }
 }
