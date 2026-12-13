@@ -12,6 +12,8 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 /// 1-D squared distance transform (Felzenszwalb & Huttenlocher).
+// Index loops over several arrays at once read better than zipped iterators.
+#[allow(clippy::needless_range_loop)]
 fn dt1d(f: &[f64], out: &mut [f64]) {
     let n = f.len();
     let mut v = vec![0usize; n];
@@ -22,7 +24,8 @@ fn dt1d(f: &[f64], out: &mut [f64]) {
     for q in 1..n {
         loop {
             let p = v[k];
-            let s = ((f[q] + (q * q) as f64) - (f[p] + (p * p) as f64)) / (2.0 * (q as f64 - p as f64));
+            let s =
+                ((f[q] + (q * q) as f64) - (f[p] + (p * p) as f64)) / (2.0 * (q as f64 - p as f64));
             if s <= z[k] && k > 0 {
                 k -= 1;
                 continue;
@@ -83,25 +86,42 @@ impl PartialOrd for Item {
 }
 impl Ord for Item {
     fn cmp(&self, o: &Self) -> Ordering {
-        self.0.partial_cmp(&o.0).unwrap_or(Ordering::Equal).then(o.1.cmp(&self.1))
+        self.0
+            .partial_cmp(&o.0)
+            .unwrap_or(Ordering::Equal)
+            .then(o.1.cmp(&self.1))
     }
 }
 
 /// Minimum of the distance map along the straight segment a -> b.
 fn neck(d: &[f64], w: usize, a: usize, b: usize) -> f64 {
-    let (ax, ay, bx, by) = ((a % w) as f64, (a / w) as f64, (b % w) as f64, (b / w) as f64);
+    let (ax, ay, bx, by) = (
+        (a % w) as f64,
+        (a / w) as f64,
+        (b % w) as f64,
+        (b / w) as f64,
+    );
     let steps = ((bx - ax).abs().max((by - ay).abs()).ceil() as usize).max(1);
     (0..=steps)
         .map(|s| {
             let t = s as f64 / steps as f64;
-            let (x, y) = ((ax + t * (bx - ax)).round() as usize, (ay + t * (by - ay)).round() as usize);
+            let (x, y) = (
+                (ax + t * (bx - ax)).round() as usize,
+                (ay + t * (by - ay)).round() as usize,
+            );
             d[y * w + x]
         })
         .fold(f64::INFINITY, f64::min)
 }
 
 /// Split one binary mask into particles. Returns (labels, count).
-pub fn split(mask: &[bool], w: usize, h: usize, neck_ratio: f64, min_radius: f64) -> (Vec<u32>, usize) {
+pub fn split(
+    mask: &[bool],
+    w: usize,
+    h: usize,
+    neck_ratio: f64,
+    min_radius: f64,
+) -> (Vec<u32>, usize) {
     let d = edt(mask, w, h);
     // Local maxima (plateau-tolerant: >= all 8 neighbours).
     let mut maxima: Vec<usize> = Vec::new();
@@ -115,7 +135,8 @@ pub fn split(mask: &[bool], w: usize, h: usize, neck_ratio: f64, min_radius: f64
             'n: for dy in -1i64..=1 {
                 for dx in -1i64..=1 {
                     let (nx, ny) = (x as i64 + dx, y as i64 + dy);
-                    if (dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
+                    if (dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64
+                    {
                         continue;
                     }
                     if d[ny as usize * w + nx as usize] > d[i] {
@@ -202,7 +223,8 @@ mod tests {
         (0..w * h)
             .map(|i| {
                 let (x, y) = ((i % w) as f64, (i / w) as f64);
-                c.iter().any(|&(cx, cy, r)| (x - cx).powi(2) + (y - cy).powi(2) <= r * r)
+                c.iter()
+                    .any(|&(cx, cy, r)| (x - cx).powi(2) + (y - cy).powi(2) <= r * r)
             })
             .collect()
     }

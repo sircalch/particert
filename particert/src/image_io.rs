@@ -37,11 +37,19 @@ fn raw_tag(b: &[u8], code: u16) -> Option<(u16, usize, Vec<u8>)> {
     };
     let u16_at = |o: usize| -> Option<u16> {
         let s: [u8; 2] = b.get(o..o + 2)?.try_into().ok()?;
-        Some(if le { u16::from_le_bytes(s) } else { u16::from_be_bytes(s) })
+        Some(if le {
+            u16::from_le_bytes(s)
+        } else {
+            u16::from_be_bytes(s)
+        })
     };
     let u32_at = |o: usize| -> Option<u32> {
         let s: [u8; 4] = b.get(o..o + 4)?.try_into().ok()?;
-        Some(if le { u32::from_le_bytes(s) } else { u32::from_be_bytes(s) })
+        Some(if le {
+            u32::from_le_bytes(s)
+        } else {
+            u32::from_be_bytes(s)
+        })
     };
     if u16_at(2)? != 42 {
         return None; // BigTIFF not handled here
@@ -73,7 +81,9 @@ fn raw_tag(b: &[u8], code: u16) -> Option<(u16, usize, Vec<u8>)> {
         let data = if le || size == 1 {
             data
         } else {
-            data.chunks(size).flat_map(|c| c.iter().rev().copied()).collect()
+            data.chunks(size)
+                .flat_map(|c| c.iter().rev().copied())
+                .collect()
         };
         return Some((typ, count, data));
     }
@@ -83,15 +93,25 @@ fn raw_tag(b: &[u8], code: u16) -> Option<(u16, usize, Vec<u8>)> {
 fn raw_tag_text(b: &[u8], code: u16) -> Option<String> {
     let (_, _, d) = raw_tag(b, code)?;
     // Latin-1 decoding: vendor tags often contain bytes such as 0xB5 (µ).
-    Some(d.iter().map(|&c| if c == 0 { '\n' } else { c as char }).collect())
+    Some(
+        d.iter()
+            .map(|&c| if c == 0 { '\n' } else { c as char })
+            .collect(),
+    )
 }
 
 fn raw_tag_uints(b: &[u8], code: u16) -> Option<Vec<u64>> {
     let (typ, _, d) = raw_tag(b, code)?;
     Some(match typ {
         1 => d.iter().map(|&x| x as u64).collect(),
-        3 => d.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]]) as u64).collect(),
-        4 => d.chunks(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as u64).collect(),
+        3 => d
+            .chunks(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]) as u64)
+            .collect(),
+        4 => d
+            .chunks(4)
+            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as u64)
+            .collect(),
         _ => return None,
     })
 }
@@ -122,17 +142,28 @@ fn decode_palette(b: &[u8], w: usize, h: usize) -> Option<Vec<f32>> {
             .iter()
             .map(|&i| {
                 let i = i as usize;
-                (0.299 * cmap[i] as f32 + 0.587 * cmap[256 + i] as f32 + 0.114 * cmap[512 + i] as f32) / 257.0
+                (0.299 * cmap[i] as f32
+                    + 0.587 * cmap[256 + i] as f32
+                    + 0.114 * cmap[512 + i] as f32)
+                    / 257.0
             })
             .collect(),
     )
 }
 
-fn tag_text<R: std::io::Read + std::io::Seek>(dec: &mut Decoder<R>, bytes: &[u8], tag: Tag) -> Option<String> {
+fn tag_text<R: std::io::Read + std::io::Seek>(
+    dec: &mut Decoder<R>,
+    bytes: &[u8],
+    tag: Tag,
+) -> Option<String> {
     let code = tag.to_u16();
     raw_tag_text(bytes, code)
         .or_else(|| dec.get_tag_ascii_string(tag).ok())
-        .or_else(|| dec.get_tag_u8_vec(tag).ok().map(|v| String::from_utf8_lossy(&v).into_owned()))
+        .or_else(|| {
+            dec.get_tag_u8_vec(tag)
+                .ok()
+                .map(|v| String::from_utf8_lossy(&v).into_owned())
+        })
 }
 
 /// Convert "value unit" to nm.
@@ -199,7 +230,11 @@ pub fn parse_imagej(desc: &str, xres: f64) -> Option<f64> {
     to_nm(1.0 / xres, unit)
 }
 
-pub fn load_tiff(path: &Path, crop_bottom: usize, detect_databar: bool) -> Result<LoadedImage, String> {
+pub fn load_tiff(
+    path: &Path,
+    crop_bottom: usize,
+    detect_databar: bool,
+) -> Result<LoadedImage, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let sha256 = format!("{:x}", Sha256::digest(&bytes));
     let err = |e: tiff::TiffError| format!("{}: {e}", path.display());
@@ -220,7 +255,9 @@ pub fn load_tiff(path: &Path, crop_bottom: usize, detect_databar: bool) -> Resul
         if let Some(ry) = resy {
             if ry > 0 && ry < h {
                 rows = ry;
-                notes.push(format!("databar removed: kept {ry} of {h} rows (FEI ResolutionY)"));
+                notes.push(format!(
+                    "databar removed: kept {ry} of {h} rows (FEI ResolutionY)"
+                ));
             }
         }
     }
@@ -239,7 +276,8 @@ pub fn load_tiff(path: &Path, crop_bottom: usize, detect_databar: bool) -> Resul
             .ok()
             .filter(|v| v.len() == 2 && v[1] != 0)
             .map(|v| v[0] as f64 / v[1] as f64);
-        if let (Some(desc), Some(xres)) = (tag_text(&mut dec, &bytes, Tag::ImageDescription), xres) {
+        if let (Some(desc), Some(xres)) = (tag_text(&mut dec, &bytes, Tag::ImageDescription), xres)
+        {
             if let Some(px) = parse_imagej(&desc, xres) {
                 meta_px = Some(px);
                 meta_src = Some("ImageJ calibration (unit + XResolution)".to_string());
@@ -259,18 +297,18 @@ pub fn load_tiff(path: &Path, crop_bottom: usize, detect_databar: bool) -> Resul
             }
         }
         Ok(r) => match r {
-        DecodingResult::U8(v) => v.into_iter().map(|x| x as f32).collect(),
-        DecodingResult::U16(v) => v.into_iter().map(|x| x as f32).collect(),
-        DecodingResult::U32(v) => v.into_iter().map(|x| x as f32).collect(),
-        DecodingResult::I8(v) => v.into_iter().map(|x| x as f32).collect(),
-        DecodingResult::I16(v) => v.into_iter().map(|x| x as f32).collect(),
-        DecodingResult::F32(v) => v,
-        DecodingResult::F64(v) => v.into_iter().map(|x| x as f32).collect(),
-        _ => return Err(format!("{}: unsupported sample format", path.display())),
+            DecodingResult::U8(v) => v.into_iter().map(|x| x as f32).collect(),
+            DecodingResult::U16(v) => v.into_iter().map(|x| x as f32).collect(),
+            DecodingResult::U32(v) => v.into_iter().map(|x| x as f32).collect(),
+            DecodingResult::I8(v) => v.into_iter().map(|x| x as f32).collect(),
+            DecodingResult::I16(v) => v.into_iter().map(|x| x as f32).collect(),
+            DecodingResult::F32(v) => v,
+            DecodingResult::F64(v) => v.into_iter().map(|x| x as f32).collect(),
+            _ => return Err(format!("{}: unsupported sample format", path.display())),
         },
     };
     let n = w * h;
-    if n == 0 || raw.len() % n != 0 {
+    if n == 0 || !raw.len().is_multiple_of(n) {
         return Err(format!("{}: unexpected pixel buffer size", path.display()));
     }
     let ch = raw.len() / n;
@@ -308,7 +346,10 @@ pub fn load_tiff(path: &Path, crop_bottom: usize, detect_databar: bool) -> Resul
             let k = (0..h - skip).rev().take_while(|&y| dark_row(y)).count();
             if k >= 8 && k + skip <= h / 4 {
                 rows = h - skip - k;
-                notes.push(format!("databar detected and removed: {} rows at the bottom", k + skip));
+                notes.push(format!(
+                    "databar detected and removed: {} rows at the bottom",
+                    k + skip
+                ));
             }
         }
     }
@@ -317,7 +358,10 @@ pub fn load_tiff(path: &Path, crop_bottom: usize, detect_databar: bool) -> Resul
     }
     let rows = rows.saturating_sub(crop_bottom);
     if rows < 8 {
-        return Err(format!("{}: image too small after cropping", path.display()));
+        return Err(format!(
+            "{}: image too small after cropping",
+            path.display()
+        ));
     }
     let data = gray[..rows * w].to_vec();
 

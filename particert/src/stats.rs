@@ -110,16 +110,25 @@ pub fn sd_of(reps: &[Summary], f: impl Fn(&Summary) -> f64) -> f64 {
 /// ln Gamma (Lanczos, g = 7).
 fn ln_gamma(x: f64) -> f64 {
     const C: [f64; 9] = [
-        0.999_999_999_999_809_9, 676.520_368_121_885_1, -1_259.139_216_722_402_8,
-        771.323_428_777_653_1, -176.615_029_162_140_6, 12.507_343_278_686_905,
-        -0.138_571_095_265_720_12, 9.984_369_578_019_572e-6, 1.505_632_735_149_311_6e-7,
+        0.999_999_999_999_809_9,
+        676.520_368_121_885_1,
+        -1_259.139_216_722_402_8,
+        771.323_428_777_653_1,
+        -176.615_029_162_140_6,
+        12.507_343_278_686_905,
+        -0.138_571_095_265_720_12,
+        9.984_369_578_019_572e-6,
+        1.505_632_735_149_311_6e-7,
     ];
     if x < 0.5 {
         return (std::f64::consts::PI / (std::f64::consts::PI * x).sin()).ln() - ln_gamma(1.0 - x);
     }
     let x = x - 1.0;
     let t = x + 7.5;
-    let s = C[1..].iter().enumerate().fold(C[0], |s, (i, c)| s + c / (x + i as f64 + 1.0));
+    let s = C[1..]
+        .iter()
+        .enumerate()
+        .fold(C[0], |s, (i, c)| s + c / (x + i as f64 + 1.0));
     0.5 * (2.0 * std::f64::consts::PI).ln() + (x + 0.5) * t.ln() - t + s.ln()
 }
 
@@ -134,10 +143,13 @@ fn inc_beta(x: f64, a: f64, b: f64) -> f64 {
     if x > (a + 1.0) / (a + b + 2.0) {
         return 1.0 - inc_beta(1.0 - x, b, a);
     }
-    let front = (ln_gamma(a + b) - ln_gamma(a) - ln_gamma(b) + a * x.ln() + b * (1.0 - x).ln()).exp() / a;
+    let front =
+        (ln_gamma(a + b) - ln_gamma(a) - ln_gamma(b) + a * x.ln() + b * (1.0 - x).ln()).exp() / a;
     let tiny = 1e-300;
     let (mut c, mut d) = (1.0, 1.0 - (a + b) * x / (a + 1.0));
-    if d.abs() < tiny { d = tiny; }
+    if d.abs() < tiny {
+        d = tiny;
+    }
     d = 1.0 / d;
     let mut f = d;
     for m in 1..300 {
@@ -149,9 +161,13 @@ fn inc_beta(x: f64, a: f64, b: f64) -> f64 {
                 -(a + m) * (a + b + m) * x / ((a + 2.0 * m) * (a + 2.0 * m + 1.0))
             };
             d = 1.0 + num * d;
-            if d.abs() < tiny { d = tiny; }
+            if d.abs() < tiny {
+                d = tiny;
+            }
             c = 1.0 + num / c;
-            if c.abs() < tiny { c = tiny; }
+            if c.abs() < tiny {
+                c = tiny;
+            }
             d = 1.0 / d;
             f *= c * d;
         }
@@ -174,7 +190,11 @@ pub fn t95(nu: f64) -> f64 {
     let (mut lo, mut hi) = (1.9, 200.0);
     for _ in 0..200 {
         let mid = 0.5 * (lo + hi);
-        if tail(mid) > 0.05 { lo = mid } else { hi = mid }
+        if tail(mid) > 0.05 {
+            lo = mid
+        } else {
+            hi = mid
+        }
     }
     0.5 * (lo + hi)
 }
@@ -185,7 +205,14 @@ mod tests {
 
     #[test]
     fn student_t_quantiles() {
-        for &(nu, t) in &[(1.0, 12.706_204_7), (2.0, 4.302_652_7), (4.0, 2.776_445_1), (10.0, 2.228_138_9), (30.0, 2.042_272_5), (1000.0, 1.962_339_3)] {
+        for &(nu, t) in &[
+            (1.0, 12.706_204_7),
+            (2.0, 4.302_652_7),
+            (4.0, 2.776_445_1),
+            (10.0, 2.228_138_9),
+            (30.0, 2.042_272_5),
+            (1000.0, 1.962_339_3),
+        ] {
             assert!((t95(nu) - t).abs() < 1e-5, "t95({nu}) = {}", t95(nu));
         }
         assert!((t95(f64::INFINITY) - 1.959_964).abs() < 1e-6);

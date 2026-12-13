@@ -114,7 +114,13 @@ pub fn feret_min(hull: &[P]) -> f64 {
 }
 
 /// Measure one region given its pixel indices and a membership test.
-pub fn measure_region(pix: &[usize], w: usize, h: usize, label: u32, member: impl Fn(usize) -> bool) -> Particle {
+pub fn measure_region(
+    pix: &[usize],
+    w: usize,
+    h: usize,
+    label: u32,
+    member: impl Fn(usize) -> bool,
+) -> Particle {
     let area = pix.len();
     let (mut sx, mut sy, mut touches) = (0f64, 0f64, false);
     let mut boundary: Vec<P> = Vec::new();
@@ -138,7 +144,11 @@ pub fn measure_region(pix: &[usize], w: usize, h: usize, label: u32, member: imp
         ecd_px: 2.0 * (area as f64 / std::f64::consts::PI).sqrt(),
         feret_max_px: feret_max(&hull) + FERET_CORRECTION_PX,
         feret_min_px: feret_min(&hull) + FERET_CORRECTION_PX,
-        solidity: if lattice > 0.0 { (area as f64 / lattice).min(1.0) } else { 1.0 },
+        solidity: if lattice > 0.0 {
+            (area as f64 / lattice).min(1.0)
+        } else {
+            1.0
+        },
         touches_edge: touches,
         rel_size: f64::INFINITY,
     }

@@ -28,6 +28,7 @@ pub struct LocalResult {
     pub peak: f32,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn local_sweep(
     img: &GrayImage,
     labels: &[u32],
@@ -55,21 +56,38 @@ pub fn local_sweep(
 
     // Particle level: median of the core (pixels within half the equivalent
     // radius of the centroid) — a noise-unbiased plateau estimate.
-    let (cx, cy) = pix.iter().fold((0.0, 0.0), |(a, b), &i| (a + (i % w) as f64, b + (i / w) as f64));
+    let (cx, cy) = pix.iter().fold((0.0, 0.0), |(a, b), &i| {
+        (a + (i % w) as f64, b + (i / w) as f64)
+    });
     let (cx, cy) = (cx / pix.len() as f64, cy / pix.len() as f64);
     let mut by_dist: Vec<(f64, usize)> = pix
         .iter()
-        .map(|&i| (((i % w) as f64 - cx).powi(2) + ((i / w) as f64 - cy).powi(2), i))
+        .map(|&i| {
+            (
+                ((i % w) as f64 - cx).powi(2) + ((i / w) as f64 - cy).powi(2),
+                i,
+            )
+        })
         .collect();
     by_dist.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
     let core_r2 = (0.5 * r).powi(2);
-    let n_core = by_dist.iter().take_while(|d| d.0 <= core_r2).count().max(5).min(pix.len());
+    let n_core = by_dist
+        .iter()
+        .take_while(|d| d.0 <= core_r2)
+        .count()
+        .max(5)
+        .min(pix.len());
     let core: Vec<f32> = by_dist[..n_core].iter().map(|d| img.data[d.1]).collect();
     let peak = quantile(core, 0.5);
 
     // Background level: non-particle pixels in a ring away from the blur halo.
     let half = m / 2;
-    let (ix0, iy0, ix1, iy1) = (x0.saturating_sub(half), y0.saturating_sub(half), x1 + half, y1 + half);
+    let (ix0, iy0, ix1, iy1) = (
+        x0.saturating_sub(half),
+        y0.saturating_sub(half),
+        x1 + half,
+        y1 + half,
+    );
     let mut bgv = Vec::new();
     for y in by0..=by1 {
         for x in bx0..=bx1 {
@@ -80,12 +98,20 @@ pub fn local_sweep(
             }
         }
     }
-    let bg = if bgv.len() >= 8 { quantile(bgv, 0.5) } else { global_bg };
+    let bg = if bgv.len() >= 8 {
+        quantile(bgv, 0.5)
+    } else {
+        global_bg
+    };
     let seed = *pix
         .iter()
         .max_by(|&&a, &&b| {
             let (va, vb) = (img.data[a], img.data[b]);
-            if bright { va.partial_cmp(&vb).unwrap() } else { vb.partial_cmp(&va).unwrap() }
+            if bright {
+                va.partial_cmp(&vb).unwrap()
+            } else {
+                vb.partial_cmp(&va).unwrap()
+            }
         })
         .unwrap();
 
@@ -106,8 +132,9 @@ pub fn local_sweep(
                     if prev[y * bw + x] {
                         continue;
                     }
-                    let hit = (y.saturating_sub(1)..=(y + 1).min(bh - 1))
-                        .any(|yy| (x.saturating_sub(1)..=(x + 1).min(bw - 1)).any(|xx| prev[yy * bw + xx]));
+                    let hit = (y.saturating_sub(1)..=(y + 1).min(bh - 1)).any(|yy| {
+                        (x.saturating_sub(1)..=(x + 1).min(bw - 1)).any(|xx| prev[yy * bw + xx])
+                    });
                     if hit {
                         a[y * bw + x] = true;
                     }
@@ -134,7 +161,12 @@ pub fn local_sweep(
                 for dy in -1..=1i64 {
                     for dx in -1..=1i64 {
                         let (nx, ny) = (x + dx, y + dy);
-                        if (dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
+                        if (dx == 0 && dy == 0)
+                            || nx < 0
+                            || ny < 0
+                            || nx >= w as i64
+                            || ny >= h as i64
+                        {
                             continue;
                         }
                         let (nx, ny) = (nx as usize, ny as usize);
@@ -168,5 +200,10 @@ pub fn local_sweep(
         .collect();
     let nominal_pixels = results[fracs.len() / 2].as_ref().map(|r| r.1.clone());
     let per_fraction = results.into_iter().map(|r| r.map(|r| r.0)).collect();
-    LocalResult { per_fraction, nominal_pixels, bg, peak }
+    LocalResult {
+        per_fraction,
+        nominal_pixels,
+        bg,
+        peak,
+    }
 }

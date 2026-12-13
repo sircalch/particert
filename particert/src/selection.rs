@@ -48,7 +48,10 @@ fn dilate4(m: &[bool], w: usize, h: usize, iter: usize) -> Vec<bool> {
                 if prev[i] {
                     continue;
                 }
-                a[i] = (x > 0 && prev[i - 1]) || (x + 1 < w && prev[i + 1]) || (y > 0 && prev[i - w]) || (y + 1 < h && prev[i + w]);
+                a[i] = (x > 0 && prev[i - 1])
+                    || (x + 1 < w && prev[i + 1])
+                    || (y > 0 && prev[i - w])
+                    || (y + 1 < h && prev[i + w]);
             }
         }
     }
@@ -56,9 +59,19 @@ fn dilate4(m: &[bool], w: usize, h: usize, iter: usize) -> Vec<bool> {
 }
 
 /// Cut-outs of clean particles: `parts` holds (nominal contour pixels, ECD px).
-pub(crate) fn donors(raw: &GrayImage, owner: &[u32], parts: &[(u32, &Vec<usize>, f64)], bg: f32, fg: f32) -> Vec<Donor> {
+pub(crate) fn donors(
+    raw: &GrayImage,
+    owner: &[u32],
+    parts: &[(u32, &Vec<usize>, f64)],
+    bg: f32,
+    fg: f32,
+) -> Vec<Donor> {
     let (w, h) = (raw.w, raw.h);
-    let span = if (fg - bg).abs() > f32::EPSILON { fg - bg } else { return Vec::new() };
+    let span = if (fg - bg).abs() > f32::EPSILON {
+        fg - bg
+    } else {
+        return Vec::new();
+    };
     parts
         .iter()
         .filter_map(|&(id, pix, d_px)| {
@@ -93,14 +106,24 @@ pub(crate) fn donors(raw: &GrayImage, owner: &[u32], parts: &[(u32, &Vec<usize>,
                     let k = y * bw + x;
                     let v = raw.data[(by0 + y) * w + bx0 + x];
                     int[k] = v;
-                    let mut a = if reach[k] && !block[k] { ((v - bg) / span).clamp(0.0, 1.0) } else { 0.0 };
+                    let mut a = if reach[k] && !block[k] {
+                        ((v - bg) / span).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
                     if own[k] {
                         a = a.max(0.5);
                     }
                     alpha[k] = a;
                 }
             }
-            Some(Donor { w: bw, h: bh, int, alpha, d_px })
+            Some(Donor {
+                w: bw,
+                h: bh,
+                int,
+                alpha,
+                d_px,
+            })
         })
         .collect()
 }
@@ -118,8 +141,16 @@ fn transform(d: &Donor, s: f64, k: u64, flip: bool) -> (usize, usize, Vec<f32>, 
         let b = src[y1 * d.w + x0] * (1.0 - fx) + src[y1 * d.w + x1] * fx;
         a * (1.0 - fy) + b * fy
     };
-    let sy = if oh > 1 { (d.h - 1) as f64 / (oh - 1) as f64 } else { 0.0 };
-    let sx = if ow > 1 { (d.w - 1) as f64 / (ow - 1) as f64 } else { 0.0 };
+    let sy = if oh > 1 {
+        (d.h - 1) as f64 / (oh - 1) as f64
+    } else {
+        0.0
+    };
+    let sx = if ow > 1 {
+        (d.w - 1) as f64 / (ow - 1) as f64
+    } else {
+        0.0
+    };
     let mut int = vec![0f32; oh * ow];
     let mut alpha = vec![0f32; oh * ow];
     for y in 0..oh {
@@ -164,7 +195,15 @@ struct Placed {
 }
 
 /// Paste `n` spikes; target ECDs are log-uniform in `d_range_px`.
-fn spike_image(raw: &GrayImage, detect: &[bool], donors: &[&Donor], rng: &mut Rng, n: usize, d_range_px: (f64, f64), f_contact: f64) -> (GrayImage, Vec<Placed>) {
+fn spike_image(
+    raw: &GrayImage,
+    detect: &[bool],
+    donors: &[&Donor],
+    rng: &mut Rng,
+    n: usize,
+    d_range_px: (f64, f64),
+    f_contact: f64,
+) -> (GrayImage, Vec<Placed>) {
     let (wi, hi) = (raw.w, raw.h);
     let mut img = raw.clone();
     let mut taken = vec![false; wi * hi];
@@ -207,7 +246,11 @@ fn spike_image(raw: &GrayImage, detect: &[bool], donors: &[&Donor], rng: &mut Rn
                 continue;
             }
             let f = ov as f64 / area as f64;
-            let ok = if contact { (OVERLAP.0..=OVERLAP.1).contains(&f) } else { !fg_in_box };
+            let ok = if contact {
+                (OVERLAP.0..=OVERLAP.1).contains(&f)
+            } else {
+                !fg_in_box
+            };
             if !ok {
                 continue;
             }
@@ -238,12 +281,30 @@ fn spike_image(raw: &GrayImage, detect: &[bool], donors: &[&Donor], rng: &mut Rn
 
 /// Spike one image once and check recovery.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn run_round(raw: &GrayImage, detect: &[bool], donors: &[&Donor], p: &Params, bright: bool, px_nm: f64, d_range_px: (f64, f64), f_contact: f64, seed: u64) -> Vec<Outcome> {
+pub(crate) fn run_round(
+    raw: &GrayImage,
+    detect: &[bool],
+    donors: &[&Donor],
+    p: &Params,
+    bright: bool,
+    px_nm: f64,
+    d_range_px: (f64, f64),
+    f_contact: f64,
+    seed: u64,
+) -> Vec<Outcome> {
     if donors.is_empty() || !(d_range_px.1 > d_range_px.0) {
         return Vec::new();
     }
     let mut rng = Rng::new(seed);
-    let (img, placed) = spike_image(raw, detect, donors, &mut rng, p.spikes_per_image, d_range_px, f_contact);
+    let (img, placed) = spike_image(
+        raw,
+        detect,
+        donors,
+        &mut rng,
+        p.spikes_per_image,
+        d_range_px,
+        f_contact,
+    );
     let parts: Vec<_> = nominal_particles(&img, p, bright)
         .into_iter()
         .filter(|q| isolated(q, p.aggregate_solidity, p.fragment_ratio))
@@ -256,7 +317,11 @@ pub(crate) fn run_round(raw: &GrayImage, detect: &[bool], donors: &[&Donor], p: 
             let recovered = parts.iter().any(|q| {
                 (q.cx - s.x).hypot(q.cy - s.y) <= tol && (q.ecd_px / s.d_px - 1.0).abs() <= 0.30
             });
-            Outcome { d_true_nm: s.d_px * px_nm, recovered, contact: s.contact }
+            Outcome {
+                d_true_nm: s.d_px * px_nm,
+                recovered,
+                contact: s.contact,
+            }
         })
         .collect()
 }
@@ -285,7 +350,10 @@ pub(crate) fn fit_logistic(d: &[f64], y: &[bool]) -> (f64, f64, f64) {
             break;
         }
         cov = [[h11 / det, -h01 / det], [-h01 / det, h00 / det]];
-        let (s0, s1) = (cov[0][0] * g0 + cov[0][1] * g1, cov[1][0] * g0 + cov[1][1] * g1);
+        let (s0, s1) = (
+            cov[0][0] * g0 + cov[0][1] * g1,
+            cov[1][0] * g0 + cov[1][1] * g1,
+        );
         a += s0;
         b += s1;
         if s0.abs().max(s1.abs()) < 1e-9 {
@@ -321,7 +389,10 @@ impl Capture {
 /// Fit the capture model; None when there are too few spikes in contact.
 pub(crate) fn fit_capture(out: &[&Outcome], f: f64) -> Option<Capture> {
     let split = |c: bool| -> (Vec<f64>, Vec<bool>) {
-        out.iter().filter(|o| o.contact == c).map(|o| (o.d_true_nm, o.recovered)).unzip()
+        out.iter()
+            .filter(|o| o.contact == c)
+            .map(|o| (o.d_true_nm, o.recovered))
+            .unzip()
     };
     let (dc, yc) = split(true);
     let (di, yi) = split(false);
@@ -331,10 +402,26 @@ pub(crate) fn fit_capture(out: &[&Outcome], f: f64) -> Option<Capture> {
     if dc.len() < 20 && di.len() < 20 {
         return None;
     }
-    let contact = if dc.len() >= 20 { fit_logistic(&dc, &yc) } else if f > 0.05 { return None } else { (0.0, 0.0, 0.0) };
+    let contact = if dc.len() >= 20 {
+        fit_logistic(&dc, &yc)
+    } else if f > 0.05 {
+        return None;
+    } else {
+        (0.0, 0.0, 0.0)
+    };
     let isolated = (di.len() >= 20).then(|| fit_logistic(&di, &yi));
-    let f = if isolated.is_none() { 1.0 } else if dc.len() < 20 { 0.0 } else { f };
-    Some(Capture { f, contact, isolated })
+    let f = if isolated.is_none() {
+        1.0
+    } else if dc.len() < 20 {
+        0.0
+    } else {
+        f
+    };
+    Some(Capture {
+        f,
+        contact,
+        isolated,
+    })
 }
 
 /// Inverse-probability-weighted mean with p floored at P_FLOOR.
@@ -358,7 +445,11 @@ mod tests {
         (0..n)
             .map(|_| {
                 let d = (10f64.ln() + (100f64.ln() - 10f64.ln()) * unif(&mut rng)).exp();
-                Outcome { d_true_nm: d, recovered: unif(&mut rng) < p_of(d), contact }
+                Outcome {
+                    d_true_nm: d,
+                    recovered: unif(&mut rng) < p_of(d),
+                    contact,
+                }
             })
             .collect()
     }
@@ -395,7 +486,13 @@ mod tests {
 
     #[test]
     fn rotation_and_flip_keep_alpha_mass() {
-        let d = Donor { w: 7, h: 5, int: (0..35).map(|i| i as f32).collect(), alpha: (0..35).map(|i| (i % 3) as f32 / 2.0).collect(), d_px: 5.0 };
+        let d = Donor {
+            w: 7,
+            h: 5,
+            int: (0..35).map(|i| i as f32).collect(),
+            alpha: (0..35).map(|i| (i % 3) as f32 / 2.0).collect(),
+            d_px: 5.0,
+        };
         let base: f32 = transform(&d, 1.0, 0, false).3.iter().sum();
         for k in 0..4 {
             for flip in [false, true] {

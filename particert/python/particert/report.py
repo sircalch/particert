@@ -194,7 +194,7 @@ footer{padding:0 28px 24px;font-size:12px;color:var(--mute);word-break:break-all
    <div class="mute" id="imgmeta" style="margin-top:6px;font-size:13px"></div>
   </section>
   <section class="card"><h2>Size distribution of included particles</h2><div id="hist"></div>
-   <div class="mute" style="font-size:13px">Click a bar to highlight those particles. Shaded band: mean ± U (k = 2).</div></section>
+   <div class="mute" style="font-size:13px">Click a bar to highlight those particles. Shaded band: mean ± U (k = <span id="kcov"></span>).</div></section>
  </div>
  <div class="side">
   <section class="card info"><h2>Particle</h2><div id="info" class="mute">Hover or click a particle in the image.</div></section>
@@ -213,7 +213,7 @@ const hex=c=>{const m=c.match(/[0-9a-f]{2}/gi);return m?m.map(x=>parseInt(x,16))
 const COL={included:'--inc',aggregate:'--agg',border:'--bor',fragment:'--fra',excluded:'--exc'};
 const NAMES={included:'included',aggregate:'aggregate / touching',border:'touches border',fragment:'fragment',excluded:'filtered'};
 const f1=x=>x.toFixed(1),f2=x=>x.toFixed(2);
-const R=D.result;
+const R=D.result;document.getElementById("kcov").textContent=R.coverage_factor.toFixed(2);
 document.getElementById('headline').innerHTML=`Mean ECD = ${f1(R.mean_ecd_nm)} nm ± ${f1(R.expanded_uncertainty_nm)} nm <small>(U, k = ${f2(R.coverage_factor)}, ≈95 % · ${f1(R.relative_expanded_uncertainty_percent)} % · N = ${R.n_particles} particles in ${R.n_images} image(s))</small>`;
 if(R.certified===false&&Array.isArray(R.population_mean_range_nm)){const [lo,hi]=R.population_mean_range_nm;
  document.getElementById('headline').innerHTML=`<span style="color:var(--agg)">Not certified</span> · population mean between ${f1(lo)} and ${f1(hi)} nm <small>(captured particles: ${f1(R.mean_ecd_nm)} nm; size-selective capture detected · N = ${R.n_particles} in ${R.n_images} image(s))</small>`}

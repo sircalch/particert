@@ -3,6 +3,8 @@
 use crate::image_io::GrayImage;
 use rayon::prelude::*;
 
+// Index loops over several arrays at once read better than zipped iterators.
+#[allow(clippy::needless_range_loop)]
 pub fn gaussian_blur(img: &GrayImage, sigma: f32) -> GrayImage {
     if sigma <= 0.0 {
         return img.clone();
@@ -41,10 +43,14 @@ pub fn gaussian_blur(img: &GrayImage, sigma: f32) -> GrayImage {
     GrayImage { w, h, data: out }
 }
 
+// Index loops over several arrays at once read better than zipped iterators.
+#[allow(clippy::needless_range_loop)]
 pub fn otsu(data: &[f32]) -> f32 {
     let (mn, mx) = data
         .iter()
-        .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| {
+            (a.min(v), b.max(v))
+        });
     if mx <= mn {
         return mn;
     }
@@ -126,7 +132,13 @@ pub fn label_conn(mask: &[bool], w: usize, h: usize, eight: bool) -> (Vec<u32>, 
             for dy in -1..=1i64 {
                 for dx in -1..=1i64 {
                     let (nx, ny) = (x + dx, y + dy);
-                    if (dx == 0 && dy == 0) || (!eight && dx != 0 && dy != 0) || nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
+                    if (dx == 0 && dy == 0)
+                        || (!eight && dx != 0 && dy != 0)
+                        || nx < 0
+                        || ny < 0
+                        || nx >= w as i64
+                        || ny >= h as i64
+                    {
                         continue;
                     }
                     let j = ny as usize * w + nx as usize;

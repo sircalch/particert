@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sircalch/particert/blob/main/particert/schema/certificate.schema.json",
+  "title": "PartiCert measurement certificate",
+  "description": "certificate.json written by PartiCert. schema_version 1.0 (PartiCert >= 0.3.0).",
+  "type": "object",
+  "required": ["tool", "version", "schema_version", "measurand", "inputs", "parameters", "result",
+               "uncertainty_budget", "dominant_source", "distribution_nm", "edge_sweep",
+               "recommendation", "excluded", "resolution", "warnings", "result_hash", "generated_unix_time"],
+  "properties": {
+    "tool": { "const": "PartiCert" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+" },
+    "schema_version": { "const": "1.0" },
+    "measurand": { "type": "string", "minLength": 1 },
+    "inputs": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["file", "sha256", "width_px", "height_px_analyzed", "pixel_size_nm", "scale_source",
+                     "segmentation", "particles_bright", "particles_included", "notes"],
+        "properties": {
+          "file": { "type": "string" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "width_px": { "type": "integer", "minimum": 1 },
+          "height_px_analyzed": { "type": "integer", "minimum": 1 },
+          "pixel_size_nm": { "type": "number", "exclusiveMinimum": 0 },
+          "scale_source": { "type": "string" },
+          "segmentation": { "type": "string" },
+          "particles_bright": { "type": "boolean" },
+          "particles_included": { "type": "integer", "minimum": 0 },
+          "unclosed_contours": { "type": "integer", "minimum": 0 },
+          "notes": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "parameters": { "type": "object" },
+    "result": {
+      "type": "object",
+      "required": ["mean_ecd_nm", "combined_standard_uncertainty_nm", "expanded_uncertainty_nm", "coverage_factor",
+                   "effective_degrees_of_freedom", "relative_expanded_uncertainty_percent", "n_particles", "n_images",
+                   "certified", "budget_complete", "population_mean_range_nm", "statement"],
+      "properties": {
+        "mean_ecd_nm": { "type": "number", "exclusiveMinimum": 0 },
+        "combined_standard_uncertainty_nm": { "type": "number", "minimum": 0 },
+        "expanded_uncertainty_nm": { "type": "number", "minimum": 0 },
+        "coverage_factor": { "type": "number", "minimum": 2 },
+        "effective_degrees_of_freedom": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "relative_expanded_uncertainty_percent": { "type": "number", "minimum": 0 },
+        "n_particles": { "type": "integer", "minimum": 2 },
+        "n_images": { "type": "integer", "minimum": 1 },
+        "certified": { "type": "boolean" },
+        "budget_complete": { "type": "boolean" },
+        "population_mean_range_nm": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+          ]
+        },
+        "statement": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        { "if": { "properties": { "budget_complete": { "const": false } } },
+          "then": { "properties": { "certified": { "const": false } } } },
+        { "if": { "properties": { "certified": { "const": true } } },
+          "then": { "properties": { "population_mean_range_nm": { "type": "null" },
+                                    "statement": { "pattern": "^Mean ECD = " } } },
+          "else": { "properties": { "statement": { "pattern": "^NOT CERTIFIED" } } } }
+      ]
+    },
+    "uncertainty_budget": {
+      "type": "array", "minItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["source", "type", "u_nm", "contribution_percent", "basis"],
+        "properties": {
+          "source": { "enum": ["sampling", "edge_criterion", "calibration", "blur_correction", "particle_splitting",
+                               "selection_bias", "touching_particles", "diameter_definition"] },
+          "type": { "enum": ["A", "B"] },
+          "u_nm": { "type": "number", "minimum": 0 },
+          "contribution_percent": { "type": "number", "minimum": 0, "maximum": 100.000001 },
+          "basis": { "type": "string" }
+        }
+      }
+    },
+    "dominant_source": { "type": "string" },
+    "selection_test": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object",
+          "required": ["n_spikes", "capture_ratio_d90_d10", "capture_ratio_ci95", "size_selective",
+                       "raw_mean_nm", "capture_weighted_mean_nm", "recovery_by_size", "capture_model"],
+          "properties": {
+            "n_spikes": { "type": "integer", "minimum": 30 },
+            "capture_ratio_d90_d10": { "type": "number", "exclusiveMinimum": 0 },
+            "capture_ratio_ci95": { "type": "array", "minItems": 2, "maxItems": 2 },
+            "size_selective": { "type": "boolean" }
+          } }
+      ]
+    },
+    "distribution_nm": {
+      "type": "object",
+      "required": ["nominal", "ci95_mean", "ci95_median", "ci95_sd", "ci95_geometric_sd"]
+    },
+    "edge_sweep": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["edge_fraction", "n_paired_particles"],
+        "properties": { "edge_fraction": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 } }
+      }
+    },
+    "recommendation": { "type": "object" },
+    "excluded": {
+      "type": "object",
+      "required": ["touching_border", "aggregates", "fragments"],
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "resolution": { "type": "object" },
+    "warnings": { "type": "array", "items": { "type": "string" } },
+    "result_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "generated_unix_time": { "type": "integer", "minimum": 0 }
+  }
+}

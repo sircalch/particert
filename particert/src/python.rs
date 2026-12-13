@@ -64,10 +64,11 @@ fn analyze(
     };
     let inputs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     let a = py
-        .allow_threads(|| analyze_paths(&inputs, &p))
+        .detach(|| analyze_paths(&inputs, &p))
         .map_err(PyValueError::new_err)?;
     if let Some(d) = out_dir {
-        a.write(std::path::Path::new(&d)).map_err(PyValueError::new_err)?;
+        a.write(std::path::Path::new(&d))
+            .map_err(PyValueError::new_err)?;
     }
     Ok((a.certificate.to_string(), a.particles_csv, a.summary))
 }

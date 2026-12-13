@@ -2,7 +2,13 @@
 //! uncertainty budget (calibration, edge criterion, diameter definition,
 //! sampling).
 
+// `!(x > 0.0)` is used on purpose throughout: unlike `x <= 0.0` it also
+// rejects NaN.
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
+
 pub mod analysis;
+#[cfg(test)]
+mod golden;
 pub mod image_io;
 pub mod local;
 pub mod measure;
@@ -10,6 +16,8 @@ pub mod segment;
 mod selection;
 pub mod split;
 pub mod stats;
+#[cfg(test)]
+mod testutil;
 
 #[cfg(feature = "python")]
 mod python;

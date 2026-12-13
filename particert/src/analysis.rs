@@ -11,6 +11,12 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+/// One particle measured at every edge fraction (None where the contour
+/// could not be closed).
+type Sweep = Vec<Option<Particle>>;
+
+/// Version of schema/certificate.schema.json that certificates follow.
+pub const CERTIFICATE_SCHEMA_VERSION: &str = "1.0";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SQRT3: f64 = 1.732_050_807_568_877_2;
 const SWEEP_STEPS: usize = 7;
@@ -115,7 +121,13 @@ pub const MAX_SPIKE_ROUNDS: usize = 100;
 impl Params {
     /// Reject parameter values outside the range where the method is defined.
     pub fn validate(&self) -> Result<(), String> {
-        let fin = |name: &str, v: f64, lo: f64, hi: f64, lo_open: bool, hi_open: bool| -> Result<(), String> {
+        let fin = |name: &str,
+                   v: f64,
+                   lo: f64,
+                   hi: f64,
+                   lo_open: bool,
+                   hi_open: bool|
+         -> Result<(), String> {
             let ok_lo = if lo_open { v > lo } else { v >= lo };
             let ok_hi = if hi_open { v < hi } else { v <= hi };
             if v.is_finite() && ok_lo && ok_hi {
@@ -135,15 +147,28 @@ impl Params {
         fin("cal_rel_u", self.cal_rel_u, 0.0, 1.0, false, true)?;
         fin("edge_range", self.edge_range, 0.0, 0.45, true, false)?;
         fin("target_rel", self.target_rel, 0.0, 1.0, true, true)?;
-        fin("aggregate_solidity", self.aggregate_solidity, 0.0, 1.0, false, false)?;
+        fin(
+            "aggregate_solidity",
+            self.aggregate_solidity,
+            0.0,
+            1.0,
+            false,
+            false,
+        )?;
         fin("fragment_ratio", self.fragment_ratio, 0.0, 1.0, false, true)?;
         fin("neck_ratio", self.neck_ratio, 0.0, 1.0, true, true)?;
         fin("neck_range", self.neck_range, 0.0, 1.0, false, true)?;
         if self.spikes_per_image > MAX_SPIKES_PER_IMAGE {
-            return Err(format!("spikes_per_image must be at most {MAX_SPIKES_PER_IMAGE} (got {})", self.spikes_per_image));
+            return Err(format!(
+                "spikes_per_image must be at most {MAX_SPIKES_PER_IMAGE} (got {})",
+                self.spikes_per_image
+            ));
         }
         if self.spike_rounds > MAX_SPIKE_ROUNDS {
-            return Err(format!("spike_rounds must be at most {MAX_SPIKE_ROUNDS} (got {})", self.spike_rounds));
+            return Err(format!(
+                "spike_rounds must be at most {MAX_SPIKE_ROUNDS} (got {})",
+                self.spike_rounds
+            ));
         }
         Ok(())
     }
@@ -182,8 +207,16 @@ struct ImageResult {
 /// Binary masks are labelled with 4-connectivity (touching particles must be
 /// separated by a background line); images with more than two values are
 /// taken as label images.
-fn load_external_labels(dir: &Path, image: &Path, w: usize, h: usize) -> Result<(Vec<u32>, usize, String), String> {
-    let stem = image.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+fn load_external_labels(
+    dir: &Path,
+    image: &Path,
+    w: usize,
+    h: usize,
+) -> Result<(Vec<u32>, usize, String), String> {
+    let stem = image
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let cand = ["", "_m", "_mask", "_labels"]
         .iter()
         .flat_map(|suf| ["tif", "tiff"].map(|e| dir.join(format!("{stem}{suf}.{e}"))))
@@ -191,21 +224,37 @@ fn load_external_labels(dir: &Path, image: &Path, w: usize, h: usize) -> Result<
         .ok_or_else(|| format!("no mask for {stem} in {}", dir.display()))?;
     let m = load_tiff(&cand, 0, false)?;
     if m.image.w != w || m.image.h < h {
-        return Err(format!("{}: mask size {}x{} does not match image {}x{}", cand.display(), m.image.w, m.image.h, w, h));
+        return Err(format!(
+            "{}: mask size {}x{} does not match image {}x{}",
+            cand.display(),
+            m.image.w,
+            m.image.h,
+            w,
+            h
+        ));
     }
     let data = &m.image.data[..w * h];
     let mut vals: Vec<u32> = data.iter().map(|&v| v.max(0.0).round() as u32).collect();
     let mut uniq = vals.clone();
     uniq.sort_unstable();
     uniq.dedup();
-    let name = cand.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = cand
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     if uniq.len() <= 2 {
         let b: Vec<bool> = vals.iter().map(|&v| v > 0).collect();
         let (l, n) = crate::segment::label_conn(&b, w, h, false);
         return Ok((l, n, format!("{name} (binary, 4-connected)")));
     }
-    let map: std::collections::HashMap<u32, u32> = uniq.iter().filter(|&&v| v > 0).enumerate().map(|(i, &v)| (v, i as u32 + 1)).collect();
-    vals.iter_mut().for_each(|v| *v = if *v == 0 { 0 } else { map[v] });
+    let map: std::collections::HashMap<u32, u32> = uniq
+        .iter()
+        .filter(|&&v| v > 0)
+        .enumerate()
+        .map(|(i, &v)| (v, i as u32 + 1))
+        .collect();
+    vals.iter_mut()
+        .for_each(|v| *v = if *v == 0 { 0 } else { map[v] });
     Ok((vals, map.len(), format!("{name} (label image)")))
 }
 
@@ -228,13 +277,35 @@ impl ImageResult {
 
 /// Inverse standard normal CDF (Acklam's rational approximation).
 fn probit(p: f64) -> f64 {
-    let a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
-             1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
-    let b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02,
-             6.680131188771972e+01, -1.328068155288572e+01];
-    let c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
-             -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
-    let d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
+    let a = [
+        -3.969683028665376e+01,
+        2.209460984245205e+02,
+        -2.759285104469687e+02,
+        1.383_577_518_672_69e+02,
+        -3.066479806614716e+01,
+        2.506628277459239e+00,
+    ];
+    let b = [
+        -5.447609879822406e+01,
+        1.615858368580409e+02,
+        -1.556989798598866e+02,
+        6.680131188771972e+01,
+        -1.328068155288572e+01,
+    ];
+    let c = [
+        -7.784894002430293e-03,
+        -3.223964580411365e-01,
+        -2.400758277161838e+00,
+        -2.549732539343734e+00,
+        4.374664141464968e+00,
+        2.938163982698783e+00,
+    ];
+    let d = [
+        7.784695709041462e-03,
+        3.224671290700398e-01,
+        2.445134137142996e+00,
+        3.754408661907416e+00,
+    ];
     let pl = 0.02425;
     if p < pl {
         let q = (-2.0 * p.ln()).sqrt();
@@ -258,13 +329,21 @@ fn probit(p: f64) -> f64 {
 /// by about sigma^2 / (2R) at the 50 % level; the diameter correction is
 /// therefore sigma^2 / R. Applied only where R >= 3 sigma (asymptotic regime).
 fn blur_correction(c: &[Option<Particle>], z_span: f64, enabled: bool) -> Option<(f64, f64)> {
-    let (lo, nom, hi) = (c.first()?.as_ref()?, c[NOMINAL].as_ref()?, c.last()?.as_ref()?);
+    let (lo, nom, hi) = (
+        c.first()?.as_ref()?,
+        c[NOMINAL].as_ref()?,
+        c.last()?.as_ref()?,
+    );
     let sigma = (lo.ecd_px - hi.ecd_px) / 2.0 / z_span;
     if !(sigma > 0.0) {
         return None;
     }
     let r = nom.ecd_px / 2.0;
-    let delta = if enabled && r >= 3.0 * sigma { sigma * sigma / r } else { 0.0 };
+    let delta = if enabled && r >= 3.0 * sigma {
+        sigma * sigma / r
+    } else {
+        0.0
+    };
     Some((sigma, delta))
 }
 
@@ -285,7 +364,9 @@ pub fn collect_paths(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
                 .filter_map(|e| e.ok().map(|e| e.path()))
                 .filter(|q| {
                     q.extension()
-                        .map(|e| matches!(e.to_string_lossy().to_lowercase().as_str(), "tif" | "tiff"))
+                        .map(|e| {
+                            matches!(e.to_string_lossy().to_lowercase().as_str(), "tif" | "tiff")
+                        })
                         .unwrap_or(false)
                 })
                 .collect();
@@ -315,7 +396,10 @@ fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
         match (p.pixel_size_nm, loaded.metadata_pixel_size_nm) {
             (Some(u), Some(m)) => (
                 u,
-                format!("user value (metadata: {m:.6} nm, {})", loaded.metadata_source.clone().unwrap_or_default()),
+                format!(
+                    "user value (metadata: {m:.6} nm, {})",
+                    loaded.metadata_source.clone().unwrap_or_default()
+                ),
                 Some((u - m).abs() / m),
             ),
             (Some(u), None) => (u, "user value (no metadata found)".to_string(), None),
@@ -347,21 +431,35 @@ fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
         // Polarity and levels from the given particles vs the rest.
         let (mut inside, mut outside) = (Vec::new(), Vec::new());
         for (v, &l) in img.data.iter().zip(&lab) {
-            if l > 0 { inside.push(*v) } else { outside.push(*v) }
+            if l > 0 {
+                inside.push(*v)
+            } else {
+                outside.push(*v)
+            }
         }
         let med = |mut v: Vec<f32>| {
-            if v.is_empty() { return f32::NAN; }
+            if v.is_empty() {
+                return f32::NAN;
+            }
             let m = v.len() / 2;
-            *v.select_nth_unstable_by(m, |a, b| a.partial_cmp(b).unwrap()).1
+            *v.select_nth_unstable_by(m, |a, b| a.partial_cmp(b).unwrap())
+                .1
         };
         let (fi, bo) = (med(inside), med(outside));
-        let bright = match force { Some(b) => b, None => fi > bo };
+        let bright = match force {
+            Some(b) => b,
+            None => fi > bo,
+        };
         (bo, fi, bright, lab, n, format!("external labels: {src}"))
     } else {
         let (bg, fg, bright) = levels(&img.data, t0, force);
         let detect = mask(&img.data, bg + 0.5 * (fg - bg), bright);
         let (lab, n) = own_labels(&detect, img.w, img.h, p);
-        let s = if p.split_touching { "PartiCert (local threshold + watershed)" } else { "PartiCert (local threshold)" };
+        let s = if p.split_touching {
+            "PartiCert (local threshold + watershed)"
+        } else {
+            "PartiCert (local threshold)"
+        };
         (bg, fg, bright, lab, n, s.to_string())
     };
     let pix = pixel_lists(&lab, n);
@@ -373,7 +471,7 @@ fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
         (vec![f64::INFINITY; n + 1], 0.0)
     };
     let keep_pix = p.save_masks || (p.selection_test && clip.is_none());
-    let (comps, nominal_pix): (Vec<Vec<Option<Particle>>>, Vec<Option<Vec<usize>>>) = (1..=n)
+    let (comps, nominal_pix): (Vec<Sweep>, Vec<Option<Vec<usize>>>) = (1..=n)
         .into_par_iter()
         .filter(|&l| pix[l].len() >= min_area)
         .map(|l| {
@@ -381,7 +479,12 @@ fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
             let c: Vec<Option<Particle>> = r
                 .per_fraction
                 .into_iter()
-                .map(|q| q.filter(|q| q.area_px >= min_area).map(|mut q| { q.rel_size = rel[l]; q }))
+                .map(|q| {
+                    q.filter(|q| q.area_px >= min_area).map(|mut q| {
+                        q.rel_size = rel[l];
+                        q
+                    })
+                })
                 .collect();
             (c, if keep_pix { r.nominal_pixels } else { None })
         })
@@ -407,7 +510,10 @@ fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
                             .per_fraction
                             .pop()
                             .flatten()
-                            .map(|mut q| { q.rel_size = rel2[l]; q })
+                            .map(|mut q| {
+                                q.rel_size = rel2[l];
+                                q
+                            })
                     })
                     .filter(|q| q.area_px >= min_area && included(q, p))
                     .map(|q| q.ecd_px * pixel_size_nm)
@@ -454,7 +560,11 @@ fn own_labels(detect: &[bool], w: usize, h: usize, p: &Params) -> (Vec<u32>, usi
 /// Nominal (50 % local edge, no blur correction) particles of an in-memory
 /// image with the own segmentation and a fixed polarity. Used by the
 /// spike-in selection test.
-pub(crate) fn nominal_particles(raw: &crate::image_io::GrayImage, p: &Params, bright: bool) -> Vec<Particle> {
+pub(crate) fn nominal_particles(
+    raw: &crate::image_io::GrayImage,
+    p: &Params,
+    bright: bool,
+) -> Vec<Particle> {
     let img = gaussian_blur(raw, p.sigma);
     let t0 = otsu(&img.data);
     let (bg, fg, bright) = levels(&img.data, t0, Some(bright));
@@ -471,7 +581,10 @@ pub(crate) fn nominal_particles(raw: &crate::image_io::GrayImage, p: &Params, br
                 .per_fraction
                 .pop()
                 .flatten()
-                .map(|mut q| { q.rel_size = rel[l]; q })
+                .map(|mut q| {
+                    q.rel_size = rel[l];
+                    q
+                })
         })
         .filter(|q| q.area_px >= min_area)
         .collect()
@@ -490,36 +603,67 @@ pub(crate) fn isolated(q: &Particle, solidity_cut: f64, fragment_ratio: f64) -> 
 /// lying in the same connected component of the detection mask. Also returns
 /// the fraction of foreground (in segments >= min_area) that lies in
 /// components holding two or more such segments.
-fn rel_sizes(detect: &[bool], pix: &[Vec<usize>], w: usize, h: usize, min_area: usize) -> (Vec<f64>, f64) {
+fn rel_sizes(
+    detect: &[bool],
+    pix: &[Vec<usize>],
+    w: usize,
+    h: usize,
+    min_area: usize,
+) -> (Vec<f64>, f64) {
     let (comp, nc) = label(detect, w, h);
     let n = pix.len().saturating_sub(1);
     let parent: Vec<u32> = (0..=n)
-        .map(|l| if l == 0 || pix[l].is_empty() { 0 } else { comp[pix[l][pix[l].len() / 2]] })
+        .map(|l| {
+            if l == 0 || pix[l].is_empty() {
+                0
+            } else {
+                comp[pix[l][pix[l].len() / 2]]
+            }
+        })
         .collect();
     let (mut best, mut second) = (vec![0usize; nc + 1], vec![0usize; nc + 1]);
     for l in 1..=n {
         let (c, a) = (parent[l] as usize, pix[l].len());
-        if c == 0 { continue; }
-        if a > best[c] { second[c] = best[c]; best[c] = a; } else if a > second[c] { second[c] = a; }
+        if c == 0 {
+            continue;
+        }
+        if a > best[c] {
+            second[c] = best[c];
+            best[c] = a;
+        } else if a > second[c] {
+            second[c] = a;
+        }
     }
     let mut big = vec![0usize; nc + 1];
     let mut area = vec![0usize; nc + 1];
     for l in 1..=n {
         let c = parent[l] as usize;
-        if c == 0 || pix[l].len() < min_area { continue; }
+        if c == 0 || pix[l].len() < min_area {
+            continue;
+        }
         big[c] += 1;
         area[c] += pix[l].len();
     }
     let tot: usize = area.iter().sum();
     let multi: usize = (1..=nc).filter(|&c| big[c] >= 2).map(|c| area[c]).sum();
-    let f_contact = if tot > 0 { multi as f64 / tot as f64 } else { 0.0 };
+    let f_contact = if tot > 0 {
+        multi as f64 / tot as f64
+    } else {
+        0.0
+    };
     let rel = (0..=n)
         .map(|l| {
             let c = parent[l] as usize;
-            if l == 0 || c == 0 { return f64::INFINITY; }
+            if l == 0 || c == 0 {
+                return f64::INFINITY;
+            }
             let a = pix[l].len();
             let other = if a == best[c] { second[c] } else { best[c] };
-            if other == 0 { f64::INFINITY } else { a as f64 / other as f64 }
+            if other == 0 {
+                f64::INFINITY
+            } else {
+                a as f64 / other as f64
+            }
         })
         .collect();
     (rel, f_contact)
@@ -541,8 +685,14 @@ struct Selection {
 fn selection_test(results: &[ImageResult], p: &Params, incl_nm: &[f64]) -> Option<Selection> {
     use crate::selection as sl;
     let srt = stats::sorted(incl_nm);
-    let (q05, q95) = (stats::quantile_sorted(&srt, 0.05), stats::quantile_sorted(&srt, 0.95));
-    let (d10, d90) = (stats::quantile_sorted(&srt, 0.10), stats::quantile_sorted(&srt, 0.90));
+    let (q05, q95) = (
+        stats::quantile_sorted(&srt, 0.05),
+        stats::quantile_sorted(&srt, 0.95),
+    );
+    let (d10, d90) = (
+        stats::quantile_sorted(&srt, 0.10),
+        stats::quantile_sorted(&srt, 0.90),
+    );
     let range_nm = (0.5 * q05, 1.5 * q95);
     // Donors: clean included particles (nominal contour), per image.
     let per_img: Vec<(Vec<u32>, Vec<sl::Donor>)> = results
@@ -574,8 +724,13 @@ fn selection_test(results: &[ImageResult], p: &Params, incl_nm: &[f64]) -> Optio
     // the test enough power.
     const MIN_SPIKES: usize = 400;
     let per_round = p.spikes_per_image * results.len();
-    let rounds = p.spike_rounds.max(MIN_SPIKES.div_ceil(per_round.max(1))).min(MAX_SPIKE_ROUNDS);
-    let tasks: Vec<(usize, usize)> = (0..results.len()).flat_map(|i| (0..rounds).map(move |k| (i, k))).collect();
+    let rounds = p
+        .spike_rounds
+        .max(MIN_SPIKES.div_ceil(per_round.max(1)))
+        .min(MAX_SPIKE_ROUNDS);
+    let tasks: Vec<(usize, usize)> = (0..results.len())
+        .flat_map(|i| (0..rounds).map(move |k| (i, k)))
+        .collect();
     let outcomes: Vec<sl::Outcome> = tasks
         .par_iter()
         .flat_map(|&(i, k)| {
@@ -583,9 +738,22 @@ fn selection_test(results: &[ImageResult], p: &Params, incl_nm: &[f64]) -> Optio
             let own: Vec<&sl::Donor> = per_img[i].1.iter().collect();
             let donors = if own.len() >= 3 { own } else { pooled.clone() };
             let min_d = 2.0 * (2.0 * p.min_area_px.max(1) as f64 / std::f64::consts::PI).sqrt();
-            let rng_px = ((range_nm.0 / r.pixel_size_nm).max(min_d), range_nm.1 / r.pixel_size_nm);
+            let rng_px = (
+                (range_nm.0 / r.pixel_size_nm).max(min_d),
+                range_nm.1 / r.pixel_size_nm,
+            );
             let seed = p.seed ^ (0x5851_F42D_4C95_7F2D_u64.wrapping_mul((i * 1009 + k + 1) as u64));
-            sl::run_round(&r.loaded.image, &r.detect, &donors, p, r.bright, r.pixel_size_nm, rng_px, r.f_contact, seed)
+            sl::run_round(
+                &r.loaded.image,
+                &r.detect,
+                &donors,
+                p,
+                r.bright,
+                r.pixel_size_nm,
+                rng_px,
+                r.f_contact,
+                seed,
+            )
         })
         .collect();
     if outcomes.len() < 30 {
@@ -602,14 +770,19 @@ fn selection_test(results: &[ImageResult], p: &Params, incl_nm: &[f64]) -> Optio
     let mut rng = stats::Rng::new(p.seed ^ 0xC0FF_EE00);
     let mut boot: Vec<f64> = (0..200)
         .filter_map(|_| {
-            let rs: Vec<&sl::Outcome> = (0..outcomes.len()).map(|_| &outcomes[rng.below(outcomes.len())]).collect();
+            let rs: Vec<&sl::Outcome> = (0..outcomes.len())
+                .map(|_| &outcomes[rng.below(outcomes.len())])
+                .collect();
             let c = sl::fit_capture(&rs, f_contact)?;
             Some((c.p(d90) / c.p(d10).max(1e-9)).ln())
         })
         .collect();
     boot.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let (r_lo, r_hi) = if boot.len() >= 50 {
-        (stats::quantile_sorted(&boot, 0.025).exp(), stats::quantile_sorted(&boot, 0.975).exp())
+        (
+            stats::quantile_sorted(&boot, 0.025).exp(),
+            stats::quantile_sorted(&boot, 0.975).exp(),
+        )
     } else {
         (f64::NAN, f64::NAN)
     };
@@ -619,10 +792,19 @@ fn selection_test(results: &[ImageResult], p: &Params, incl_nm: &[f64]) -> Optio
     let (l0, l1) = (range_nm.0.ln(), range_nm.1.ln());
     let bins: Vec<Value> = (0..8)
         .filter_map(|j| {
-            let (lo, hi) = ((l0 + (l1 - l0) * j as f64 / 8.0).exp(), (l0 + (l1 - l0) * (j + 1) as f64 / 8.0).exp());
-            let v: Vec<bool> = outcomes.iter().filter(|o| o.d_true_nm >= lo && o.d_true_nm < hi).map(|o| o.recovered).collect();
-            (!v.is_empty()).then(|| json!({"d_lo_nm": lo, "d_hi_nm": hi, "n": v.len(),
-                "recovered_fraction": v.iter().filter(|&&x| x).count() as f64 / v.len() as f64}))
+            let (lo, hi) = (
+                (l0 + (l1 - l0) * j as f64 / 8.0).exp(),
+                (l0 + (l1 - l0) * (j + 1) as f64 / 8.0).exp(),
+            );
+            let v: Vec<bool> = outcomes
+                .iter()
+                .filter(|o| o.d_true_nm >= lo && o.d_true_nm < hi)
+                .map(|o| o.recovered)
+                .collect();
+            (!v.is_empty()).then(|| {
+                json!({"d_lo_nm": lo, "d_hi_nm": hi, "n": v.len(),
+                "recovered_fraction": v.iter().filter(|&&x| x).count() as f64 / v.len() as f64})
+            })
         })
         .collect();
     let n_rec = yy.iter().filter(|&&x| x).count();
@@ -704,7 +886,9 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let flat: Vec<f64> = groups.iter().flatten().copied().collect();
     let n = flat.len();
     if n < 2 {
-        return Err(format!("only {n} measurable particles found; check polarity, pixel size or min area"));
+        return Err(format!(
+            "only {n} measurable particles found; check polarity, pixel size or min area"
+        ));
     }
     let nominal_summary = stats::summarize(&flat);
     let m = nominal_summary.mean;
@@ -724,13 +908,16 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     // truly Gaussian edge these agree; their spread measures how far the real
     // edge profile departs from the model (rims, halos, asymmetric edges).
     // Particles outside the model's validity keep their raw sweep values.
-    let paired: Vec<(f64, &Vec<Option<Particle>>, Option<(f64, f64)>)> = results
+    type Paired<'a> = (f64, &'a Sweep, Option<(f64, f64)>);
+    let paired: Vec<Paired> = results
         .iter()
         .flat_map(|r| {
             r.comps
                 .iter()
                 .zip(&r.blur)
-                .filter(|(c, _)| c.iter().all(|q| q.is_some()) && included(c[NOMINAL].as_ref().unwrap(), p))
+                .filter(|(c, _)| {
+                    c.iter().all(|q| q.is_some()) && included(c[NOMINAL].as_ref().unwrap(), p)
+                })
                 .map(move |(c, b)| (r.pixel_size_nm, c, *b))
         })
         .collect();
@@ -745,20 +932,42 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     };
     let sweep_info: Vec<(f64, usize, f64, f64)> = (0..SWEEP_STEPS)
         .map(|k| {
-            let raw: Vec<f64> = paired.iter().map(|(s, c, _)| c[k].as_ref().unwrap().ecd_px * s).collect();
-            let model: Vec<f64> = paired.iter().map(|(s, c, b)| model_d(c, *b, k) * s).collect();
-            let mn = |v: &Vec<f64>| if v.is_empty() { f64::NAN } else { stats::mean(v) };
+            let raw: Vec<f64> = paired
+                .iter()
+                .map(|(s, c, _)| c[k].as_ref().unwrap().ecd_px * s)
+                .collect();
+            let model: Vec<f64> = paired
+                .iter()
+                .map(|(s, c, b)| model_d(c, *b, k) * s)
+                .collect();
+            let mn = |v: &Vec<f64>| {
+                if v.is_empty() {
+                    f64::NAN
+                } else {
+                    stats::mean(v)
+                }
+            };
             (fracs[k], raw.len(), mn(&raw), mn(&model))
         })
         .collect();
-    let sweep_means: Vec<f64> = sweep_info.iter().map(|s| s.3).filter(|x| x.is_finite()).collect();
+    let sweep_means: Vec<f64> = sweep_info
+        .iter()
+        .map(|s| s.3)
+        .filter(|x| x.is_finite())
+        .collect();
     let (smin, smax) = sweep_means
         .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| {
+            (a.min(x), b.max(x))
+        });
     // The term needs particles measurable at every edge fraction; without
     // them it cannot be evaluated and the result is not certified.
     let edge_ok = paired.len() >= 2 && sweep_means.len() == SWEEP_STEPS;
-    let u_edge = if edge_ok { (smax - smin) / (2.0 * SQRT3) } else { 0.0 };
+    let u_edge = if edge_ok {
+        (smax - smin) / (2.0 * SQRT3)
+    } else {
+        0.0
+    };
 
     // 3) Diameter definition: ECD vs mean Feret on the same contours.
     let feret_mean: Vec<f64> = results
@@ -783,9 +992,16 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             })
         })
         .collect();
-    let mean_corr = if blur_incl.is_empty() { 0.0 } else { blur_incl.iter().map(|x| x.1).sum::<f64>() / blur_incl.len() as f64 };
+    let mean_corr = if blur_incl.is_empty() {
+        0.0
+    } else {
+        blur_incl.iter().map(|x| x.1).sum::<f64>() / blur_incl.len() as f64
+    };
     let u_blur = 0.5 * mean_corr / SQRT3;
-    let blur_sigma_med = stats::quantile_sorted(&stats::sorted(&blur_incl.iter().map(|x| x.0).collect::<Vec<_>>()), 0.5);
+    let blur_sigma_med = stats::quantile_sorted(
+        &stats::sorted(&blur_incl.iter().map(|x| x.0).collect::<Vec<_>>()),
+        0.5,
+    );
     let n_uncorrected = blur_incl.iter().filter(|x| x.2 < 3.0 * x.0).count();
 
     // 3c) Touching particles: sensitivity of the mean to the aggregate
@@ -810,8 +1026,14 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let cut_means: Vec<f64> = cuts.iter().filter_map(|&(c, f)| mean_at(c, f)).collect();
     let (cmin, cmax) = cut_means
         .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
-    let u_touch = if cut_means.len() >= 2 { (cmax - cmin) / (2.0 * SQRT3) } else { 0.0 };
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| {
+            (a.min(x), b.max(x))
+        });
+    let u_touch = if cut_means.len() >= 2 {
+        (cmax - cmin) / (2.0 * SQRT3)
+    } else {
+        0.0
+    };
 
     // 3d) Particle splitting: mean raw ECD at neck ratio -/0/+ neck_range.
     let raw_nominal: Vec<f64> = results
@@ -826,15 +1048,24 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         .collect();
     let mut split_means = vec![stats::mean(&raw_nominal)];
     for k in 0..2 {
-        let v: Vec<f64> = results.iter().flat_map(|r| r.alt_split.get(k).cloned().unwrap_or_default()).collect();
+        let v: Vec<f64> = results
+            .iter()
+            .flat_map(|r| r.alt_split.get(k).cloned().unwrap_or_default())
+            .collect();
         if v.len() >= 2 {
             split_means.push(stats::mean(&v));
         }
     }
     let (spmin, spmax) = split_means
         .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| (a.min(x), b.max(x)));
-    let u_split = if split_means.len() >= 2 { (spmax - spmin) / (2.0 * SQRT3) } else { 0.0 };
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &x| {
+            (a.min(x), b.max(x))
+        });
+    let u_split = if split_means.len() >= 2 {
+        (spmax - spmin) / (2.0 * SQRT3)
+    } else {
+        0.0
+    };
 
     // 3e) Size-selective capture (spike-in recovery), own segmentation only.
     let sel = if p.selection_test && !external && p.spike_rounds > 0 && p.spikes_per_image > 0 {
@@ -857,9 +1088,15 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "A",
             u_samp,
             if cluster {
-                format!("cluster bootstrap over {n_img} images ({} replicates)", reps.len())
+                format!(
+                    "cluster bootstrap over {n_img} images ({} replicates)",
+                    reps.len()
+                )
             } else {
-                format!("particle bootstrap ({} replicates); between-image variability NOT assessed", reps.len())
+                format!(
+                    "particle bootstrap ({} replicates); between-image variability NOT assessed",
+                    reps.len()
+                )
             },
         ),
         (
@@ -874,7 +1111,8 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
                     paired.len()
                 )
             } else {
-                "NOT EVALUATED: fewer than 2 particles could be measured at every edge fraction".to_string()
+                "NOT EVALUATED: fewer than 2 particles could be measured at every edge fraction"
+                    .to_string()
             },
         ),
         (
@@ -920,7 +1158,8 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             ),
         ));
     }
-    if !external { terms.push((
+    if !external {
+        terms.push((
         "touching_particles",
         "B",
         u_touch,
@@ -929,7 +1168,8 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         } else {
             format!("mean ECD with aggregate cut-off solidity 0.90 / {:.2} / 0.99; rectangular", p.aggregate_solidity)
         },
-    )); }
+    ));
+    }
     if p.include_definitional {
         terms.push((
             "diameter_definition",
@@ -949,7 +1189,9 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         }
     }
     if !(m.is_finite() && m > 0.0) {
-        return Err(format!("mean diameter is not a positive finite number ({m})"));
+        return Err(format!(
+            "mean diameter is not a positive finite number ({m})"
+        ));
     }
     for t in terms.iter_mut() {
         if !t.2.is_finite() {
@@ -961,8 +1203,16 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     // for the cluster bootstrap or (particles - 1) otherwise; Type B terms
     // count as exact. Welch-Satterthwaite gives nu_eff and k = t95(nu_eff),
     // never below the conventional k = 2.
-    let nu_samp = if cluster { (n_img - 1) as f64 } else { (n - 1) as f64 };
-    let nu_eff = if u_samp > 0.0 && uc > 0.0 { (uc.powi(4) / (u_samp.powi(4) / nu_samp)).min(1e9) } else { f64::INFINITY };
+    let nu_samp = if cluster {
+        (n_img - 1) as f64
+    } else {
+        (n - 1) as f64
+    };
+    let nu_eff = if u_samp > 0.0 && uc > 0.0 {
+        (uc.powi(4) / (u_samp.powi(4) / nu_samp)).min(1e9)
+    } else {
+        f64::INFINITY
+    };
     let k_cov = stats::t95(nu_eff).max(2.0);
     let big_u = k_cov * uc;
     let dominant = terms
@@ -997,7 +1247,9 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         .count();
     let n_frag = all_nominal
         .iter()
-        .filter(|q| !q.touches_edge && q.solidity >= p.aggregate_solidity && q.rel_size < p.fragment_ratio)
+        .filter(|q| {
+            !q.touches_edge && q.solidity >= p.aggregate_solidity && q.rel_size < p.fragment_ratio
+        })
         .count();
     if n < 500 {
         warnings.push(format!("only {n} particles measured; several hundred are commonly recommended for size distributions"));
@@ -1030,7 +1282,10 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "median particle is only {med_px:.1} px across; digitisation and blur dominate — use higher magnification"
         ));
     }
-    if results.iter().any(|r| r.scale_source.starts_with("user value (no metadata")) {
+    if results
+        .iter()
+        .any(|r| r.scale_source.starts_with("user value (no metadata"))
+    {
         warnings.push("pixel size supplied by the user without metadata to cross-check it".into());
     }
     if max_disc > 0.01 {
@@ -1060,7 +1315,9 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         warnings.push("selection test skipped (too few clean particles to use as spikes)".into());
     }
     for r in &incomplete {
-        warnings.push(format!("incomplete uncertainty budget: {r}; the result is NOT certified"));
+        warnings.push(format!(
+            "incomplete uncertainty budget: {r}; the result is NOT certified"
+        ));
     }
     if edge_ok && 2 * paired.len() < n {
         warnings.push(format!(
@@ -1099,8 +1356,16 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         "feret_correction_px": crate::measure::FERET_CORRECTION_PX,
     });
     let selective = sel.as_ref().map(|s| s.selective).unwrap_or(false);
-    let u_rest = k_cov * terms.iter().filter(|t| t.0 != "selection_bias").map(|t| t.2 * t.2).sum::<f64>().sqrt();
-    let range = sel.as_ref().map(|s| (m.min(s.corrected) - u_rest, m.max(s.corrected) + u_rest));
+    let u_rest = k_cov
+        * terms
+            .iter()
+            .filter(|t| t.0 != "selection_bias")
+            .map(|t| t.2 * t.2)
+            .sum::<f64>()
+            .sqrt();
+    let range = sel
+        .as_ref()
+        .map(|s| (m.min(s.corrected) - u_rest, m.max(s.corrected) + u_rest));
     let statement = if selective {
         let (lo, hi) = range.unwrap();
         format!(
@@ -1120,7 +1385,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     };
     let certified = !selective && incomplete.is_empty();
     let core = json!({
-        "tool": "PartiCert", "version": VERSION,
+        "tool": "PartiCert", "version": VERSION, "schema_version": CERTIFICATE_SCHEMA_VERSION,
         "measurand": "arithmetic mean equivalent circular diameter (ECD) of isolated particles not touching the image border",
         "inputs": inputs, "parameters": params,
         "result": {"mean_ecd_nm": m, "combined_standard_uncertainty_nm": uc,
@@ -1183,12 +1448,18 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
                 q.ecd_px * s,
                 q.feret_max_px * s,
                 q.feret_min_px * s,
-                if q.feret_min_px > 0.0 { q.feret_max_px / q.feret_min_px } else { f64::NAN },
+                if q.feret_min_px > 0.0 {
+                    q.feret_max_px / q.feret_min_px
+                } else {
+                    f64::NAN
+                },
                 q.solidity,
                 q.rel_size.min(999.0),
                 q.touches_edge,
                 !q.touches_edge && q.solidity < p.aggregate_solidity,
-                !q.touches_edge && q.solidity >= p.aggregate_solidity && q.rel_size < p.fragment_ratio,
+                !q.touches_edge
+                    && q.solidity >= p.aggregate_solidity
+                    && q.rel_size < p.fragment_ratio,
                 included(&q, p)
             );
         }
@@ -1198,7 +1469,11 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let mut sum = String::new();
     let _ = writeln!(sum, "PartiCert {VERSION} — measurement certificate\n");
     let _ = writeln!(sum, "{statement}");
-    let _ = writeln!(sum, "Relative expanded uncertainty: {:.1} %\n", 100.0 * big_u / m);
+    let _ = writeln!(
+        sum,
+        "Relative expanded uncertainty: {:.1} %\n",
+        100.0 * big_u / m
+    );
     let _ = writeln!(sum, "Uncertainty budget (standard uncertainties):");
     for t in &terms {
         let _ = writeln!(
@@ -1206,7 +1481,11 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "  {:<20} {:>9.3} nm  {:>5.1} %   {}",
             t.0,
             t.2,
-            if uc > 0.0 { 100.0 * t.2 * t.2 / (uc * uc) } else { 0.0 },
+            if uc > 0.0 {
+                100.0 * t.2 * t.2 / (uc * uc)
+            } else {
+                0.0
+            },
             t.3
         );
     }
@@ -1215,13 +1494,21 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let _ = writeln!(
         sum,
         "Distribution: SD {:.2} nm, median {:.2} nm, D10 {:.2} nm, D90 {:.2} nm, GSD {:.3}",
-        nominal_summary.sd, nominal_summary.median, nominal_summary.d10, nominal_summary.d90, nominal_summary.gsd
+        nominal_summary.sd,
+        nominal_summary.median,
+        nominal_summary.d10,
+        nominal_summary.d90,
+        nominal_summary.gsd
     );
     let _ = writeln!(
         sum,
         "To reach {:.1} % relative sampling uncertainty: ~{n_req} particles{}",
         100.0 * p.target_rel,
-        if cluster { format!(" (~{img_req} images)") } else { String::new() }
+        if cluster {
+            format!(" (~{img_req} images)")
+        } else {
+            String::new()
+        }
     );
     if !warnings.is_empty() {
         let _ = writeln!(sum, "\nWarnings:");
@@ -1265,16 +1552,20 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
 impl Analysis {
     pub fn write(&self, out_dir: &Path) -> Result<(), String> {
         std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-        let w = |name: &str, s: &str| std::fs::write(out_dir.join(name), s).map_err(|e| e.to_string());
+        let w =
+            |name: &str, s: &str| std::fs::write(out_dir.join(name), s).map_err(|e| e.to_string());
         w(
             "certificate.json",
             &serde_json::to_string_pretty(&self.certificate).map_err(|e| e.to_string())?,
         )?;
         w("particles.csv", &self.particles_csv)?;
         for (stem, wd, ht, lab) in &self.label_images {
-            let f = std::fs::File::create(out_dir.join(format!("{stem}_labels.tif"))).map_err(|e| e.to_string())?;
+            let f = std::fs::File::create(out_dir.join(format!("{stem}_labels.tif")))
+                .map_err(|e| e.to_string())?;
             tiff::encoder::TiffEncoder::new(std::io::BufWriter::new(f))
-                .and_then(|mut e| e.write_image::<tiff::encoder::colortype::Gray16>(*wd as u32, *ht as u32, lab))
+                .and_then(|mut e| {
+                    e.write_image::<tiff::encoder::colortype::Gray16>(*wd as u32, *ht as u32, lab)
+                })
                 .map_err(|e| e.to_string())?;
         }
         w("summary.txt", &self.summary)
@@ -1285,77 +1576,30 @@ impl Analysis {
 mod tests {
     use super::*;
 
-    /// Blurred bright disks on a dark noisy background, written as 8-bit TIFF.
+    use crate::testutil::{tmpdir, write, Scene};
+
     fn synth(dir: &Path, name: &str, r: f64, n: usize, seed: u64) -> PathBuf {
-        let (w, h) = (256usize, 256usize);
-        let mut rng = stats::Rng::new(seed);
-        let mut u = || (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
-        let mut centres: Vec<(f64, f64)> = Vec::new();
-        let mut tries = 0;
-        while centres.len() < n && tries < 10_000 {
-            tries += 1;
-            let (cx, cy) = (r + 4.0 + u() * (w as f64 - 2.0 * r - 8.0), r + 4.0 + u() * (h as f64 - 2.0 * r - 8.0));
-            if centres.iter().all(|&(x, y)| (x - cx).hypot(y - cy) > 2.0 * r + 6.0) {
-                centres.push((cx, cy));
-            }
-        }
-        let mut img = GrayImageData::new(w, h);
-        for y in 0..h {
-            for x in 0..w {
-                // 4x4 supersampled coverage, then a 3x3 box blur below.
-                let mut cov = 0.0;
-                for sy in 0..4 {
-                    for sx in 0..4 {
-                        let (px, py) = (x as f64 + (sx as f64 + 0.5) / 4.0 - 0.5, y as f64 + (sy as f64 + 0.5) / 4.0 - 0.5);
-                        if centres.iter().any(|&(cx, cy)| (px - cx).hypot(py - cy) <= r) {
-                            cov += 1.0 / 16.0;
-                        }
-                    }
-                }
-                img.v[y * w + x] = cov;
-            }
-        }
-        let blurred: Vec<u8> = (0..w * h)
-            .map(|i| {
-                let (x, y) = ((i % w) as i64, (i / w) as i64);
-                let mut s = 0.0;
-                for dy in -1..=1 {
-                    for dx in -1..=1 {
-                        let (xx, yy) = ((x + dx).clamp(0, w as i64 - 1) as usize, (y + dy).clamp(0, h as i64 - 1) as usize);
-                        s += img.v[yy * w + xx];
-                    }
-                }
-                let noise = (u() - 0.5) * 6.0;
-                (40.0 + 150.0 * s / 9.0 + noise).clamp(0.0, 255.0) as u8
-            })
-            .collect();
-        let path = dir.join(name);
-        let f = std::fs::File::create(&path).unwrap();
-        tiff::encoder::TiffEncoder::new(std::io::BufWriter::new(f))
-            .unwrap()
-            .write_image::<tiff::encoder::colortype::Gray8>(w as u32, h as u32, &blurred)
-            .unwrap();
-        path
-    }
-
-    struct GrayImageData {
-        v: Vec<f64>,
-    }
-    impl GrayImageData {
-        fn new(w: usize, h: usize) -> Self {
-            GrayImageData { v: vec![0.0; w * h] }
-        }
-    }
-
-    fn tmpdir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("particert_test_{tag}_{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        d
+        write(
+            dir,
+            name,
+            &Scene {
+                r,
+                n,
+                seed,
+                ..Scene::default()
+            },
+        )
+        .0
     }
 
     #[test]
     fn probit_matches_known_quantiles() {
-        for &(p, z) in &[(0.5, 0.0), (0.975, 1.959_963_985), (0.65, 0.385_320_466), (0.01, -2.326_347_874)] {
+        for &(p, z) in &[
+            (0.5, 0.0),
+            (0.975, 1.959_963_985),
+            (0.65, 0.385_320_466),
+            (0.01, -2.326_347_874),
+        ] {
             assert!((probit(p) - z).abs() < 1e-6, "probit({p}) = {}", probit(p));
         }
     }
@@ -1365,16 +1609,46 @@ mod tests {
         let ok = Params::default();
         assert!(ok.validate().is_ok());
         let bad: Vec<Params> = vec![
-            Params { edge_range: 0.0, ..Params::default() },
-            Params { edge_range: 0.6, ..Params::default() },
-            Params { target_rel: 0.0, ..Params::default() },
-            Params { sigma: f32::NAN, ..Params::default() },
-            Params { cal_rel_u: -0.1, ..Params::default() },
-            Params { aggregate_solidity: 1.5, ..Params::default() },
-            Params { neck_ratio: 5.0, ..Params::default() },
-            Params { pixel_size_nm: Some(f64::INFINITY), ..Params::default() },
-            Params { pixel_size_nm: Some(0.0), ..Params::default() },
-            Params { spikes_per_image: MAX_SPIKES_PER_IMAGE + 1, ..Params::default() },
+            Params {
+                edge_range: 0.0,
+                ..Params::default()
+            },
+            Params {
+                edge_range: 0.6,
+                ..Params::default()
+            },
+            Params {
+                target_rel: 0.0,
+                ..Params::default()
+            },
+            Params {
+                sigma: f32::NAN,
+                ..Params::default()
+            },
+            Params {
+                cal_rel_u: -0.1,
+                ..Params::default()
+            },
+            Params {
+                aggregate_solidity: 1.5,
+                ..Params::default()
+            },
+            Params {
+                neck_ratio: 5.0,
+                ..Params::default()
+            },
+            Params {
+                pixel_size_nm: Some(f64::INFINITY),
+                ..Params::default()
+            },
+            Params {
+                pixel_size_nm: Some(0.0),
+                ..Params::default()
+            },
+            Params {
+                spikes_per_image: MAX_SPIKES_PER_IMAGE + 1,
+                ..Params::default()
+            },
         ];
         for p in bad {
             assert!(p.validate().is_err(), "accepted {p:?}");
@@ -1392,8 +1666,14 @@ mod tests {
     fn end_to_end_recovers_known_diameter() {
         let d = tmpdir("e2e");
         let r = 10.0;
-        let paths: Vec<PathBuf> = (0..3).map(|i| synth(&d, &format!("s{i}.tif"), r, 20, 7 + i)).collect();
-        let p = Params { pixel_size_nm: Some(2.0), bootstrap: 300, ..Params::default() };
+        let paths: Vec<PathBuf> = (0..3)
+            .map(|i| synth(&d, &format!("s{i}.tif"), r, 20, 7 + i))
+            .collect();
+        let p = Params {
+            pixel_size_nm: Some(2.0),
+            bootstrap: 300,
+            ..Params::default()
+        };
         let a = analyze_paths(&paths, &p).unwrap();
         let res = &a.certificate["result"];
         let m = res["mean_ecd_nm"].as_f64().unwrap();
@@ -1419,7 +1699,12 @@ mod tests {
         // above min_area: the result must say so instead of reporting inf.
         let d = tmpdir("tiny");
         let path = synth(&d, "t.tif", 2.6, 40, 3);
-        let p = Params { pixel_size_nm: Some(2.0), bootstrap: 200, min_area_px: 20, ..Params::default() };
+        let p = Params {
+            pixel_size_nm: Some(2.0),
+            bootstrap: 200,
+            min_area_px: 20,
+            ..Params::default()
+        };
         match analyze_paths(&[path], &p) {
             Ok(a) => {
                 let res = &a.certificate["result"];
@@ -1427,7 +1712,10 @@ mod tests {
                 assert!(u.is_finite());
                 if res["budget_complete"] == json!(false) {
                     assert_eq!(res["certified"], json!(false));
-                    assert!(res["statement"].as_str().unwrap().starts_with("NOT CERTIFIED"));
+                    assert!(res["statement"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with("NOT CERTIFIED"));
                 }
             }
             Err(e) => assert!(e.contains("measurable particles"), "{e}"),
@@ -1446,7 +1734,15 @@ mod tests {
             .unwrap()
             .write_image::<tiff::encoder::colortype::Gray32Float>(64, 64, &v)
             .unwrap();
-        let e = analyze_paths(&[path], &Params { pixel_size_nm: Some(1.0), ..Params::default() }).err().unwrap();
+        let e = analyze_paths(
+            &[path],
+            &Params {
+                pixel_size_nm: Some(1.0),
+                ..Params::default()
+            },
+        )
+        .err()
+        .unwrap();
         assert!(e.contains("NaN"), "{e}");
         std::fs::remove_dir_all(&d).ok();
     }

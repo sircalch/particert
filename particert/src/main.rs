@@ -3,7 +3,11 @@ use particert_core::{analyze_paths, Params, Polarity};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "particert", version, about = "Particle size from SEM/TEM images with a full uncertainty budget")]
+#[command(
+    name = "particert",
+    version,
+    about = "Particle size from SEM/TEM images with a full uncertainty budget"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -91,8 +95,31 @@ enum Cmd {
 fn main() {
     let cli = Cli::parse();
     let Cmd::Analyze {
-        inputs, out, pixel_size_nm, polarity, sigma, min_area_px, cal_rel_u, edge_range,
-        crop_bottom, bootstrap, seed, target_rel, aggregate_solidity, fragment_ratio, no_definitional, no_blur_correction, no_split, neck_ratio, neck_range, save_masks, masks, no_selection_test, spike_rounds, spikes_per_image, quiet,
+        inputs,
+        out,
+        pixel_size_nm,
+        polarity,
+        sigma,
+        min_area_px,
+        cal_rel_u,
+        edge_range,
+        crop_bottom,
+        bootstrap,
+        seed,
+        target_rel,
+        aggregate_solidity,
+        fragment_ratio,
+        no_definitional,
+        no_blur_correction,
+        no_split,
+        neck_ratio,
+        neck_range,
+        save_masks,
+        masks,
+        no_selection_test,
+        spike_rounds,
+        spikes_per_image,
+        quiet,
     } = cli.cmd;
     let run = || -> Result<String, String> {
         let p = Params {
