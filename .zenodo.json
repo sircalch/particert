@@ -1,0 +1,15 @@
+{
+  "title": "PartiCert: SEM/TEM nanoparticle sizing with an automatic uncertainty budget",
+  "upload_type": "software",
+  "description": "PartiCert measures nanoparticle size from SEM/TEM TIFF images and reports a GUM-style uncertainty budget (sampling, edge criterion, blur correction, particle splitting, touching particles, calibration, diameter definition) together with a reproducible JSON measurement certificate. Rust core with a command-line interface and Python bindings.",
+  "creators": [
+    {
+      "name": "Monreal Hernández, Andrés",
+      "affiliation": "Universidad Estatal de Sonora",
+      "orcid": "0009-0009-1207-8597"
+    }
+  ],
+  "license": "MIT",
+  "access_right": "open",
+  "keywords": ["electron microscopy", "SEM", "TEM", "nanoparticles", "particle size", "measurement uncertainty", "GUM", "image analysis", "Rust"]
+}

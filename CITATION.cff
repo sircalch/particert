@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use PartiCert, please cite it using the metadata below."
+title: "PartiCert: SEM/TEM nanoparticle sizing with an automatic uncertainty budget"
+type: software
+authors:
+  - family-names: "Monreal Hernández"
+    given-names: "Andrés"
+    affiliation: "Universidad Estatal de Sonora"
+    orcid: "https://orcid.org/0009-0009-1207-8597"
+version: 0.1.0
+date-released: 2026-12-12
+license: MIT
+repository-code: "https://github.com/sircalch/particert"
+keywords:
+  - electron microscopy
+  - nanoparticles
+  - particle size
+  - measurement uncertainty
