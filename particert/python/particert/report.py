@@ -132,6 +132,7 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
         "budget": cert["uncertainty_budget"],
         "dominant": cert.get("dominant_source", ""),
         "warnings": cert.get("warnings", []),
+        "selection": cert.get("selection_test"),
         "distribution": cert.get("distribution_nm", {}).get("nominal", {}),
         "measurand": cert.get("measurand", ""),
         "version": cert.get("version", ""),
@@ -199,6 +200,8 @@ footer{padding:0 28px 24px;font-size:12px;color:var(--mute);word-break:break-all
   <section class="card info"><h2>Particle</h2><div id="info" class="mute">Hover or click a particle in the image.</div></section>
   <section class="card"><h2>Uncertainty budget</h2><div class="bud" id="budget"></div>
    <div class="mute" style="font-size:12px;margin-top:8px">Bars: share of the combined variance.</div></section>
+  <section class="card" id="selcard"><h2>Size-selection test (spike-in recovery)</h2><div id="sel"></div>
+   <div class="mute" style="font-size:12px;margin-top:6px">Dots: share of pasted particles recovered, by true size (dot area ∝ number of spikes). Line: fitted capture model. Band: D10–D90 of the included particles. A flat curve means capture does not depend on size.</div></section>
   <section class="card"><h2>Warnings</h2><ul class="warn" id="warn"></ul></section>
  </div>
 </main>
@@ -212,6 +215,30 @@ const NAMES={included:'included',aggregate:'aggregate / touching',border:'touche
 const f1=x=>x.toFixed(1),f2=x=>x.toFixed(2);
 const R=D.result;
 document.getElementById('headline').innerHTML=`Mean ECD = ${f1(R.mean_ecd_nm)} nm ± ${f1(R.expanded_uncertainty_nm)} nm <small>(U, k = ${R.coverage_factor}, ≈95 % · ${f1(R.relative_expanded_uncertainty_percent)} % · N = ${R.n_particles} particles in ${R.n_images} image(s))</small>`;
+if(R.certified===false){const [lo,hi]=R.population_mean_range_nm;
+ document.getElementById('headline').innerHTML=`<span style="color:var(--agg)">Not certified</span> · population mean between ${f1(lo)} and ${f1(hi)} nm <small>(captured particles: ${f1(R.mean_ecd_nm)} nm; size-selective capture detected · N = ${R.n_particles} in ${R.n_images} image(s))</small>`}
+(function(){const S=D.selection,box=document.getElementById('sel');
+ if(!S){document.getElementById('selcard').style.display='none';return}
+ const W=320,H=170,L=34,B=24,T=8,Rm=8,[d0,d1]=S.size_range_nm,ln=Math.log;
+ const X=d=>L+(W-L-Rm)*(ln(d)-ln(d0))/(ln(d1)-ln(d0));
+ const ymax=Math.min(1,Math.max(0.3,...S.recovery_by_size.map(b=>b.recovered_fraction))*1.15);
+ const Y=p=>H-B-(H-B-T)*p/ymax;
+ const M=S.capture_model,sg=(c,d)=>1/(1+Math.exp(-(c.a+c.b_per_ln_nm*ln(d))));
+ const P=d=>M.isolated?M.f*sg(M.contact,d)+(1-M.f)*sg(M.isolated,d):sg(M.contact,d);
+ const Di=D.included.slice().sort((a,b)=>a-b),q=t=>Di[Math.floor(t*(Di.length-1))];
+ let g=`<rect x="${X(Math.max(d0,q(.1)))}" y="${T}" width="${Math.max(0,X(Math.min(d1,q(.9)))-X(Math.max(d0,q(.1))))}" height="${H-B-T}" fill="var(--acc)" opacity=".10"/>`;
+ for(const t of [0,ymax/2,ymax])g+=`<line x1="${L}" x2="${W-Rm}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${L-4}" y="${Y(t)+4}" text-anchor="end">${Math.round(100*t)}%</text>`;
+ [[d0,'start'],[Math.sqrt(d0*d1),'middle'],[d1,'end']].forEach(([d,an])=>g+=`<text x="${X(d)}" y="${H-6}" text-anchor="${an}">${Math.round(d)} nm</text>`);
+ let path='';for(let i=0;i<=60;i++){const d=Math.exp(ln(d0)+(ln(d1)-ln(d0))*i/60);path+=(i?'L':'M')+X(d).toFixed(1)+','+Y(P(d)).toFixed(1)}
+ g+=`<path d="${path}" fill="none" stroke="var(--acc)" stroke-width="2"/>`;
+ const nmax=Math.max(...S.recovery_by_size.map(b=>b.n));
+ for(const b of S.recovery_by_size){const d=Math.sqrt(b.d_lo_nm*b.d_hi_nm);
+  g+=`<circle cx="${X(d)}" cy="${Y(b.recovered_fraction)}" r="${2+4*Math.sqrt(b.n/nmax)}" fill="var(--ink)" opacity=".7"><title>${Math.round(b.d_lo_nm)}–${Math.round(b.d_hi_nm)} nm: ${Math.round(100*b.recovered_fraction)} % of ${b.n}</title></circle>`}
+ const [clo,chi]=S.capture_ratio_ci95;
+ box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:420px;display:block">${g}</svg>
+ <div style="font-size:13px">Capture ratio D90/D10 = <b>${f2(S.capture_ratio_d90_d10)}</b> (95 % ${f2(clo)}–${f2(chi)}) · ${S.n_spikes} spikes ·
+ ${S.size_selective?'<span class="pill" style="--c:var(--agg)">size-selective</span>':(S.capture_ratio_d90_d10>1.5||S.capture_ratio_d90_d10<1/1.5)?'<span class="pill" style="--c:var(--mute)">inconclusive</span>':'<span class="pill" style="--c:var(--inc)">no size selection detected</span>'}</div>
+ <div class="mute" style="font-size:13px">Capture-weighted mean ${f1(S.capture_weighted_mean_nm)} nm vs raw ${f1(S.raw_mean_nm)} nm</div>`})();
 document.getElementById('measurand').textContent='Measurand: '+D.measurand;
 document.getElementById('foot').textContent=`PartiCert ${D.version} · result hash ${D.hash}`;
 const bud=document.getElementById('budget');

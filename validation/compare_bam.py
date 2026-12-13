@@ -55,6 +55,14 @@ def expert(name, rows, px):
     return lab, ecd, ecd_touch
 
 
+def in_statement(r, truth):
+    """Truth inside mean ± U, or inside the stated range when not certified."""
+    if r.get("certified", True):
+        return abs(r["mean_ecd_nm"] - truth) <= r["expanded_uncertainty_nm"]
+    lo, hi = r["population_mean_range_nm"]
+    return lo <= truth <= hi
+
+
 def main():
     extra = sys.argv[1:]
     OUT.mkdir(exist_ok=True)
@@ -72,6 +80,8 @@ def main():
             per_image.append(dict(image=f.stem, pixel_nm=px, n_particert=r["n_particles"], n_expert=len(e_ecd),
                                   mean_particert=r["mean_ecd_nm"], U=r["expanded_uncertainty_nm"],
                                   mean_expert=e_mean, covered=abs(r["mean_ecd_nm"] - e_mean) <= r["expanded_uncertainty_nm"],
+                                  certified=r.get("certified", True),
+                                  in_statement=in_statement(r, e_mean),
                                   dominant=cert["dominant_source"], notes="; ".join(inp["notes"])))
             inc = parts[parts["included"]]
             used = set()
@@ -100,6 +110,9 @@ def main():
         f"Pooled expert mean ECD: {np.mean(e_total):.2f} nm (N = {len(e_total)})",
         f"Pooled difference: {ra['mean_ecd_nm'] - np.mean(e_total):+.2f} nm "
         f"({100 * (ra['mean_ecd_nm'] / np.mean(e_total) - 1):+.2f} %); within U: {abs(ra['mean_ecd_nm'] - np.mean(e_total)) <= ra['expanded_uncertainty_nm']}",
+        f"Pooled certified: {ra.get('certified', True)}; expert inside the stated result (mean ± U or range): {in_statement(ra, np.mean(e_total))}",
+        f"Per-image: certified {100 * pi.certified.mean():.0f} %; expert inside the stated result {100 * pi.in_statement.mean():.0f} %; "
+        f"inside it among certified images {100 * pi[pi.certified].in_statement.mean():.0f} % (n={int(pi.certified.sum())})",
         f"Budget: " + ", ".join(f"{t['source']} {t['u_nm']:.2f}" for t in cert_all["uncertainty_budget"]),
         f"Dominant source: {cert_all['dominant_source']}",
         f"Particles found / expert: {pi.n_particert.sum()} / {pi.n_expert.sum()}",

@@ -59,7 +59,8 @@ def analyze(paths: Union[PathLike, Iterable[PathLike]], out_dir: PathLike | None
     polarity ("auto" | "bright" | "dark"), sigma, min_area_px, cal_rel_u,
     edge_range, crop_bottom, bootstrap, seed, target_rel,
     aggregate_solidity, include_definitional, blur_correction, split_touching,
-    neck_ratio, neck_range, save_masks (needed for report()), masks_dir.
+    fragment_ratio, neck_ratio, neck_range, save_masks (needed for report()),
+    masks_dir, selection_test, spike_rounds, spikes_per_image.
     """
     if isinstance(paths, (str, os.PathLike)):
         paths = [paths]

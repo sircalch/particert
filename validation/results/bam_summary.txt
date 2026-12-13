@@ -1,11 +1,13 @@
-Images: 40   options: --masks data/bam_tio2/Datasets/Electron Microscopy Image Masks/TiO2_Masks_Manual_4connected
-Pooled PartiCert: Mean ECD = 192.84 nm ± 18.32 nm (U, k = 2, approx. 95 % coverage); N = 5382 particles in 40 image(s)
+Images: 40   options: (defaults)
+Pooled PartiCert: NOT CERTIFIED (size-selective capture). Mean ECD of the captured particles = 226.03 nm; population mean estimated between 157.7 and 253.9 nm (raw and capture-weighted means ± U without the selection term); N = 1101 particles in 40 image(s)
 Pooled expert mean ECD: 178.58 nm (N = 5581)
-Pooled difference: +14.26 nm (+7.99 %); within U: True
-Budget: sampling 2.95, edge_criterion 0.20, calibration 3.86, blur_correction 0.19, diameter_definition 7.76
-Dominant source: diameter_definition
-Particles found / expert: 5382 / 5581
-Per-image coverage of expert mean by PartiCert ± U: 100 %
-Matched particles: 5144  ECD rel. diff median +7.43 %, IQR +4.2 .. +12.9 %, r = 0.981
-Matched isolated particles: median ECD diff +3.43 % (n=109); touching: +7.54 % (n=5035)
-Warnings: external segmentation used: separation of touching particles is the responsibility of that tool and is not in the budget | 293 particles touching the image border were excluded (this slightly favours small particles)
+Pooled difference: +47.45 nm (+26.57 %); within U: True
+Pooled certified: False; expert inside the stated result (mean ± U or range): True
+Per-image: certified 20 %; expert inside the stated result 82 %; inside it among certified images 62 % (n=8)
+Budget: sampling 3.99, edge_criterion 0.62, calibration 4.52, blur_correction 0.30, particle_splitting 5.99, selection_bias 23.36, touching_particles 10.37, diameter_definition 3.80
+Dominant source: selection_bias
+Particles found / expert: 1101 / 5581
+Per-image coverage of expert mean by PartiCert ± U: 62 %
+Matched particles: 1046  ECD rel. diff median +3.20 %, IQR -1.3 .. +10.7 %, r = 0.619
+Matched isolated particles: median ECD diff +1.42 % (n=72); touching: +3.41 % (n=974)
+Warnings: 66 % of objects were excluded as aggregates/touching particles; the result may be biased towards isolated particles | 534 small segments were excluded as watershed fragments of larger particles (smaller than 15 % of the largest segment in the same agglomerate) | size-selective capture: spikes of 346 nm were recovered 3.0x as often as spikes of 67 nm (D90 vs D10); the mean of the captured particles is biased and the result is NOT certified — trace the particles with another tool and use --masks | 214 particles touching the image border were excluded (this slightly favours small particles)

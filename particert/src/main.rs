@@ -73,6 +73,15 @@ enum Cmd {
         /// (<image>_m.tif, _mask.tif, _labels.tif or same name).
         #[arg(long)]
         masks: Option<PathBuf>,
+        /// Skip the spike-in test for size-selective capture.
+        #[arg(long)]
+        no_selection_test: bool,
+        /// Minimum spike-in rounds per image (more are added to reach 400 spikes).
+        #[arg(long, default_value_t = 4)]
+        spike_rounds: usize,
+        /// Spikes pasted per image and round.
+        #[arg(long, default_value_t = 12)]
+        spikes_per_image: usize,
         /// Do not print the summary.
         #[arg(short, long)]
         quiet: bool,
@@ -83,7 +92,7 @@ fn main() {
     let cli = Cli::parse();
     let Cmd::Analyze {
         inputs, out, pixel_size_nm, polarity, sigma, min_area_px, cal_rel_u, edge_range,
-        crop_bottom, bootstrap, seed, target_rel, aggregate_solidity, fragment_ratio, no_definitional, no_blur_correction, no_split, neck_ratio, neck_range, save_masks, masks, quiet,
+        crop_bottom, bootstrap, seed, target_rel, aggregate_solidity, fragment_ratio, no_definitional, no_blur_correction, no_split, neck_ratio, neck_range, save_masks, masks, no_selection_test, spike_rounds, spikes_per_image, quiet,
     } = cli.cmd;
     let run = || -> Result<String, String> {
         let p = Params {
@@ -106,6 +115,9 @@ fn main() {
             neck_range,
             save_masks,
             masks_dir: masks.clone(),
+            selection_test: !no_selection_test,
+            spike_rounds,
+            spikes_per_image,
         };
         let a = analyze_paths(&inputs, &p)?;
         a.write(&out)?;

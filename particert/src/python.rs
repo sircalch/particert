@@ -9,7 +9,7 @@ use std::path::PathBuf;
                     bootstrap=2000, seed=42, target_rel=0.01, aggregate_solidity=0.95, fragment_ratio=0.15,
                     include_definitional=true, blur_correction=true,
                     split_touching=true, neck_ratio=0.85, neck_range=0.10, save_masks=false,
-                    masks_dir=None))]
+                    masks_dir=None, selection_test=true, spike_rounds=4, spikes_per_image=12))]
 #[allow(clippy::too_many_arguments)]
 fn analyze(
     py: Python<'_>,
@@ -34,6 +34,9 @@ fn analyze(
     neck_range: f64,
     save_masks: bool,
     masks_dir: Option<String>,
+    selection_test: bool,
+    spike_rounds: usize,
+    spikes_per_image: usize,
 ) -> PyResult<(String, String, String)> {
     let p = Params {
         pixel_size_nm,
@@ -55,6 +58,9 @@ fn analyze(
         neck_range,
         save_masks,
         masks_dir: masks_dir.map(PathBuf::from),
+        selection_test,
+        spike_rounds,
+        spikes_per_image,
     };
     let inputs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     let a = py

@@ -7,6 +7,7 @@ pub mod image_io;
 pub mod local;
 pub mod measure;
 pub mod segment;
+mod selection;
 pub mod split;
 pub mod stats;
 

@@ -57,11 +57,22 @@ Warnings:
    | `edge_criterion` | how far the real edge profile departs from the Gaussian edge model |
    | `blur_correction` | ±50 % of the applied blur correction |
    | `particle_splitting` | change of the mean when the watershed cut criterion (neck ratio 0.85 ± 0.10) is stricter or looser |
-   | `touching_particles` | change of the mean when the aggregate filter is stricter or looser |
+   | `touching_particles` | change of the mean when the aggregate and fragment filters are stricter or looser |
+   | `selection_bias` | size-selective capture by the own segmentation (spike-in test, below) |
    | `calibration` | pixel-size (magnification) uncertainty, default 2 % |
    | `diameter_definition` | ECD vs mean Feret diameter |
 
-7. **Certificate**: `certificate.json` holds the inputs (SHA-256 of every image),
+7. **Tests its own segmentation for size-selective capture**: clean particles from
+   the images are cut out, rescaled to random sizes and pasted back, into
+   agglomerates as often as the real foreground lies in agglomerates. The images are
+   segmented again and the share of pasted particles recovered at each size gives a
+   capture curve p(D) (at least 400 spikes). The difference between the raw mean and
+   the capture-weighted (1/p) mean enters the budget as `selection_bias`. When the
+   capture ratio p(D90)/p(D10) is beyond 1.5 and its 95 % bootstrap interval excludes
+   1, the result is **not certified**: PartiCert states a range for the population
+   mean instead and recommends `--masks`. The weighted mean is a diagnostic, not a
+   certified correction. Skipped with `--masks`; off with `--no-selection-test`.
+8. **Certificate**: `certificate.json` holds the inputs (SHA-256 of every image),
    parameters, results, budget, warnings and a `result_hash`. Re-running on the same
    files gives the same hash. `particles.csv` lists every particle and
    `summary.txt` is the human-readable report.
@@ -71,16 +82,17 @@ Warnings:
 The question tested is whether *mean ± U* contains the true mean about 95 % of the time.
 Each sample is three 1024² images with lognormal particles, PSF blur, noise and a
 random 2 % calibration error. See [`../validation/coverage_test.py`](https://github.com/sircalch/particert/blob/main/validation/coverage_test.py).
-100 independent samples per scenario:
+40 independent samples per scenario (with the selection test; the earlier 100-sample run without it gave 94/98/100/95/91 % coverage):
 
-| scenario | particles/sample | PartiCert coverage | mean ± 2·SEM coverage | PartiCert rel. U | bias | z-SD |
-|---|---|---|---|---|---|---|
-| clean, ~20 px particles | 330 | **94 %** | 58 % | 4.4 % | −0.5 % | 1.04 |
-| blurry (PSF σ 2.5 px) | 330 | **98 %** | 56 % | 5.0 % | −0.4 % | 0.92 |
-| small, ~7 px particles | 581 | **100 %** | 49 % | 14.4 % | −0.6 % | 0.31 |
-| touching (≤ 20 % overlap) | 1230 | **95 %** | 34 % | 4.3 % | −0.7 % | 0.95 |
-| heavily overlapping | 1054 | **91 %** | 16 % | 5.3 % | +3.0 % | 0.67 |
+| scenario | particles/sample | PartiCert coverage | mean ± 2·SEM coverage | PartiCert rel. U | bias | z-SD | selection flagged |
+|---|---|---|---|---|---|---|---|
+| clean, ~20 px particles | 331 | **97.5 %** | 50 % | 4.4 % | −0.4 % | 1.07 | 0 % |
+| blurry (PSF σ 2.5 px) | 330 | **97.5 %** | 50 % | 5.0 % | −0.8 % | 0.89 | 0 % |
+| small, ~7 px particles | 581 | **100 %** | 53 % | 14.4 % | −0.2 % | 0.30 | 0 % |
+| touching (≤ 20 % overlap) | 1230 | **97.5 %** | 30 % | 4.5 % | −0.4 % | 1.02 | 0 % |
+| heavily overlapping | 1051 | **95 %** | 15 % | 5.5 % | +2.9 % | 0.59 | 0 % |
 
+The selection test raised no false alarm (median capture ratio 1.00–1.19).
 A z-SD near 1 means the stated uncertainty matches the real error. Below 1 the
 statement is conservative, as intended for small particles, which are flagged.
 
@@ -91,11 +103,11 @@ Data: 40 Zeiss SEM images of agglomerated TiO2 with manual masks from BAM
 10.5281/zenodo.4563942, CC BY-NC-ND 4.0, analysed locally and not redistributed).
 Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/blob/main/validation/compare_bam.py).
 
-| | PartiCert segmentation | expert masks + PartiCert budget |
+| | PartiCert segmentation + selection test | expert masks + PartiCert budget |
 |---|---|---|
 | particles measured / expert | 1101 / 5581 | 5382 / 5581 |
-| pooled mean ECD (expert 178.6 nm) | 226.0 ± 27.9 nm | 192.8 ± 18.3 nm |
-| expert mean inside ± U, per image | 55 % | 100 % |
+| pooled result (expert 178.6 nm) | **not certified** (size-selective capture); range 157.7–253.9 nm | 192.8 ± 18.3 nm |
+| expert mean inside the stated result, per image | 82 % (32 of 40 flagged; v0.1.1 without the test: 55 %) | 100 % |
 | per-particle ECD vs expert (median) | +3.2 % (r = 0.62) | +7.4 % (r = 0.98) |
 | dominant source | touching particles | diameter definition |
 
@@ -103,10 +115,15 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
   The particles it accepts are measured well (median +3.2 % vs the expert, the
   same edge offset as below), but it accepts large, cleanly separable particles far
   more often than small ones (in a 20-image audit: 44 % of 300–400 nm particles vs
-  4 % of 80–120 nm). The pooled mean is therefore 27 % above the expert's, and this
-  selection effect is **not yet in the uncertainty budget**. For dense agglomerates
-  use `--masks` with a better segmentation (e.g. a neural network): with the
-  expert's masks the expert mean is inside ± U in every image.
+  4 % of 80–120 nm), so the mean of the captured particles is 27 % above the
+  expert's. The spike-in test detects this without the expert's data (capture ratio
+  D90/D10 = 3.0 on the 40 images; 2.2 on two separate sets of 20, 95 % intervals
+  1.7–2.8) and withholds the certificate. It underestimates how strong the selection
+  is (spikes are cleaner than real particles), so the capture-weighted mean is not
+  used as a correction. With one image the test still misses some cases: 8 images
+  were certified and 3 of them do not contain the expert mean. For dense
+  agglomerates use `--masks` with a better segmentation (e.g. a neural network):
+  with the expert's masks the expert mean is inside ± U in every image.
 * A visual audit found that the watershed left small convex pieces of large
   particles that passed the shape filter; v0.1.1 excludes them as fragments
   (segments < 15 % of the largest one in the same agglomerate, `--fragment-ratio`).

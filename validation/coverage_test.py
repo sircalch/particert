@@ -106,10 +106,13 @@ def main():
             u = r["combined_standard_uncertainty_nm"]
             naive_U = 2 * dist["sd"] / np.sqrt(r["n_particles"])
             terms = {t["source"]: t["u_nm"] for t in c["uncertainty_budget"]}
+            sel = c.get("selection_test") or {}
             rows.append(dict(scenario=name, k=k, truth=truth, mean=m, U=U, u=u,
                              n=r["n_particles"], naive_U=naive_U, cal_err=cal_err,
                              covered=abs(m - truth) <= U, naive_covered=abs(m - truth) <= naive_U,
-                             z=(m - truth) / u, dominant=c["dominant_source"], **{f"u_{a}": b for a, b in terms.items()}))
+                             z=(m - truth) / u, dominant=c["dominant_source"],
+                             selective=bool(sel.get("size_selective", False)),
+                             capture_ratio=sel.get("capture_ratio_d90_d10", float("nan")), **{f"u_{a}": b for a, b in terms.items()}))
         sub = [r for r in rows if r["scenario"] == name]
         z = np.array([r["z"] for r in sub])
         bias = np.mean([(r["mean"] - truth) / truth for r in sub]) * 100
@@ -118,7 +121,9 @@ def main():
               f"naive {np.mean([r['naive_covered'] for r in sub])*100:5.1f} %  "
               f"rel.U {np.mean([r['U']/truth for r in sub])*100:4.1f} %  "
               f"naive rel.U {np.mean([r['naive_U']/truth for r in sub])*100:4.1f} %  "
-              f"bias {bias:+5.2f} %  z-sd {z.std(ddof=1):4.2f}", flush=True)
+              f"bias {bias:+5.2f} %  z-sd {z.std(ddof=1):4.2f}  "
+              f"selection flagged {np.mean([r['selective'] for r in sub])*100:4.1f} %  "
+              f"capture ratio {np.nanmedian([r['capture_ratio'] for r in sub]):.2f}", flush=True)
     import csv
     with open(OUT / "coverage_rows.csv", "w", newline="", encoding="utf-8") as f:
         keys = sorted({k for r in rows for k in r})
