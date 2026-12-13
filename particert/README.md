@@ -131,7 +131,7 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
   **+3.4 % larger** than the manual tracing for isolated particles (median, n = 109).
   This is a systematic edge-definition difference that usual reports do not show.
 
-Known limitations of v0.1: classical segmentation struggles with dense agglomerates
+Known limitations: classical segmentation struggles with dense agglomerates
 of irregular particles (use `--masks` with a better segmentation). Heavily overlapping
 particles leave a +3 % bias; the `particle_splitting` term brings coverage to 91 %,
 slightly below the nominal 95 %. There is no OCR
@@ -170,7 +170,7 @@ df = res.particles()      # pandas DataFrame
 A preprint is in preparation. Until then, please cite the software:
 
 > Monreal Hernández, A. (2026). *PartiCert: SEM/TEM nanoparticle sizing with an
-> automatic uncertainty budget* (v0.1.0) [Computer software]. Zenodo.
+> automatic uncertainty budget* (v0.2.0) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.25140351
 
 The DOI above always resolves to the latest version; version 0.1.0 specifically is
