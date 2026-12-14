@@ -1,0 +1,19 @@
+Rejected experiment (2026-12-14): per-object contrast test, contrast >= 4 x background noise
+(alongside the Rose test), to remove the measured false positives at the default 50 % edge.
+
+Expert scans (Possart et al., hash split), default edge 0.5, vs zones of influence alone:
+  false positives among measured objects   cal 8.7 -> 3.1 %, held-out 14.5 -> 7.2 %
+  recall                                   cal 0.522 -> 0.516, held-out 0.599 -> 0.592
+  median |size error| vs expert masks      cal 8.4 -> 7.4 %, held-out 4.8 -> 4.7 %
+  certified / interval contains expert     58 / 50 (86 %) -> 63 / 52 (82.5 %); confident errors 8 -> 11
+  (three of the new misses were scans that the selection or aggregate checks had withheld;
+   their error shrank but they became certified while still wrong)
+BAM TiO2 (40 images, local only):
+  particles measured 1672 -> 1404; mean of measured vs expert +21 % -> +31 %; 1 image certified, wrong.
+  In dense agglomerates the background ring holds the neighbours' blur halos, the noise estimate
+  is inflated and small real particles fall below 4 sigma: a size-selective loss.
+Synthetic coverage suite: unchanged (noise-free backgrounds or high contrast).
+
+Decision: not adopted. The surviving expert-set false positives are small (median 25 px vs 290 px)
+objects at about half the particles' contrast; they overlap the particles in contrast and are not
+separable by a contrast threshold without size-selective loss.
