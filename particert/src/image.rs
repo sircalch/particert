@@ -327,17 +327,18 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             if clip.is_none() && r.rose < ROSE_K {
                 return None;
             }
+            let contrast = (r.peak - r.bg).abs() as f64;
             let c: Vec<Option<Particle>> = r
                 .per_fraction
                 .into_iter()
                 .map(|q| {
                     q.filter(|q| q.area_px >= min_area).map(|mut q| {
                         q.rel_size = rel[l];
+                        q.contrast = contrast;
                         q
                     })
                 })
                 .collect();
-            let contrast = (r.peak - r.bg).abs() as f64;
             Some((c, if keep_pix { r.nominal_pixels } else { None }, contrast))
         })
         .collect();

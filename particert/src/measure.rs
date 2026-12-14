@@ -27,6 +27,9 @@ pub struct Particle {
     /// segment in the same detected component (infinite when it is alone).
     /// Very small values mark watershed fragments of a larger particle.
     pub rel_size: f64,
+    /// Local contrast |plateau - background| of the object in grey levels
+    /// (NaN when not measured).
+    pub contrast: f64,
 }
 
 type P = (i64, i64);
@@ -158,6 +161,7 @@ pub fn measure_region(
         bbox_w_px: x1 + 1 - x0.min(x1 + 1),
         bbox_h_px: y1 + 1 - y0.min(y1 + 1),
         rel_size: f64::INFINITY,
+        contrast: f64::NAN,
     }
 }
 

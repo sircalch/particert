@@ -38,14 +38,67 @@ pub const MIN_CONTRAST_RATIO: f64 = 2.0;
 /// Returns (contrast threshold, d') when the contrasts form two separate
 /// populations; objects with contrast below the threshold are texture.
 pub fn texture_split(contrasts: &[f64]) -> Option<(f64, f64)> {
+    let n = contrasts.iter().filter(|c| c.is_finite()).count();
+    let lo = MIN_LOW_GROUP.max((MIN_LOW_FRACTION * n as f64).ceil() as usize);
+    let (cut, d, ratio) = min_error_split(contrasts, lo)?;
+    (d >= TEXTURE_DPRIME && ratio >= MIN_CONTRAST_RATIO).then_some((cut, d))
+}
+
+/// Separation (d') of the log contrasts above which the faint group of
+/// measured particles is treated as a possible second population.
+pub const SMALL_FAINT_DPRIME: f64 = 3.0;
+/// ... when it is also small: median area at most this fraction of the rest.
+pub const SMALL_FAINT_AREA_RATIO: f64 = 0.5;
+const SMALL_FAINT_MIN_OBJECTS: usize = 20;
+const SMALL_FAINT_MIN_GROUP: usize = 5;
+const SMALL_FAINT_MIN_FRACTION: f64 = 0.1;
+
+/// Small, low-contrast objects among the measured particles of one image:
+/// a group that is both clearly fainter (minimum-error split of log
+/// contrast, d' >= SMALL_FAINT_DPRIME, >= 10 % of the objects) and clearly
+/// smaller (median area <= SMALL_FAINT_AREA_RATIO of the rest). Such objects
+/// may be small particles or debris/texture that a person would not count;
+/// the image alone cannot tell. Returns the contrast threshold below which
+/// an object belongs to the group.
+pub fn small_faint_group(contrasts: &[f64], areas: &[f64]) -> Option<f64> {
+    let n = contrasts.len();
+    if n < SMALL_FAINT_MIN_OBJECTS || areas.len() != n {
+        return None;
+    }
+    let lo = SMALL_FAINT_MIN_GROUP.max((SMALL_FAINT_MIN_FRACTION * n as f64).ceil() as usize);
+    let (cut, d, _) = min_error_split(contrasts, lo)?;
+    if d < SMALL_FAINT_DPRIME {
+        return None;
+    }
+    let med = |mut v: Vec<f64>| {
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v[v.len() / 2]
+    };
+    let faint: Vec<f64> = (0..n)
+        .filter(|&i| contrasts[i] < cut)
+        .map(|i| areas[i])
+        .collect();
+    let rest: Vec<f64> = (0..n)
+        .filter(|&i| contrasts[i] >= cut)
+        .map(|i| areas[i])
+        .collect();
+    if faint.is_empty() || rest.is_empty() {
+        return None;
+    }
+    (med(faint) <= SMALL_FAINT_AREA_RATIO * med(rest)).then_some(cut)
+}
+
+/// Minimum-error (Kittler–Illingworth) split of log contrast with at least
+/// `lo` objects in the low group and MIN_HIGH_GROUP in the high one.
+/// Returns (contrast threshold, d', ratio of the groups' typical contrasts).
+fn min_error_split(contrasts: &[f64], lo: usize) -> Option<(f64, f64, f64)> {
     let mut x: Vec<f64> = contrasts
         .iter()
         .filter(|c| c.is_finite())
         .map(|c| c.max(1e-3).ln())
         .collect();
     let n = x.len();
-    let lo = MIN_LOW_GROUP.max((MIN_LOW_FRACTION * n as f64).ceil() as usize);
-    if n < lo + MIN_HIGH_GROUP {
+    if lo == 0 || n < lo + MIN_HIGH_GROUP {
         return None;
     }
     x.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -75,8 +128,7 @@ pub fn texture_split(contrasts: &[f64]) -> Option<(f64, f64)> {
     let ((m1, v1), (m2, v2)) = (stats(0, i), stats(i, n));
     let (v1, v2) = (v1.max(MIN_SD * MIN_SD), v2.max(MIN_SD * MIN_SD));
     let d = (m2 - m1) / ((v1 + v2) / 2.0).sqrt();
-    (d >= TEXTURE_DPRIME && (m2 - m1).exp() >= MIN_CONTRAST_RATIO)
-        .then(|| (((x[i - 1] + x[i]) / 2.0).exp(), d))
+    Some((((x[i - 1] + x[i]) / 2.0).exp(), d, (m2 - m1).exp()))
 }
 
 #[cfg(test)]
@@ -93,6 +145,31 @@ mod tests {
                 median * (s * (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()).exp()
             })
             .collect()
+    }
+
+    #[test]
+    fn small_faint_group_found_only_when_small_and_faint() {
+        let mut rng = Rng::new(9);
+        // 60 particles (contrast ~85, area ~300 px) + 15 small faint objects.
+        let mut c = lognormal(&mut rng, 85.0, 0.2, 60);
+        let mut a = lognormal(&mut rng, 300.0, 0.4, 60);
+        c.extend(lognormal(&mut rng, 30.0, 0.15, 15));
+        a.extend(lognormal(&mut rng, 25.0, 0.3, 15));
+        let cut = small_faint_group(&c, &a).expect("group not found");
+        assert!(cut > 35.0 && cut < 75.0, "{cut}");
+        // Same contrasts, but the faint objects are as large as the rest.
+        let mut a2 = a[..60].to_vec();
+        a2.extend(lognormal(&mut rng, 300.0, 0.4, 15));
+        assert!(small_faint_group(&c, &a2).is_none());
+        // One population whose contrast falls smoothly with size (blur).
+        let a3 = lognormal(&mut rng, 150.0, 0.6, 80);
+        let c3: Vec<f64> = a3
+            .iter()
+            .map(|&x| 90.0 * (1.0 - (-x / 60.0).exp()))
+            .collect();
+        assert!(small_faint_group(&c3, &a3).is_none());
+        // Too few objects.
+        assert!(small_faint_group(&c[..10], &a[..10]).is_none());
     }
 
     #[test]

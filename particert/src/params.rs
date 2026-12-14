@@ -45,6 +45,9 @@ pub struct Params {
     /// Reject the low-contrast population as background texture when the
     /// object contrasts form two clearly separate populations.
     pub texture_filter: bool,
+    /// Add an uncertainty term when the measured particles of an image hold
+    /// a separate group of small, low-contrast objects.
+    pub small_object_check: bool,
     pub crop_bottom: usize,
     pub bootstrap: usize,
     pub seed: u64,
@@ -93,6 +96,7 @@ impl Default for Params {
             edge_range: 0.15,
             edge_level_u: 0.0,
             texture_filter: true,
+            small_object_check: true,
             crop_bottom: 0,
             bootstrap: 2000,
             seed: 42,

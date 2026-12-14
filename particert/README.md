@@ -92,6 +92,7 @@ Warnings:
    | `particle_splitting` | change of the mean when the watershed cut criterion (neck ratio 0.85 ± 0.10) is stricter or looser |
    | `touching_particles` | change of the mean when the aggregate and fragment filters are stricter or looser |
    | `selection_bias` | size-selective capture by the own segmentation (spike-in test, below) |
+   | `small_faint_objects` | only when an image's measured objects hold a separate group that is both fainter (minimum-error split of log contrast, d′ ≥ 3, ≥ 10 % of the objects) and smaller (median area ≤ ½ of the rest): such objects may be small particles or debris that a person would not count. The mean includes them; the difference to the mean without them is the half-width of a rectangular term, and a warning names both means (`--no-small-object-check` turns this off). On the expert scans it fired in 26 of 146; on scans where it fired and the size was badly off, its shift matched the error (e.g. −50 % vs −53 %); held-out certified coverage 31/35 → 32/35, median U +0.4 points; synthetic suite unchanged |
    | `calibration` | pixel-size (magnification) uncertainty, default 2 % |
    | `diameter_definition` | ECD vs mean Feret diameter |
    | `border_exclusion` | ±50 % of the Miles–Lantuéjoul correction for particles dropped at the image border (large particles touch it more often; the reported mean is corrected, `--no-border-correction` turns this off) |
@@ -170,7 +171,7 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
 | particles measured / expert | 1672 / 5581 (901 before zones of influence) | 5382 / 5581 |
 | pooled result (expert 178.6 nm) | **not certified** (mostly unresolved aggregates: 50 % of the foreground area not measured); mean of the measured particles 216.2 nm, no interval claimed | 194.8 ± 18.3 nm |
 | certified images | **0 of 40** (v0.2.1: 8 certified, 3 of them wrong) | 38 of 40 |
-| expert mean inside the stated result, per image | 19 images: no interval claimed; 17 of the 21 stated ranges | 100 % |
+| expert mean inside the stated result, per image | 19 images: no interval claimed; 18 of the 21 stated ranges | 100 % |
 | per-particle ECD vs expert (median) | +2.7 % (r = 0.65) | +7.5 % (r = 0.98) |
 | dominant source | selection bias | diameter definition |
 
@@ -211,7 +212,7 @@ mean of the expert instances on every scan, with identical, default settings. Sc
 |---|---|
 | scans analysed | 146 of 153 (7 refused with an error: fewer than 2 measurable particles) |
 | certified | 58 (40 %); the rest withheld (reasons overlap: 22 mostly unresolved aggregates, 29 size-selective capture, the others < 30 particles) |
-| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **50 / 58 = 86 %** (median difference −0.1 %, IQR −4.6 … +3.3 %); 53 / 65 = 82 % before the unresolved-aggregate rule |
+| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **51 / 58 = 88 %** (median difference −0.1 %, IQR −4.6 … +3.3 %); 53 / 65 = 82 % before the unresolved-aggregate rule |
 | particles per scan, own / expert (certified) | median 0.93 |
 | matched particles (IoU ≥ 0.5) | 8289; own ECD / expert ECD median 0.86 (−2.3 px) |
 
@@ -293,7 +294,7 @@ Monte Carlo and spike-in test.
 
 **Reference definition matters.** Both tools measure particles about 12 % smaller
 than the expert's traced outlines (median, plain area-equivalent diameter of the
-expert masks). The 86 % coverage in the previous section uses PartiCert's own
+expert masks). The 88 % coverage in the previous section uses PartiCert's own
 measurement of the expert masks as the reference, i.e. the same 50 % edge;
 against the traced outlines as drawn, the default certified intervals contain the
 expert mean in only 29 % of scans. The next section explains why and what to do.

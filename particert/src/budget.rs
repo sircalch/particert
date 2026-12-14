@@ -7,6 +7,7 @@
 use crate::image::{
     edge_fractions, included, isolated, probit, ImageResult, Sweep, NOMINAL, SWEEP_STEPS,
 };
+use crate::measure::Particle;
 use crate::params::Params;
 use crate::stats::{self, Summary, SQRT3};
 
@@ -239,6 +240,55 @@ pub(crate) fn touching(results: &[ImageResult], p: &Params) -> f64 {
     }
     let means: Vec<f64> = cuts.iter().filter_map(|&(c, f)| mean_at(c, f)).collect();
     rect(&means).unwrap_or(0.0)
+}
+
+/// Small low-contrast objects among the measured particles (see
+/// `texture::small_faint_group`), pooled over the images where such a group
+/// was found.
+pub(crate) struct SmallFaint {
+    /// Standard uncertainty (nm): the difference between the mean with and
+    /// without the group as the half-width of a rectangular distribution.
+    pub u: f64,
+    pub n_faint: usize,
+    pub n_all: usize,
+    pub n_images: usize,
+    pub mean_without: f64,
+}
+
+/// Term 3e — Small faint objects: they may be particles or debris/texture
+/// a person would not count, and the image alone cannot tell. The reported
+/// mean includes them; the mean without them bounds the alternative.
+pub(crate) fn small_faint(results: &[ImageResult], p: &Params) -> Option<SmallFaint> {
+    let (mut all, mut kept, mut n_images) = (Vec::new(), Vec::new(), 0);
+    for r in results {
+        let qs: Vec<Particle> = r.nominal().filter(|q| included(q, p)).collect();
+        let c: Vec<f64> = qs.iter().map(|q| q.contrast).collect();
+        let a: Vec<f64> = qs.iter().map(|q| q.area_px as f64).collect();
+        let cut = if c.iter().all(|v| v.is_finite()) {
+            crate::texture::small_faint_group(&c, &a)
+        } else {
+            None
+        };
+        n_images += usize::from(cut.is_some());
+        for q in &qs {
+            let d = q.ecd_px * r.pixel_size_nm;
+            all.push(d);
+            if cut.is_none_or(|cut| q.contrast >= cut) {
+                kept.push(d);
+            }
+        }
+    }
+    if n_images == 0 || kept.len() < 2 {
+        return None;
+    }
+    let (m_all, m_kept) = (stats::mean(&all), stats::mean(&kept));
+    Some(SmallFaint {
+        u: (m_all - m_kept).abs() / SQRT3,
+        n_faint: all.len() - kept.len(),
+        n_all: all.len(),
+        n_images,
+        mean_without: m_kept,
+    })
 }
 
 /// Term 3d — Particle splitting: raw nominal mean ECD at neck ratio -/0/+ range.

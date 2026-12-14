@@ -192,6 +192,10 @@ particert analyze my_sample/ --out my_result
   PartiCert rejects it when its contrast is clearly separate from that of the
   particles, and says so in the warnings. If faint objects that are real
   particles were rejected, rerun with `--no-texture-filter`.
+* **Small faint objects**: if the warnings report a separate group of small,
+  low-contrast objects, look at them in the overlay. The result includes them,
+  with the difference to the mean without them in the uncertainty. If they are
+  debris and not particles, segment with another tool and use `--masks`.
 * **Edge definition**: by default the particle edge is at 50 % of the local
   contrast, which does not depend on the microscope's blur. Manual tracing puts
   the edge further out (about 20 % of the contrast) and less consistently. To

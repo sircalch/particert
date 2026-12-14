@@ -99,6 +99,11 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let bl = budget::blur(&results, p);
     let u_touch = budget::touching(&results, p);
     let u_split = budget::splitting(&results, p);
+    let small = if !external && p.small_object_check {
+        budget::small_faint(&results, p)
+    } else {
+        None
+    };
     // Size-selective capture (spike-in recovery), own segmentation only.
     let sel = if p.selection_test && !external && p.spike_rounds > 0 && p.spikes_per_image > 0 {
         selection_test(&results, p, &flat)
@@ -205,6 +210,17 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             format!(
                 "spike-in recovery ({} spikes): raw mean {m_raw:.2} nm vs capture-weighted mean {:.2} nm (1/p, p >= {}); bias not corrected; rectangular",
                 s.n_spikes, s.corrected, crate::selection::P_FLOOR
+            ),
+        ));
+    }
+    if let Some(s) = &small {
+        terms.push(term(
+            "small_faint_objects",
+            "B",
+            s.u,
+            format!(
+                "{} of {} measured objects (in {} image(s)) form a separate small, low-contrast group: mean {m_raw:.3} nm with them, {:.3} nm without; difference as half-width, rectangular",
+                s.n_faint, s.n_all, s.n_images, s.mean_without
             ),
         ));
     }
@@ -341,6 +357,12 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "{n_texture} low-contrast objects were rejected as background texture: the object contrasts formed two separate populations (separation d' >= {d:.1}; contrast threshold up to {cut:.1} grey levels); disable with --no-texture-filter if the faint objects are particles"
         ));
     }
+    if let Some(s) = &small {
+        warnings.push(format!(
+            "{} of the {} measured objects form a separate group of small, low-contrast objects (in {} image(s)); they may be small particles or debris/texture that would not be counted. The mean includes them; without them it would be {:.2} nm. The difference is in the uncertainty budget (small_faint_objects); check the overlay, and use --masks to decide which objects are particles",
+            s.n_faint, s.n_all, s.n_images, s.mean_without
+        ));
+    }
     if n_undet > 0 {
         warnings.push(format!(
             "{n_undet} detected objects were rejected as not distinguishable from background noise or texture (Rose criterion: contrast / noise x sqrt(area) < {})",
@@ -460,7 +482,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let params = json!({
         "pixel_size_nm_override": p.pixel_size_nm, "polarity": format!("{:?}", p.polarity),
         "gaussian_sigma_px": p.sigma, "min_area_px": p.min_area_px,
-        "calibration_relative_u": p.cal_rel_u, "edge_level": p.edge_level, "edge_level_u": p.edge_level_u, "texture_filter": p.texture_filter, "edge_fraction_range": p.edge_range,
+        "calibration_relative_u": p.cal_rel_u, "edge_level": p.edge_level, "edge_level_u": p.edge_level_u, "texture_filter": p.texture_filter, "small_object_check": p.small_object_check, "edge_fraction_range": p.edge_range,
         "crop_bottom_px": p.crop_bottom, "bootstrap_replicates": p.bootstrap, "seed": p.seed,
         "target_relative_sampling_u": p.target_rel, "aggregate_solidity": p.aggregate_solidity, "fragment_ratio": p.fragment_ratio,
         "include_definitional": p.include_definitional, "blur_correction": p.blur_correction, "border_correction": p.border_correction,
