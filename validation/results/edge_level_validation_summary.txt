@@ -1,0 +1,7 @@
+PartiCert vs the expert's traced outlines (plain mean ECD of the expert instances)
+  cal half, edge level 0.50 ± 0.00: 62 scans, median error -15.2 %, median |error| 18.7 %, within 10 % 29 % | certified 22, interval contains expert mean 6/22 = 27.3 %
+  cal half, edge level 0.20 ± 0.00: 57 scans, median error +2.7 %, median |error| 12.1 %, within 10 % 46 % | certified 14, interval contains expert mean 7/14 = 50.0 %
+  cal half, edge level 0.20 ± 0.10: 57 scans, median error +2.7 %, median |error| 12.1 %, within 10 % 46 % | certified 14, interval contains expert mean 11/14 = 78.6 %
+  val half, edge level 0.50 ± 0.00: 85 scans, median error -10.6 %, median |error| 11.4 %, within 10 % 45 % | certified 34, interval contains expert mean 10/34 = 29.4 %
+  val half, edge level 0.20 ± 0.00: 80 scans, median error -0.2 %, median |error| 10.1 %, within 10 % 49 % | certified 19, interval contains expert mean 9/19 = 47.4 %
+  val half, edge level 0.20 ± 0.10: 80 scans, median error -0.2 %, median |error| 10.1 %, within 10 % 49 % | certified 19, interval contains expert mean 18/19 = 94.7 %

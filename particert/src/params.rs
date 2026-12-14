@@ -30,9 +30,18 @@ pub struct Params {
     pub min_area_px: usize,
     /// Relative standard uncertainty of the pixel size (magnification calibration).
     pub cal_rel_u: f64,
-    /// Edge criterion: threshold placed at 50 % ± `edge_range` between
-    /// background and particle levels.
+    /// Edge level: the particle edge is placed at this fraction of the local
+    /// contrast between background and particle (0.5: half the contrast,
+    /// which keeps a blurred straight edge in place; lower values give the
+    /// larger, outer outline that manual tracing tends to follow).
+    pub edge_level: f64,
+    /// Edge criterion: threshold swept over `edge_level` ± `edge_range`.
     pub edge_range: f64,
+    /// Standard uncertainty of the edge level itself (definitional): how
+    /// consistently a reference method puts the edge, e.g. the spread of
+    /// manual tracings. 0 = the edge level is part of the measurand's
+    /// definition and adds no term.
+    pub edge_level_u: f64,
     pub crop_bottom: usize,
     pub bootstrap: usize,
     pub seed: u64,
@@ -77,7 +86,9 @@ impl Default for Params {
             sigma: 1.0,
             min_area_px: 20,
             cal_rel_u: 0.02,
+            edge_level: 0.5,
             edge_range: 0.15,
+            edge_level_u: 0.0,
             crop_bottom: 0,
             bootstrap: 2000,
             seed: 42,
@@ -130,7 +141,20 @@ impl Params {
         }
         fin("sigma", self.sigma as f64, 0.0, 50.0, false, false)?;
         fin("cal_rel_u", self.cal_rel_u, 0.0, 1.0, false, true)?;
+        fin("edge_level", self.edge_level, 0.05, 0.95, false, false)?;
         fin("edge_range", self.edge_range, 0.0, 0.45, true, false)?;
+        if !(self.edge_level_u >= 0.0 && self.edge_level_u <= self.edge_range) {
+            return Err(format!(
+                "edge_level_u must be in [0, edge_range] = [0, {}] (got {})",
+                self.edge_range, self.edge_level_u
+            ));
+        }
+        if self.edge_level - self.edge_range < 0.01 || self.edge_level + self.edge_range > 0.99 {
+            return Err(format!(
+                "edge_level ± edge_range must stay within [0.01, 0.99] (got {} ± {})",
+                self.edge_level, self.edge_range
+            ));
+        }
         fin("target_rel", self.target_rel, 0.0, 1.0, true, true)?;
         fin(
             "aggregate_solidity",

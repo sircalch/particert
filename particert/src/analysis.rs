@@ -69,7 +69,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         .collect::<Result<_, _>>()?;
     let n_img = results.len();
 
-    // Nominal particle sets (edge fraction 0.5).
+    // Nominal particle sets (edge at edge_level).
     let groups: Vec<Vec<f64>> = results
         .iter()
         .map(|r| {
@@ -137,8 +137,8 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             if edge.ok {
                 format!(
                     "local edge threshold swept from {:.0} % to {:.0} % ({} paired particles); spread of edge-model diameters; rectangular",
-                    100.0 * (0.5 - p.edge_range),
-                    100.0 * (0.5 + p.edge_range),
+                    100.0 * (p.edge_level - p.edge_range),
+                    100.0 * (p.edge_level + p.edge_range),
                     edge.n_paired
                 )
             } else {
@@ -153,6 +153,22 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             format!("relative pixel-size uncertainty {:.2} %", 100.0 * cal_rel),
         ),
     ];
+    if p.edge_level_u > 0.0 {
+        terms.push(term(
+            "edge_definition",
+            "B",
+            edge.u_definition,
+            format!(
+                "edge level {:.2} with standard uncertainty {:.2} (consistency of the reference edge, e.g. manual tracing): mean ECD {:.3} nm at {:.2}, {:.3} nm at {:.2}; half-difference, normal",
+                p.edge_level,
+                p.edge_level_u,
+                edge.definition_means.0,
+                p.edge_level - p.edge_level_u,
+                edge.definition_means.1,
+                p.edge_level + p.edge_level_u
+            ),
+        ));
+    }
     if p.blur_correction {
         terms.push(term(
             "blur_correction",
@@ -432,7 +448,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let params = json!({
         "pixel_size_nm_override": p.pixel_size_nm, "polarity": format!("{:?}", p.polarity),
         "gaussian_sigma_px": p.sigma, "min_area_px": p.min_area_px,
-        "calibration_relative_u": p.cal_rel_u, "edge_fraction_range": p.edge_range,
+        "calibration_relative_u": p.cal_rel_u, "edge_level": p.edge_level, "edge_level_u": p.edge_level_u, "edge_fraction_range": p.edge_range,
         "crop_bottom_px": p.crop_bottom, "bootstrap_replicates": p.bootstrap, "seed": p.seed,
         "target_relative_sampling_u": p.target_rel, "aggregate_solidity": p.aggregate_solidity, "fragment_ratio": p.fragment_ratio,
         "include_definitional": p.include_definitional, "blur_correction": p.blur_correction, "border_correction": p.border_correction,
@@ -486,7 +502,11 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let certified = !unresolved && !selective && !too_few && incomplete.is_empty();
     let core = json!({
         "tool": "PartiCert", "version": VERSION, "schema_version": CERTIFICATE_SCHEMA_VERSION,
-        "measurand": if p.border_correction { "number-weighted arithmetic mean equivalent circular diameter (ECD) of the isolated particles, corrected for border exclusion (Miles–Lantuéjoul)" } else { "arithmetic mean equivalent circular diameter (ECD) of isolated particles not touching the image border" },
+        "measurand": format!(
+            "{}; particle edge at {:.0} % of the local contrast",
+            if p.border_correction { "number-weighted arithmetic mean equivalent circular diameter (ECD) of the isolated particles, corrected for border exclusion (Miles–Lantuéjoul)" } else { "arithmetic mean equivalent circular diameter (ECD) of isolated particles not touching the image border" },
+            100.0 * p.edge_level
+        ),
         "inputs": inputs, "parameters": params,
         "result": {"mean_ecd_nm": m, "combined_standard_uncertainty_nm": uc,
                    "expanded_uncertainty_nm": big_u, "coverage_factor": k_cov,
@@ -726,6 +746,15 @@ mod tests {
                 ..Params::default()
             },
             Params {
+                edge_level: 0.02,
+                ..Params::default()
+            },
+            Params {
+                edge_level: 0.1,
+                edge_range: 0.15,
+                ..Params::default()
+            },
+            Params {
                 target_rel: 0.0,
                 ..Params::default()
             },
@@ -798,6 +827,69 @@ mod tests {
         // Deterministic: the same input gives the same result hash.
         let b = analyze_paths(&paths, &p).unwrap();
         assert_eq!(a.certificate["result_hash"], b.certificate["result_hash"]);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn lower_edge_level_moves_the_edge_out_by_the_blur() {
+        // A blurred straight edge crosses level f at sigma * probit(1 - f)
+        // outside the true edge, so the 20 % contour is wider than the 50 %
+        // one by 2 sigma probit(0.8) in diameter. Blur here: 3x3 box (var
+        // 2/3), PartiCert's Gaussian smoothing (sigma 1), pixel (var 1/12).
+        let d = tmpdir("edgelevel");
+        let paths: Vec<PathBuf> = (0..3)
+            .map(|i| synth(&d, &format!("s{i}.tif"), 10.0, 20, 21 + i))
+            .collect();
+        let run = |edge_level: f64| {
+            let p = Params {
+                pixel_size_nm: Some(1.0),
+                bootstrap: 100,
+                selection_test: false,
+                edge_level,
+                ..Params::default()
+            };
+            analyze_paths(&paths, &p).unwrap().certificate
+        };
+        let (c50, c20) = (run(0.5), run(0.2));
+        let mean = |c: &Value| c["result"]["mean_ecd_nm"].as_f64().unwrap();
+        let sigma = (2.0f64 / 3.0 + 1.0 + 1.0 / 12.0).sqrt();
+        let expected = 2.0 * sigma * probit(0.8);
+        let shift = mean(&c20) - mean(&c50);
+        assert!(
+            (shift - expected).abs() < 0.35 * expected,
+            "shift {shift:.3} px, expected {expected:.3} px"
+        );
+        assert!(c20["measurand"].as_str().unwrap().contains("edge at 20 %"));
+        assert!(c50["measurand"].as_str().unwrap().contains("edge at 50 %"));
+        assert_eq!(c20["parameters"]["edge_level"], json!(0.2));
+        // With an edge-level uncertainty the definitional term appears and
+        // equals half the mean change over level ± u.
+        let p = Params {
+            pixel_size_nm: Some(1.0),
+            bootstrap: 100,
+            selection_test: false,
+            edge_level: 0.2,
+            edge_level_u: 0.1,
+            ..Params::default()
+        };
+        let cu = analyze_paths(&paths, &p).unwrap().certificate;
+        let t = cu["uncertainty_budget"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["source"] == "edge_definition")
+            .expect("edge_definition term");
+        let u = t["u_nm"].as_f64().unwrap();
+        // Half of D(0.1) - D(0.3) = 2 sigma (probit(0.9) - probit(0.7)).
+        let want = sigma * (probit(0.9) - probit(0.7));
+        assert!(
+            (u - want).abs() < 0.35 * want,
+            "u {u:.3}, expected about {want:.3}"
+        );
+        assert!(
+            cu["result"]["expanded_uncertainty_nm"].as_f64().unwrap()
+                > c20["result"]["expanded_uncertainty_nm"].as_f64().unwrap()
+        );
         std::fs::remove_dir_all(&d).ok();
     }
 

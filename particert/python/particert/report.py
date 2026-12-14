@@ -276,7 +276,7 @@ $('info0').innerHTML=[
  ['Item',esc(D.title)],
  ['Images',`${files.length} (${esc(files.slice(0,4).join(', '))}${files.length>4?` and ${files.length-4} more`:''})`],
  ['Measurand',esc(meas)],
- ['Method',`Image analysis with PartiCert ${esc(D.version)}: ${seg}; particle edge at 50 % of the local contrast; uncertainty evaluated according to JCGM 100:2008 (GUM) and checked by Monte Carlo propagation according to JCGM 101:2008.`],
+ ['Method',`Image analysis with PartiCert ${esc(D.version)}: ${seg}; particle edge at ${Math.round(100*(D.parameters.edge_level??0.5))} % of the local contrast; uncertainty evaluated according to JCGM 100:2008 (GUM) and checked by Monte Carlo propagation according to JCGM 101:2008.`],
  ['Result status',`<b>${cert?'Certified: an uncertainty statement is issued.':'Not certified ('+esc(reason)+'): no uncertainty statement is issued.'}</b>`]
 ].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('');
 

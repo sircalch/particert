@@ -188,6 +188,14 @@ particert analyze my_sample/ --out my_result
 * **How many particles?** `certificate.json` → `recommendation` estimates the
   particles and images needed for a 1 % sampling uncertainty (`--target-rel`).
 
+* **Edge definition**: by default the particle edge is at 50 % of the local
+  contrast, which does not depend on the microscope's blur. Manual tracing puts
+  the edge further out (about 20 % of the contrast) and less consistently. To
+  get results comparable with manually traced sizes, use
+  `--edge-level 0.2 --edge-level-u 0.1` (Python: `edge_level=0.2,
+  edge_level_u=0.1`); the second option adds the tracing inconsistency to the
+  uncertainty. See the README section *Edge definition*.
+
 ## 9. Using a segmentation from another tool
 
 For dense agglomerates, irregular particles or difficult backgrounds, segment with

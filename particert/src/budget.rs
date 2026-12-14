@@ -75,12 +75,17 @@ pub(crate) struct Edge {
     /// term is then not evaluated and the result is not certified.
     pub ok: bool,
     pub n_paired: usize,
+    /// Edge-definition term: half the change of the raw mean ECD between
+    /// edge levels level ± edge_level_u (0 when edge_level_u = 0), and the
+    /// two raw means.
+    pub u_definition: f64,
+    pub definition_means: (f64, f64),
     /// Per fraction: (fraction, particles, raw mean nm, edge-model mean nm).
     pub sweep: Vec<(f64, usize, f64, f64)>,
 }
 
 pub(crate) fn edge(results: &[ImageResult], p: &Params) -> Edge {
-    let fracs = edge_fractions(p.edge_range);
+    let fracs = edge_fractions(p.edge_level, p.edge_range);
     type Paired<'a> = (f64, &'a Sweep, Option<(f64, f64)>);
     let paired: Vec<Paired> = results
         .iter()
@@ -130,10 +135,30 @@ pub(crate) fn edge(results: &[ImageResult], p: &Params) -> Edge {
         .collect();
     let ok = paired.len() >= 2 && means.len() == SWEEP_STEPS;
     let u = if ok { rect(&means).unwrap_or(0.0) } else { 0.0 };
+    // Raw mean ECD at an arbitrary level inside the sweep (linear interpolation).
+    let raw_at = |f: f64| -> f64 {
+        let k = sweep
+            .windows(2)
+            .position(|w| f <= w[1].0 + 1e-12)
+            .unwrap_or(SWEEP_STEPS - 2);
+        let (a, b) = (&sweep[k], &sweep[k + 1]);
+        a.2 + (b.2 - a.2) * (f - a.0) / (b.0 - a.0)
+    };
+    let (u_definition, definition_means) = if ok && p.edge_level_u > 0.0 {
+        let (lo, hi) = (
+            raw_at(p.edge_level - p.edge_level_u),
+            raw_at(p.edge_level + p.edge_level_u),
+        );
+        ((lo - hi).abs() / 2.0, (lo, hi))
+    } else {
+        (0.0, (f64::NAN, f64::NAN))
+    };
     Edge {
         u,
         ok,
         n_paired: paired.len(),
+        u_definition,
+        definition_means,
         sweep,
     }
 }
@@ -367,7 +392,7 @@ pub(crate) fn monte_carlo(
                         sampling_devs[((unif() * sampling_devs.len() as f64) as usize)
                             .min(sampling_devs.len() - 1)]
                     }
-                    "sampling" | "calibration" => {
+                    "sampling" | "calibration" | "edge_definition" => {
                         // Box-Muller.
                         let (a, b) = (unif(), unif());
                         t.u * (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()

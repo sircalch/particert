@@ -232,7 +232,7 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
     row("Measurand", c.get("measurand", "")[:1].upper() + c.get("measurand", "")[1:])
     seg = "external segmentation supplied by the user" if c.get("parameters", {}).get("external_masks") \
         else "automatic segmentation with separation of touching particles"
-    row("Method", f"Image analysis with PartiCert {ver}: {seg}; particle edge at 50 % of the local contrast; "
+    row("Method", f"Image analysis with PartiCert {ver}: {seg}; particle edge at {round(100 * c.get('parameters', {}).get('edge_level', 0.5))} % of the local contrast; "
                   "uncertainty evaluated according to JCGM 100:2008 (GUM) and checked by Monte Carlo "
                   "propagation according to JCGM 101:2008.")
     row("Result status", "Certified: an uncertainty statement is issued." if certified

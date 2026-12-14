@@ -37,9 +37,17 @@ enum Cmd {
         /// Relative standard uncertainty of the pixel size.
         #[arg(long, default_value_t = 0.02)]
         cal_rel_u: f64,
-        /// Edge criterion range around 50 % (fraction).
+        /// Particle edge at this fraction of the local contrast (0.5 = half the
+        /// contrast; about 0.2 reproduces manual outer-boundary tracing)
+        #[arg(long, default_value_t = 0.5)]
+        edge_level: f64,
+        /// Edge criterion range around the edge level (fraction)
         #[arg(long, default_value_t = 0.15)]
         edge_range: f64,
+        /// Standard uncertainty of the edge level, added as an edge-definition
+        /// term (0 = off; 0.1 for agreement with manual tracing)
+        #[arg(long, default_value_t = 0.0)]
+        edge_level_u: f64,
         /// Rows to remove at the bottom (databar) if not detected automatically.
         #[arg(long, default_value_t = 0)]
         crop_bottom: usize,
@@ -105,7 +113,9 @@ fn main() {
         sigma,
         min_area_px,
         cal_rel_u,
+        edge_level,
         edge_range,
+        edge_level_u,
         crop_bottom,
         bootstrap,
         seed,
@@ -132,7 +142,9 @@ fn main() {
             sigma,
             min_area_px,
             cal_rel_u,
+            edge_level,
             edge_range,
+            edge_level_u,
             crop_bottom,
             bootstrap,
             seed,

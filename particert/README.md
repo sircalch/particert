@@ -193,7 +193,7 @@ mean of the expert instances on every scan, with identical, default settings. Sc
 |---|---|
 | scans analysed | 147 of 153 (6 refused with an error: fewer than 2 measurable particles) |
 | certified | 56 (38 %); the rest withheld (reasons overlap: 33 mostly unresolved aggregates, 34 size-selective capture, 1 incomplete budget, the others < 30 particles) |
-| expert mean inside mean ± U, certified scans | **49 / 56 = 87.5 %** (median difference +0.3 %, IQR −4.8 … +3.4 %); 53 / 65 = 82 % before the unresolved-aggregate rule |
+| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **49 / 56 = 87.5 %** (median difference +0.3 %, IQR −4.8 … +3.4 %); 53 / 65 = 82 % before the unresolved-aggregate rule |
 | particles per scan, own / expert (certified) | median 0.90 |
 | matched particles (IoU ≥ 0.5) | 8289; own ECD / expert ECD median 0.86 (−2.3 px) |
 
@@ -272,17 +272,60 @@ Monte Carlo and spike-in test.
 
 **Reference definition matters.** Both tools measure particles about 12 % smaller
 than the expert's traced outlines (median, plain area-equivalent diameter of the
-expert masks): the annotators traced the outer boundary, while both tools put
-the edge near half the contrast. Even when PartiCert measures the expert masks
-themselves, its 50 % local-contrast edge gives a 9 % smaller mean (IQR 4–18 %)
-on these small particles (median 24 px). The 87.5 % coverage in the previous
-section uses that PartiCert measurement of the expert masks as the reference,
-i.e. the same edge definition. Against the traced outlines as drawn, the
-certified intervals contain the expert mean in only 29 % of scans. The
-edge-criterion term in the budget (35–65 % of the contrast) does not cover an
-outer-boundary definition. Which edge is "true" depends on the measurand: if
-your reference method traces the outer boundary (e.g. manual tracing), PartiCert's
-result will be systematically smaller.
+expert masks). The 87.5 % coverage in the previous section uses PartiCert's own
+measurement of the expert masks as the reference, i.e. the same 50 % edge;
+against the traced outlines as drawn, the default certified intervals contain the
+expert mean in only 29 % of scans. The next section explains why and what to do.
+
+## Edge definition: 50 % edge or manual tracing
+
+Where the edge of a blurred particle "is" is part of the definition of the
+measurand. PartiCert's default puts it at half the local contrast: for a blurred
+straight edge that contour stays on the true edge whatever the blur, which is why
+it is the convention in SEM dimensional metrology. Manual tracing puts it further
+out. Measured on all 15 054 expert particles of the 153 scans
+([`../validation/edge_level_study.py`](https://github.com/sircalch/particert/blob/main/validation/edge_level_study.py)),
+the annotators' outline corresponds to **20 % of the local contrast** (median
+0.19, IQR 0.11–0.28), the same for small and large particles. A lower level adds
+part of the blur halo (about 0.84 σ of blur per side at 20 %), so a traced size
+depends on the microscope's sharpness. The level also varies from scan to scan
+(robust SD 0.11): annotators are not consistent.
+
+Two options make this explicit:
+
+* `--edge-level` (default 0.5): the contrast fraction that defines the edge. It
+  is written into the measurand of every certificate.
+* `--edge-level-u` (default 0): the standard uncertainty of that level, added as
+  an `edge_definition` term (half the change of the mean between level ± u, read
+  from the edge sweep). Use it when your reference is a method that does not put
+  the edge consistently, such as manual tracing.
+
+For results comparable with manual tracing: `--edge-level 0.2 --edge-level-u 0.1`.
+Both values were set on one half of the expert scans (split by a hash of the scan
+id) and tested on the other
+([`../validation/edge_level_validate.py`](https://github.com/sircalch/particert/blob/main/validation/edge_level_validate.py)),
+against the plain mean ECD of the traced expert instances:
+
+| half | setting | median error | certified | interval contains the traced mean |
+|---|---|---|---|---|
+| calibration (68 scans) | 0.5 (default) | −15.2 % | 22 | 6 / 22 = 27 % |
+| | 0.2 ± 0 | +2.7 % | 14 | 7 / 14 = 50 % |
+| | 0.2 ± 0.1 | +2.7 % | 14 | 11 / 14 = 79 % |
+| **validation (85 scans, held out)** | 0.5 (default) | −10.6 % | 34 | 10 / 34 = 29 % |
+| | 0.2 ± 0 | −0.2 % | 19 | 9 / 19 = 47 % |
+| | **0.2 ± 0.1** | **−0.2 %** | 19 | **18 / 19 = 95 %** |
+
+Pooled over both halves, 29 of 33 certified intervals (88 %) contain the traced
+mean; the samples are small (95 % binomial interval for 18/19: 74–100 %). The
+level 0.2 removes the bias; the edge-definition term is what makes the interval
+honest, because most of the remaining misses happen on scans the annotator traced
+at an unusual level (e.g. 0.31–0.45), where PartiCert's segmentation agrees with
+the expert almost perfectly (F1 0.93–1.00). Fewer results are certified at 0.2
+than at 0.5 (33 vs 56 of the analysed scans).
+
+Keep the default 0.5 when you report a size defined by the half-contrast edge
+(comparable across microscopes and blur); use 0.2 ± 0.1 when your result must be
+comparable with manually traced sizes.
 
 ## Install and use
 

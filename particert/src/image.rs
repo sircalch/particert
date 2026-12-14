@@ -225,9 +225,9 @@ pub fn collect_paths(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     Ok(out)
 }
 
-pub(crate) fn edge_fractions(range: f64) -> Vec<f64> {
+pub(crate) fn edge_fractions(level: f64, range: f64) -> Vec<f64> {
     (0..SWEEP_STEPS)
-        .map(|i| 0.5 - range + 2.0 * range * i as f64 / (SWEEP_STEPS - 1) as f64)
+        .map(|i| level - range + 2.0 * range * i as f64 / (SWEEP_STEPS - 1) as f64)
         .collect()
 }
 
@@ -262,7 +262,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         Polarity::Bright => Some(true),
         Polarity::Dark => Some(false),
     };
-    let fracs = edge_fractions(p.edge_range);
+    let fracs = edge_fractions(p.edge_level, p.edge_range);
     let ext = match &p.masks_dir {
         Some(d) => Some(load_external_labels(d, path, img.w, img.h)?),
         None => None,
@@ -341,7 +341,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     let n_leaked = comps.iter().filter(|c| c[NOMINAL].is_none()).count();
 
     // Splitting sensitivity: re-segment with a stricter and a looser neck
-    // criterion and keep the raw 50 % ECDs (nm) of the included particles.
+    // criterion and keep the raw nominal-edge ECDs (nm) of the included particles.
     let alt_split: Vec<Vec<f64>> = if p.split_touching && clip.is_none() && p.neck_range > 0.0 {
         let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
         [p.neck_ratio - p.neck_range, p.neck_ratio + p.neck_range]
@@ -355,8 +355,16 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
                     .into_par_iter()
                     .filter(|&l| pix2[l].len() >= min_area)
                     .filter_map(|l| {
-                        let r =
-                            local_sweep(&img, &lab2, l as u32, &pix2[l], bright, &[0.5], bg, None);
+                        let r = local_sweep(
+                            &img,
+                            &lab2,
+                            l as u32,
+                            &pix2[l],
+                            bright,
+                            &[p.edge_level],
+                            bg,
+                            None,
+                        );
                         (r.rose >= ROSE_K)
                             .then_some(r)?
                             .per_fraction
@@ -375,7 +383,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     } else {
         Vec::new()
     };
-    let z_span = probit(0.5 + p.edge_range) - probit(0.5 - p.edge_range);
+    let z_span = probit(p.edge_level + p.edge_range) - probit(p.edge_level - p.edge_range);
     let blur = comps
         .iter()
         .map(|c| blur_correction(c, z_span, p.blur_correction))
@@ -410,7 +418,7 @@ pub(crate) fn own_labels(detect: &[bool], w: usize, h: usize, p: &Params) -> (Ve
     }
 }
 
-/// Nominal (50 % local edge, no blur correction) particles of an in-memory
+/// Nominal (local edge at `edge_level`, no blur correction) particles of an in-memory
 /// image with the own segmentation and a fixed polarity. Used by the
 /// spike-in selection test.
 pub(crate) fn nominal_particles(
@@ -430,7 +438,16 @@ pub(crate) fn nominal_particles(
         .into_par_iter()
         .filter(|&l| pix[l].len() >= min_area)
         .filter_map(|l| {
-            let r = local_sweep(&img, &lab, l as u32, &pix[l], bright, &[0.5], bg, None);
+            let r = local_sweep(
+                &img,
+                &lab,
+                l as u32,
+                &pix[l],
+                bright,
+                &[p.edge_level],
+                bg,
+                None,
+            );
             (r.rose >= ROSE_K)
                 .then_some(r)?
                 .per_fraction
