@@ -6,7 +6,7 @@
   "type": "object",
   "required": ["tool", "version", "schema_version", "measurand", "inputs", "parameters", "result",
                "uncertainty_budget", "dominant_source", "monte_carlo_check", "distribution_nm", "edge_sweep",
-               "recommendation", "excluded", "resolution", "warnings", "result_hash", "generated_unix_time"],
+               "recommendation", "unresolved_aggregates", "excluded", "resolution", "warnings", "result_hash", "generated_unix_time"],
   "properties": {
     "tool": { "const": "PartiCert" },
     "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+" },
@@ -123,6 +123,17 @@
       }
     },
     "recommendation": { "type": "object" },
+    "unresolved_aggregates": {
+      "description": "Share of the measurable (not border-touching) foreground in aggregates that could not be separated and measured. Above max_area_fraction the result is not certified and no population range is stated.",
+      "type": "object",
+      "required": ["object_fraction", "area_fraction", "max_area_fraction", "exceeded"],
+      "properties": {
+        "object_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+        "area_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+        "max_area_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+        "exceeded": {"type": "boolean"}
+      }
+    },
     "excluded": {
       "type": "object",
       "required": ["touching_border", "aggregates", "fragments"],

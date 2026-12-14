@@ -25,7 +25,9 @@ print(f"  difference own - expert: median {100 * cert.diff_rel.median():+.1f} %,
 print(f"  |diff| / U: median {np.median(np.abs(cert.own_mean - cert.exp_mean) / cert.own_U):.2f}")
 print(f"\nnot certified: {len(notc)}")
 print(f"  selective capture: {notc.own_selective.astype(bool).sum()}, "
-      f"incomplete budget: {(~notc.own_budget_complete.astype(bool)).sum()}")
+      f"incomplete budget: {(~notc.own_budget_complete.astype(bool)).sum()}, "
+      f"mostly unresolved aggregates: {(notc.get('own_agg_area_frac', pd.Series(dtype=float)) > 0.5).sum()}, "
+      f"fewer than 30 particles: {(notc.own_n < 30).sum()}")
 print(f"  expert mean inside mean ± U: {pct(notc.covered)}")
 if "in_range" in notc:
     r = notc.dropna(subset=["in_range"])

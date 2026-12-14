@@ -93,6 +93,13 @@ Warnings:
    A result is also **not certified** when a budget term cannot be evaluated (for
    example, particles too small to be measured across the whole edge sweep):
    `result.budget_complete` is then false and a warning names the missing term.
+   When more than half of the detected foreground area lies in aggregates that
+   could not be separated and measured (`unresolved_aggregates` in the certificate),
+   most of the material was not measured and the measured particles cannot be shown
+   to represent it: the result is **not certified** and no population range is
+   stated ("NOT CERTIFIED (mostly unresolved aggregates)"). On real images the usual
+   cause is background texture or shading segmented together with the particles,
+   which the spike-in test cannot see.
    With fewer than 30 measured particles no certificate is issued at all
    ("NOT CERTIFIED (too few particles)"): the mean is shown, but no interval is
    claimed.
@@ -143,9 +150,9 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
 | | PartiCert segmentation + selection test | expert masks + PartiCert budget |
 |---|---|---|
 | particles measured / expert | 901 / 5581 | 5382 / 5581 |
-| pooled result (expert 178.6 nm) | **not certified** (size-selective capture); range 181.4–271.8 nm (expert 1.6 % below it) | 194.8 ± 18.3 nm |
-| certified images | **0 of 40** (33 flagged for selection, 7 with < 30 particles; v0.2.1: 8 certified, 3 of them wrong) | 38 of 40 |
-| expert mean inside the stated result, per image | 79 % of the 33 stated ranges | 100 % |
+| pooled result (expert 178.6 nm) | **not certified** (mostly unresolved aggregates: 64 % of the foreground area not measured); no interval claimed | 194.8 ± 18.3 nm |
+| certified images | **0 of 40** (v0.2.1: 8 certified, 3 of them wrong) | 38 of 40 |
+| expert mean inside the stated result, per image | 34 images: no interval claimed; 4 of the 6 stated ranges | 100 % |
 | per-particle ECD vs expert (median) | +3.4 % (r = 0.64) | +7.5 % (r = 0.98) |
 | dominant source | selection bias | diameter definition |
 
@@ -158,10 +165,11 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
   D90/D10 = 3.0 on the 40 images; 2.2 on two separate sets of 20, 95 % intervals
   1.7–2.8) and withholds the certificate. It underestimates how strong the selection
   is (spikes are cleaner than real particles), so the capture-weighted mean is not
-  used as a correction, and the stated range can still miss (here the pooled range
-  ends 1.6 % above the expert mean). No single image is certified any more (v0.2.1
-  certified 8, and 3 of them missed): images with fewer than 30 particles now get
-  no certificate. For dense
+  used as a correction, and a stated range can still miss (before the
+  unresolved-aggregate rule the pooled range ended 1.6 % above the expert mean).
+  Now 64 % of the detected foreground area lies in aggregates PartiCert could not
+  separate, so it states no interval for the population at all, and no single
+  image is certified (v0.2.1 certified 8, and 3 of them missed). For dense
   agglomerates use `--masks` with a better segmentation (e.g. a neural network):
   with the expert's masks the expert mean is inside ± U in every image.
 * A visual audit found that the watershed left small convex pieces of large
@@ -183,16 +191,25 @@ to this set. Script: [`../validation/expert_masks_compare.py`](https://github.co
 | | result |
 |---|---|
 | scans analysed | 147 of 153 (6 refused with an error: fewer than 2 measurable particles) |
-| certified | 65 (44 %); the rest withheld (34 size-selective capture, 1 incomplete budget, the others < 30 particles) |
-| expert mean inside mean ± U, certified scans | **53 / 65 = 82 %** (median difference +0.1 %, IQR −5.7 … +3.3 %) |
-| particles per scan, own / expert (certified) | median 0.89 |
+| certified | 56 (38 %); the rest withheld (reasons overlap: 33 mostly unresolved aggregates, 34 size-selective capture, 1 incomplete budget, the others < 30 particles) |
+| expert mean inside mean ± U, certified scans | **49 / 56 = 87.5 %** (median difference +0.3 %, IQR −4.8 … +3.4 %); 53 / 65 = 82 % before the unresolved-aggregate rule |
+| particles per scan, own / expert (certified) | median 0.90 |
 | matched particles (IoU ≥ 0.5) | 8289; own ECD / expert ECD median 0.86 (−2.3 px) |
 
-**This is below the nominal 95 %, and it is the main open limitation.** Of the 12
-certified scans that miss the expert mean, 4 are off by about 10 % with ~50 particles,
-3 by about 20 %, and 5 are gross errors (−27 to −81 %): there the own segmentation
-cuts large, textured or shaded particles into many small objects that each look like
-a clean particle, a failure the spike-in test cannot see (pasted particles are whole).
+**This is below the nominal 95 %, and it is the main open limitation.** Before
+the unresolved-aggregate rule, 12 certified scans missed the expert mean; 5 of them
+were gross errors (−27 to −81 %). Overlays showed the cause: the global threshold
+picked up background texture or shading, which attached to the real particles (so
+they were excluded as aggregates) or formed large regions of its own, and the small
+texture specks left over were measured as particles. The spike-in test cannot see
+this (pasted particles are whole). In those scans most of the foreground area was
+unmeasured, which is what the rule now tests; it withholds 9 more scans (4 gross
+misses, one −19 % miss, and 4 that were correct). The rule was added after looking at
+these misses, so this set no longer tests it independently; its threshold is the
+plain majority criterion (50 %), not fitted to the data, and it never fires on the
+synthetic images. Of the 7 remaining misses, 4 are off by about 10 % with 50–120
+particles, 2 by about 20 %, and one by −49 % (texture over-splitting with only 32 %
+of the area unresolved).
 On such material use `--masks`. The matched particles show that these annotators
 traced the outer boundary, about 2 px outside PartiCert's 50 % edge (the BAM
 annotators traced 3 % inside it): the size of a particle in an image depends on the

@@ -19,6 +19,12 @@ const MC_DRAWS: usize = 20_000;
 /// Below this many measured particles the sampling term (bootstrap) and
 /// the coverage factor are not reliable, and no result is certified.
 pub const MIN_CERTIFIED_PARTICLES: usize = 30;
+/// Above this share of the measurable foreground area lying in aggregates
+/// that could not be separated, most of the material was not measured and
+/// the measured particles cannot be shown to represent it: no certificate
+/// and no population range. Typical cause: background texture or shading
+/// segmented together with the particles.
+pub const MAX_UNRESOLVED_AREA_FRACTION: f64 = 0.5;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub struct Analysis {
@@ -285,6 +291,21 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         warnings.push("fewer than 3 images: between-image (field-of-view) variability is not included in the sampling term".into());
     }
     let agg_frac = n_agg as f64 / (n + n_agg).max(1) as f64;
+    // Share of the measurable foreground area left unmeasured in aggregates.
+    let (agg_area, inc_area) =
+        all_nominal
+            .iter()
+            .filter(|q| !q.touches_edge)
+            .fold((0usize, 0usize), |(a, i), q| {
+                if q.solidity < p.aggregate_solidity {
+                    (a + q.area_px, i)
+                } else if q.rel_size >= p.fragment_ratio {
+                    (a, i + q.area_px)
+                } else {
+                    (a, i)
+                }
+            });
+    let agg_area_frac = agg_area as f64 / (agg_area + inc_area).max(1) as f64;
     if agg_frac > 0.10 {
         warnings.push(format!(
             "{:.0} % of objects were excluded as aggregates/touching particles; the result may be biased towards isolated particles",
@@ -296,6 +317,12 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         warnings.push(format!(
             "{n_undet} detected objects were rejected as not distinguishable from background noise or texture (Rose criterion: contrast / noise x sqrt(area) < {})",
             crate::local::ROSE_K
+        ));
+    }
+    if agg_area_frac > MAX_UNRESOLVED_AREA_FRACTION {
+        warnings.push(format!(
+            "{:.0} % of the detected foreground area lies in aggregates that could not be separated and measured: the measured particles may not represent the sample (often background texture or shading segmented with the particles); use --masks with a segmentation that separates them",
+            100.0 * agg_area_frac
         ));
     }
     if n < MIN_CERTIFIED_PARTICLES {
@@ -415,7 +442,8 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         "feret_correction_px": crate::measure::FERET_CORRECTION_PX,
     });
     let too_few = n < MIN_CERTIFIED_PARTICLES;
-    let selective = sel.as_ref().map(|s| s.selective).unwrap_or(false);
+    let unresolved = agg_area_frac > MAX_UNRESOLVED_AREA_FRACTION;
+    let selective = !unresolved && sel.as_ref().map(|s| s.selective).unwrap_or(false);
     let u_rest = k_cov
         * terms
             .iter()
@@ -427,7 +455,13 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         let c = s.corrected + border_delta;
         (m.min(c) - u_rest, m.max(c) + u_rest)
     });
-    let statement = if selective {
+    let statement = if unresolved {
+        format!(
+            "NOT CERTIFIED (mostly unresolved aggregates). Mean ECD of the measured particles = {:.2} nm; {:.0} % of the detected foreground area lies in aggregates that could not be measured, so no interval is claimed for the population; N = {n} particles in {n_img} image(s)",
+            m,
+            100.0 * agg_area_frac
+        )
+    } else if selective {
         let (lo, hi) = range.unwrap();
         format!(
             "NOT CERTIFIED (size-selective capture). Mean ECD of the captured particles = {:.2} nm; population mean estimated between {lo:.1} and {hi:.1} nm (raw and capture-weighted means ± U without the selection term); N = {n} particles in {n_img} image(s)",
@@ -449,7 +483,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             m, big_u, k_cov
         )
     };
-    let certified = !selective && !too_few && incomplete.is_empty();
+    let certified = !unresolved && !selective && !too_few && incomplete.is_empty();
     let core = json!({
         "tool": "PartiCert", "version": VERSION, "schema_version": CERTIFICATE_SCHEMA_VERSION,
         "measurand": if p.border_correction { "number-weighted arithmetic mean equivalent circular diameter (ECD) of the isolated particles, corrected for border exclusion (Miles–Lantuéjoul)" } else { "arithmetic mean equivalent circular diameter (ECD) of isolated particles not touching the image border" },
@@ -487,6 +521,8 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             "images_needed": if cluster { Some(img_req) } else { None },
             "note": "assumes the same per-image particle density and variability"
         },
+        "unresolved_aggregates": {"object_fraction": agg_frac, "area_fraction": agg_area_frac,
+                                  "max_area_fraction": MAX_UNRESOLVED_AREA_FRACTION, "exceeded": unresolved},
         "excluded": {"touching_border": n_edge, "aggregates": n_agg, "fragments": n_frag, "undetectable": n_undet},
         "resolution": {"effective_blur_sigma_px_median": bl.sigma_median_px,
                        "mean_blur_correction_nm": bl.mean_corr_nm,
@@ -816,6 +852,59 @@ mod tests {
         .err()
         .unwrap();
         assert!(e.contains("NaN"), "{e}");
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn mostly_unresolved_foreground_is_not_certified() {
+        // 40 small particles plus one large, non-convex bright region (a
+        // thick open ring, like segmented background texture) holding most
+        // of the foreground area: no certificate, no population range.
+        let d = tmpdir("unresolved");
+        let s = crate::testutil::Scene {
+            w: 384,
+            h: 384,
+            r: 6.0,
+            n: 40,
+            seed: 5,
+            ..crate::testutil::Scene::default()
+        };
+        let (mut px, _) = crate::testutil::render(&s);
+        let (cx, cy) = (192.0f64, 192.0f64);
+        for y in 0..s.h {
+            for x in 0..s.w {
+                let (dx, dy) = (x as f64 - cx, y as f64 - cy);
+                let rr = dx.hypot(dy);
+                if (95.0..140.0).contains(&rr) && dx > -60.0 {
+                    px[y * s.w + x] = px[y * s.w + x].max(200);
+                }
+            }
+        }
+        let path = d.join("u.tif");
+        let f = std::fs::File::create(&path).unwrap();
+        tiff::encoder::TiffEncoder::new(std::io::BufWriter::new(f))
+            .unwrap()
+            .write_image::<tiff::encoder::colortype::Gray8>(s.w as u32, s.h as u32, &px)
+            .unwrap();
+        let p = Params {
+            pixel_size_nm: Some(1.0),
+            bootstrap: 200,
+            selection_test: false,
+            ..Params::default()
+        };
+        let a = analyze_paths(&[path], &p).unwrap();
+        let ua = &a.certificate["unresolved_aggregates"];
+        assert!(
+            ua["area_fraction"].as_f64().unwrap() > MAX_UNRESOLVED_AREA_FRACTION,
+            "{ua}"
+        );
+        let res = &a.certificate["result"];
+        assert_eq!(res["certified"], json!(false));
+        assert_eq!(res["population_mean_range_nm"], Value::Null);
+        assert!(res["statement"]
+            .as_str()
+            .unwrap()
+            .starts_with("NOT CERTIFIED (mostly unresolved aggregates)"));
         std::fs::remove_dir_all(&d).ok();
     }
 }

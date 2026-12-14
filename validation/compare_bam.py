@@ -116,7 +116,7 @@ def main():
         f"Pooled difference: {ra['mean_ecd_nm'] - np.mean(e_total):+.2f} nm "
         f"({100 * (ra['mean_ecd_nm'] / np.mean(e_total) - 1):+.2f} %); within U: {abs(ra['mean_ecd_nm'] - np.mean(e_total)) <= ra['expanded_uncertainty_nm']}",
         f"Pooled certified: {ra.get('certified', True)}; expert inside the stated result (mean ± U or range): {in_statement(ra, np.mean(e_total))}",
-        f"Per-image: certified {100 * pi.certified.mean():.0f} %; no claim (too few) {int(pi.in_statement.isna().sum())}; expert inside the stated result {100 * pi.in_statement.mean():.0f} %; "
+        f"Per-image: certified {100 * pi.certified.mean():.0f} %; no claim (no interval stated) {int(pi.in_statement.isna().sum())}; expert inside the stated result {100 * pi.in_statement.mean():.0f} %; "
         f"inside it among certified images {100 * pi[pi.certified].in_statement.mean():.0f} % (n={int(pi.certified.sum())})",
         f"Budget: " + ", ".join(f"{t['source']} {t['u_nm']:.2f}" for t in cert_all["uncertainty_budget"]),
         f"Dominant source: {cert_all['dominant_source']}",

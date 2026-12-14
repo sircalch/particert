@@ -1,29 +1,24 @@
 scans: 153; own analysis failed: 6; expert analysis failed: 0; compared: 147
 
-certified: 65 ( 44.2 % of compared)
-  expert mean inside mean ± U: 53/65 =  81.5 %
-  CONFIDENT ERRORS (certified, expert outside ± U): 12
-  difference own - expert: median +0.1 %, IQR -5.7 .. +3.3 %
-  |diff| / U: median 0.42
+certified: 56 ( 38.1 % of compared)
+  expert mean inside mean ± U: 49/56 =  87.5 %
+  CONFIDENT ERRORS (certified, expert outside ± U): 7
+  difference own - expert: median +0.3 %, IQR -4.8 .. +3.4 %
+  |diff| / U: median 0.35
 
-not certified: 82
-  selective capture: 34, incomplete budget: 1
-  expert mean inside mean ± U:  75.6 %
-  expert mean inside the reported population range: 18/34
+not certified: 91
+  selective capture: 34, incomplete budget: 1, mostly unresolved aggregates: 33, fewer than 30 particles: 65
+  expert mean inside mean ± U:  72.5 %
+  expert mean inside the reported population range: 6/16
 
 confident errors:
                             scan_id  own_mean  own_U  own_k  own_n  exp_mean  exp_n  diff_rel       own_dominant  own_median_px
 L2_26b134b2d284340c2ca2baccd70c1ced     8.874  0.665    2.0   51.0     8.085     74     0.098           sampling          8.507
 L2_3bdcc875f5c82a1b43a6bbd01d5ee3d0     8.572  0.809    2.0   52.0     7.720     82     0.110           sampling          8.197
-L2_8d98c4637d623f0051d73533d5840f3f     4.248  0.675    2.0 2863.0     5.840     22    -0.273     edge_criterion          4.068
-L2_98cfec90d5dec456de2c2c2a8d5f04d9    18.850  2.571    2.0   97.0    23.339    154    -0.192 touching_particles         17.423
 L2_a7098a5a0772bc8984f0629e2f24a649    11.062  1.193    2.0  417.0    13.945    293    -0.207     edge_criterion          9.618
-L2_ba129151c906cd8438bcdfdf42f864fe     7.371  1.715    2.0  115.0    17.560     36    -0.580     selection_bias          4.787
-L2_c7175da9628c2393d70d7d265f299815     7.705  2.823    2.0   71.0    41.217     12    -0.813 touching_particles          6.478
-L2_c9ae453c3961035ef9e7f82398a7dd94     5.179  1.546    2.0   47.0     8.634    318    -0.400     edge_criterion          4.787
 L2_d1bcab4f6a49493f82a8cbe35fd95716    10.116  2.166    2.0  147.0    19.747     55    -0.488 touching_particles          6.180
 L2_d507004e2c2f2cfb64f8f9df3000a8a8    21.657  1.831    2.0  118.0    23.941    129    -0.095           sampling         22.735
 L2_ddbc6d66a47dabab19537fd7c32487d8    13.240  0.711    2.0  100.0    12.145    134     0.090        calibration         12.921
 L2_fa30bf4360d9437ad126956762ffde24    38.291  7.658    2.0   32.0    46.716     33    -0.180           sampling         42.271
 
-particle count ratio own/expert (certified): median 0.89, IQR 0.75..0.99
+particle count ratio own/expert (certified): median 0.90, IQR 0.77..0.98

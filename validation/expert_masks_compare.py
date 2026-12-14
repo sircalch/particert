@@ -89,6 +89,7 @@ def main():
                      own_selective=bool((own.get("selection_test") or {}).get("size_selective", False)),
                      own_range=R["population_mean_range_nm"], own_dominant=own["dominant_source"],
                      own_excluded_aggregates=own["excluded"]["aggregates"],
+                     own_agg_area_frac=own.get("unresolved_aggregates", {}).get("area_fraction"),
                      own_median_px=own["distribution_nm"]["nominal"]["median"],
                      **{f"u_{k}": v for k, v in terms.items()})
         if exp:

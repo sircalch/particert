@@ -157,7 +157,7 @@ def main():
             terms = {t["source"]: t["u_nm"] for t in c["uncertainty_budget"]}
             sel = c.get("selection_test") or {}
             rows.append(dict(scenario=name, k=k, truth=truth, mean=m, U=U, u=u,
-                             n=r["n_particles"], naive_U=naive_U, cal_err=cal_err,
+                             n=r["n_particles"], n_agg=c["excluded"]["aggregates"], naive_U=naive_U, cal_err=cal_err,
                              covered=abs(m - truth) <= U, naive_covered=abs(m - truth) <= naive_U,
                              z=(m - truth) / u, dominant=c["dominant_source"],
                              selective=bool(sel.get("size_selective", False)),
