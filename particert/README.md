@@ -134,6 +134,8 @@ scenarios gave 94/98/100/95/91 %):
 
 The truth is the mean of the particles actually drawn in the field of view
 (the process truth), not the nominal lognormal mean.
+![Coverage of the true mean by PartiCert's mean ± U and by the usual mean ± 2·SEM](https://raw.githubusercontent.com/sircalch/particert/main/validation/figures/fig1_coverage.png)
+
 The selection test raised a false alarm only in 2 of 40 noisy, low-contrast
 samples (median capture ratio 0.74–1.19 across scenarios); a false alarm withholds
 the certificate, it never certifies a wrong result.
@@ -185,8 +187,7 @@ Data: Possart et al., *SEM Nanoparticle Instance Segmentation Reference Data*
 (Zenodo 10.5281/zenodo.23770920, CC BY 4.0), expert-verified tier: 153 SEM scans of
 varied nanomaterials (from Aversa et al. 2018) with double-annotated, adjudicated
 instance masks. PartiCert's own segmentation and full budget were compared with the
-mean of the expert instances on every scan, with identical settings and no tuning
-to this set. Script: [`../validation/expert_masks_compare.py`](https://github.com/sircalch/particert/blob/main/validation/expert_masks_compare.py).
+mean of the expert instances on every scan, with identical, default settings. Script: [`../validation/expert_masks_compare.py`](https://github.com/sircalch/particert/blob/main/validation/expert_masks_compare.py).
 
 | | result |
 |---|---|
@@ -195,6 +196,8 @@ to this set. Script: [`../validation/expert_masks_compare.py`](https://github.co
 | expert mean inside mean ± U, certified scans | **49 / 56 = 87.5 %** (median difference +0.3 %, IQR −4.8 … +3.4 %); 53 / 65 = 82 % before the unresolved-aggregate rule |
 | particles per scan, own / expert (certified) | median 0.90 |
 | matched particles (IoU ≥ 0.5) | 8289; own ECD / expert ECD median 0.86 (−2.3 px) |
+
+![PartiCert's own segmentation vs the expert masks on 153 SEM scans](https://raw.githubusercontent.com/sircalch/particert/main/validation/figures/fig3_expert_set.png)
 
 **This is below the nominal 95 %, and it is the main open limitation.** Before
 the unresolved-aggregate rule, 12 certified scans missed the expert mean; 5 of them
@@ -249,10 +252,15 @@ Prebuilt wheels are available for Windows, Linux (x86_64, aarch64) and macOS (In
 
 ```python
 import particert
-res = particert.analyze("images_folder/", out_dir="results")
+res = particert.analyze("images_folder/", out_dir="results", save_masks=True)
 print(res.summary)
-df = res.particles()      # pandas DataFrame
+df = res.particles()                            # pandas DataFrame
+particert.report("results", "images_folder/")   # results/report.html: interactive report
+particert.certificate_pdf("results")            # results/certificate.pdf: printable certificate
 ```
+
+**Step-by-step tutorial** (makes its own test images, nothing to download):
+[`docs/tutorial.md`](https://github.com/sircalch/particert/blob/main/particert/docs/tutorial.md).
 
 ## How to cite
 

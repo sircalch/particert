@@ -1,0 +1,210 @@
+# PartiCert tutorial
+
+From a folder of SEM or TEM images to a particle-size result with a stated,
+checked uncertainty, in about ten minutes. Every command below runs as written;
+step 1 makes its own test images, so nothing has to be downloaded.
+
+1. [Install](#1-install)
+2. [Make three test images](#2-make-three-test-images)
+3. [Analyse them from the command line](#3-analyse-from-the-command-line)
+4. [Read the result](#4-read-the-result)
+5. [Report and PDF certificate](#5-report-and-pdf-certificate)
+6. [The same from Python](#6-the-same-from-python)
+7. [When the result is NOT CERTIFIED](#7-when-the-result-is-not-certified)
+8. [Your own images](#8-your-own-images)
+9. [Using a segmentation from another tool](#9-using-a-segmentation-from-another-tool)
+10. [Reproducibility](#10-reproducibility)
+
+## 1. Install
+
+Python (API, HTML report, PDF certificate, pandas tables):
+
+```bash
+pip install "particert[report,table]"
+```
+
+Command-line program (needs the Rust toolchain):
+
+```bash
+cargo install particert
+```
+
+Both run the same Rust core and give identical results. Sections 3 and 6 show
+the command line and the Python API; use either.
+
+## 2. Make three test images
+
+Three 1024 × 1024 fields of bright particles (true mean diameter about 40 nm at
+2 nm per pixel), slightly blurred and noisy, like a clean SEM image. Save as
+`make_images.py` and run it:
+
+```python
+import numpy as np, tifffile, pathlib
+
+rng = np.random.default_rng(1)
+out = pathlib.Path("demo_images"); out.mkdir(exist_ok=True)
+yy, xx = np.mgrid[0:1024, 0:1024] + 0.5
+truth = []
+for i in range(3):
+    img = np.zeros((1024, 1024))
+    placed = []
+    while len(placed) < 150:
+        r = rng.lognormal(np.log(10.0), 0.2)          # radius in px
+        c = rng.uniform(r + 6, 1024 - r - 6, 2)
+        if all(np.hypot(*(c - p[:2])) > r + p[2] + 4 for p in placed):
+            placed.append((*c, r))
+            img = np.maximum(img, np.clip(r + 0.5 - np.hypot(yy - c[0], xx - c[1]), 0, 1))
+    truth += [2 * p[2] * 2.0 for p in placed]        # diameter in nm
+    k = np.exp(-np.arange(-3, 4) ** 2 / 2); k /= k.sum()
+    img = np.apply_along_axis(lambda v: np.convolve(v, k, "same"), 0, img)
+    img = np.apply_along_axis(lambda v: np.convolve(v, k, "same"), 1, img)
+    level = 40 + 150 * img + rng.normal(0, 8, img.shape)
+    tifffile.imwrite(out / f"field{i}.tif", np.clip(level, 0, 255).astype(np.uint8))
+print(f"true mean diameter: {np.mean(truth):.2f} nm")
+```
+
+## 3. Analyse from the command line
+
+```bash
+particert analyze demo_images/ --pixel-size-nm 2.0 --out demo_out --save-masks
+```
+
+`--pixel-size-nm` is needed here only because these synthetic TIFFs carry no
+scale. Real FEI/Thermo, Zeiss and ImageJ-calibrated TIFFs are read automatically
+(section 8). `--save-masks` keeps a label image per input for the report.
+
+The output folder holds:
+
+| file | what it is |
+|---|---|
+| `certificate.json` | the full machine-readable record (schema: [`schema/certificate.schema.json`](../schema/certificate.schema.json)) |
+| `summary.txt` | the same in plain text |
+| `particles.csv` | one row per detected object: size, shape, and why it was or was not measured |
+| `<image>_labels.tif` | the particle labels (with `--save-masks`) |
+
+## 4. Read the result
+
+The **statement** (in `summary.txt`, and in `certificate.json` as
+`result.statement`) reads, for the test images above:
+
+```
+Mean ECD = 40.34 nm ± 1.70 nm (U, k = 2.00, approx. 95 % coverage); N = 450 particles in 3 image(s)
+```
+
+The true mean of the drawn particles is 40.25 nm: inside the stated interval.
+
+* **Measurand**: the number-weighted mean equivalent circular diameter (ECD,
+  the diameter of the circle with the particle's projected area) of the isolated
+  particles, edge at 50 % of the local contrast, corrected for particles lost at
+  the image border.
+* **U** is the expanded uncertainty: about 95 % of such statements contain the
+  true value. It combines every source in the budget: sampling (field-to-field
+  variability), calibration, the edge criterion, blur, splitting of touching
+  particles, the aggregate filter, size-selective capture, the diameter
+  definition and the border correction.
+* **k** is the coverage factor, t95 of the effective degrees of freedom, never
+  below 2. With few images and a dominant sampling term it grows.
+
+Before stating the result PartiCert checks it:
+
+| check | what fails it |
+|---|---|
+| Monte Carlo propagation (JCGM 101) | mean ± U does not contain the Monte Carlo 95 % interval: U is enlarged |
+| spike-in size-selection test | particles of some sizes are captured more often than others |
+| unresolved aggregates | more than half of the foreground area could not be separated and measured |
+| complete budget | a source cannot be evaluated (e.g. particles too small for the edge sweep) |
+| number of particles | fewer than 30 measured |
+
+Only a result that passes them all is **certified**.
+
+## 5. Report and PDF certificate
+
+```python
+import particert
+particert.report("demo_out", "demo_images/")   # demo_out/report.html
+particert.certificate_pdf("demo_out")          # demo_out/certificate.pdf
+```
+
+* `report.html` is one self-contained file: verdict, checks, the images with every
+  particle outlined (hover or click one to see why it was measured or left out),
+  the size distribution, the budget with the basis of every term, the
+  size-selection curve, warnings, and file hashes. It prints well (Ctrl+P).
+* `certificate.pdf` is a two-page A4 certificate with the same content for
+  archiving or attaching to a lab notebook or a paper's supporting information.
+
+## 6. The same from Python
+
+```python
+import particert
+
+res = particert.analyze("demo_images/", out_dir="demo_out",
+                        pixel_size_nm=2.0, save_masks=True)
+print(res)                              # the statement
+res.mean_nm, res.expanded_uncertainty_nm
+res.certificate["result"]["certified"]  # True / False
+res.certificate["uncertainty_budget"]   # every term, with its basis
+df = res.particles()                    # pandas DataFrame, one row per object
+df[df.included].ecd_nm.describe()
+```
+
+Keyword arguments mirror the command-line options (`polarity="dark"`,
+`min_area_px=30`, `masks_dir=...`, `selection_test=False`, ...).
+
+## 7. When the result is NOT CERTIFIED
+
+PartiCert never hides a failed check: the statement then starts with
+`NOT CERTIFIED (reason)` and says what *can* be claimed.
+
+| reason | what it means | what to do |
+|---|---|---|
+| `size-selective capture` | the segmentation finds particles of some sizes more readily than others, so the captured particles are a biased sample; a **range** for the population mean is given | trace the particles with a better tool and use `--masks` (section 9) |
+| `mostly unresolved aggregates` | most of the foreground lies in clumps that could not be split; often background texture or shading segmented with the particles. **No interval** is claimed | look at the report: if the background is segmented, check the polarity and crop; for dense agglomerates use `--masks` |
+| `too few particles` | fewer than 30 measured: no reliable sampling uncertainty. **No interval** is claimed | add images |
+| `incomplete uncertainty budget` | a source could not be evaluated (named in the warnings) | usually particles too small for the pixel size: image at higher magnification |
+
+The HTML report shows which objects were measured and which were left out (and
+why), which is the fastest way to see what went wrong.
+
+## 8. Your own images
+
+```bash
+particert analyze my_sample/ --out my_result
+```
+
+* **Scale**: read from FEI/Thermo (`PixelWidth`), Zeiss SmartSEM (`Image Pixel
+  Size`) and ImageJ-calibrated TIFFs. If you also pass `--pixel-size-nm` and it
+  disagrees with the metadata, the calibration uncertainty is enlarged.
+  The default relative calibration uncertainty is 2 % (`--cal-rel-u`); use your
+  instrument's value if you know it.
+* **Databar**: removed automatically for FEI files and when a dark band is found;
+  otherwise `--crop-bottom <rows>`.
+* **Polarity**: bright particles (SEM) or dark particles (TEM bright field) are
+  detected automatically; force with `--polarity bright|dark`.
+* **One sample per run**: all images in one run are treated as fields of the same
+  sample. Use several images (3 or more) so field-to-field variability enters
+  the sampling term; with fewer, a warning says it is missing.
+* **How many particles?** `certificate.json` → `recommendation` estimates the
+  particles and images needed for a 1 % sampling uncertainty (`--target-rel`).
+
+## 9. Using a segmentation from another tool
+
+For dense agglomerates, irregular particles or difficult backgrounds, segment with
+a better tool (manual tracing, ImageJ, Cellpose, SAM, a trained network) and let
+PartiCert put the measurement and the uncertainty budget on top:
+
+```bash
+particert analyze my_sample/ --masks my_masks/ --out my_result
+```
+
+`my_masks/` holds one mask or label image per input, named `<image>.tif`,
+`<image>_m.tif`, `<image>_mask.tif` or `<image>_labels.tif`. Binary masks are
+labelled by connectivity; label images keep their labels. The splitting of
+touching particles is then the other tool's responsibility (and not in the
+budget), and the spike-in test is skipped.
+
+## 10. Reproducibility
+
+`certificate.json` records the SHA-256 of every input image, every parameter,
+the PartiCert version and a `result_hash` over all of them. Running the same
+version on the same files with the same parameters gives the same hash, on any
+machine. Cite the version you used (see the README's *How to cite*).

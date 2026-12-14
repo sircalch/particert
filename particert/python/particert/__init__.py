@@ -9,6 +9,7 @@ Example
 >>> df = res.particles()          # pandas DataFrame (if pandas is installed)
 >>> particert.analyze("my_sem_images/", out_dir="results", save_masks=True)
 >>> particert.report("results", "my_sem_images/")   # interactive results/report.html
+>>> particert.certificate_pdf("results")             # printable results/certificate.pdf
 """
 
 from __future__ import annotations
@@ -21,11 +22,12 @@ from typing import Iterable, Union
 
 from ._core import __version__
 from ._core import analyze as _analyze
+from .pdf import certificate_pdf
 from .report import report
 
 PathLike = Union[str, os.PathLike]
 
-__all__ = ["analyze", "report", "Result", "__version__"]
+__all__ = ["analyze", "report", "certificate_pdf", "Result", "__version__"]
 
 
 @dataclass

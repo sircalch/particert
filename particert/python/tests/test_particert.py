@@ -97,3 +97,36 @@ def test_report_html(sample, tmp_path):
     particert.analyze(d, out_dir=tmp_path, pixel_size_nm=2.0, bootstrap=200, save_masks=True)
     html = Path(particert.report(tmp_path, d)).read_text(encoding="utf-8")
     assert "<html" in html.lower() and "Uncertainty budget" in html
+
+
+def _pdf_text(path):
+    pypdf = pytest.importorskip("pypdf")
+    reader = pypdf.PdfReader(str(path), strict=True)
+    return "\n".join(p.extract_text() for p in reader.pages)
+
+
+def test_certificate_pdf(sample, tmp_path):
+    d, _ = sample
+    res = particert.analyze(d, out_dir=tmp_path, pixel_size_nm=2.0, bootstrap=200)
+    pdf = Path(particert.certificate_pdf(tmp_path, title="Test sample"))
+    raw = pdf.read_bytes()
+    assert raw.startswith(b"%PDF-1.4") and raw.rstrip().endswith(b"%%EOF")
+    text = _pdf_text(pdf)
+    assert "CERTIFIED" in text and "NOT CERTIFIED" not in text
+    assert res.certificate["result_hash"] in text.replace("\n", "")
+    for img in res.certificate["inputs"]:
+        assert img["sha256"] in text.replace("\n", "").replace(" ", "")
+
+
+def test_not_certified_outputs_state_the_reason(tmp_path):
+    # Ten particles: below the 30-particle minimum, so no certificate.
+    d = tmp_path / "imgs"
+    d.mkdir()
+    disks(d / "few.tif", n=10, seed=3)
+    out = tmp_path / "out"
+    res = particert.analyze(d, out_dir=out, pixel_size_nm=2.0, bootstrap=200, save_masks=True)
+    assert res.certificate["result"]["certified"] is False
+    text = _pdf_text(particert.certificate_pdf(out))
+    assert "NOT" in text and "Too few particles" in text and "no interval claimed" in text
+    html = Path(particert.report(out, d)).read_text(encoding="utf-8")
+    assert "too few particles" in html
