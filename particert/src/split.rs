@@ -93,8 +93,10 @@ impl Ord for Item {
     }
 }
 
-/// Minimum of the distance map along the straight segment a -> b.
-fn neck(d: &[f64], w: usize, a: usize, b: usize) -> f64 {
+/// Whether the distance map stays >= `thr` at every sample of the straight
+/// segment a -> b (the minimum along it, the "neck", is >= `thr`). Stops at
+/// the first sample below `thr`.
+fn neck_at_least(d: &[f64], w: usize, a: usize, b: usize, thr: f64) -> bool {
     let (ax, ay, bx, by) = (
         (a % w) as f64,
         (a / w) as f64,
@@ -102,16 +104,52 @@ fn neck(d: &[f64], w: usize, a: usize, b: usize) -> f64 {
         (b / w) as f64,
     );
     let steps = ((bx - ax).abs().max((by - ay).abs()).ceil() as usize).max(1);
-    (0..=steps)
-        .map(|s| {
-            let t = s as f64 / steps as f64;
-            let (x, y) = (
-                (ax + t * (bx - ax)).round() as usize,
-                (ay + t * (by - ay)).round() as usize,
-            );
-            d[y * w + x]
-        })
-        .fold(f64::INFINITY, f64::min)
+    (0..=steps).all(|s| {
+        let t = s as f64 / steps as f64;
+        let (x, y) = (
+            (ax + t * (bx - ax)).round() as usize,
+            (ay + t * (by - ay)).round() as usize,
+        );
+        d[y * w + x] >= thr
+    })
+}
+
+/// Accept a maximum (in decreasing distance order) as a new marker only if
+/// it is separated by a thin neck from every accepted marker.
+///
+/// With `by_component` and a positive threshold only markers in the same
+/// 8-connected component are tested: the sampled segment is an 8-connected
+/// chain, so between components it crosses background (distance 0) and the
+/// test fails anyway. Same markers as the exhaustive search, much faster on
+/// images with thousands of maxima.
+fn select_markers(
+    mask: &[bool],
+    d: &[f64],
+    w: usize,
+    h: usize,
+    maxima: &[usize],
+    neck_ratio: f64,
+    by_component: bool,
+) -> Vec<usize> {
+    let comp = if by_component && neck_ratio > 0.0 {
+        Some(crate::segment::label(mask, w, h))
+    } else {
+        None
+    };
+    let mut by_comp: Vec<Vec<usize>> = vec![Vec::new(); comp.as_ref().map_or(1, |c| c.1 + 1)];
+    let mut markers = Vec::new();
+    for &m in maxima {
+        let rm = d[m];
+        let c = comp.as_ref().map_or(0, |c| c.0[m] as usize);
+        let same = by_comp[c]
+            .iter()
+            .any(|&k| neck_at_least(d, w, m, k, neck_ratio * rm.min(d[k])));
+        if !same {
+            markers.push(m);
+            by_comp[c].push(m);
+        }
+    }
+    markers
 }
 
 /// Split one binary mask into particles. Returns (labels, count).
@@ -153,16 +191,7 @@ pub fn split(
     maxima.sort_by(|&a, &b| d[b].partial_cmp(&d[a]).unwrap().then(a.cmp(&b)));
     // Accept a maximum as a new marker only if it is separated by a thin
     // neck from every accepted marker it could belong to.
-    let mut markers: Vec<usize> = Vec::new();
-    for &m in &maxima {
-        let rm = d[m];
-        let same = markers
-            .iter()
-            .any(|&k| neck(&d, w, m, k) >= neck_ratio * rm.min(d[k]));
-        if !same {
-            markers.push(m);
-        }
-    }
+    let markers = select_markers(mask, &d, w, h, &maxima, neck_ratio, true);
     // Marker-controlled watershed on -distance, restricted to the mask.
     let mut labels = vec![0u32; w * h];
     let mut heap = BinaryHeap::new();
@@ -253,6 +282,44 @@ mod tests {
             .collect();
         for nr in [0.75, 0.85, 0.95] {
             assert_eq!(split(&ellipse, w, h, nr, 2.0).1, 1, "ellipse split at {nr}");
+        }
+    }
+
+    #[test]
+    fn component_restricted_markers_match_exhaustive_search() {
+        // Random textured masks (thresholded smoothed noise): many
+        // components and maxima. The fast search must pick the same markers.
+        let mut rng = crate::stats::Rng::new(11);
+        for case in 0..6 {
+            let (w, h): (usize, usize) = (96, 80);
+            let raw: Vec<f64> = (0..w * h)
+                .map(|_| (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64)
+                .collect();
+            let mut sm = raw.clone();
+            for _ in 0..3 {
+                sm = (0..w * h)
+                    .map(|i| {
+                        let (x, y) = (i % w, i / w);
+                        let (mut s, mut c) = (0.0, 0.0);
+                        for yy in y.saturating_sub(2)..=(y + 2).min(h - 1) {
+                            for xx in x.saturating_sub(2)..=(x + 2).min(w - 1) {
+                                s += sm[yy * w + xx];
+                                c += 1.0;
+                            }
+                        }
+                        s / c
+                    })
+                    .collect();
+            }
+            let mask: Vec<bool> = sm.iter().map(|&v| v > 0.5).collect();
+            let d = edt(&mask, w, h);
+            let mut maxima: Vec<usize> = (0..w * h).filter(|&i| mask[i] && d[i] >= 1.0).collect();
+            maxima.sort_by(|&a, &b| d[b].partial_cmp(&d[a]).unwrap().then(a.cmp(&b)));
+            for &nr in &[0.0, 0.5, 0.85, 0.95] {
+                let fast = select_markers(&mask, &d, w, h, &maxima, nr, true);
+                let slow = select_markers(&mask, &d, w, h, &maxima, nr, false);
+                assert_eq!(fast, slow, "case {case}, neck ratio {nr}");
+            }
         }
     }
 }
