@@ -128,6 +128,7 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
         })
 
     data = {
+        "title": title or "not specified",
         "result": cert["result"],
         "budget": cert["uncertainty_budget"],
         "dominant": cert.get("dominant_source", ""),
@@ -163,108 +164,90 @@ _TEMPLATE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#14181f;--mute:#5f6b7a;--line:#e3e7ec;--soft:#f0f3f6;
---inc:#15803d;--agg:#c2410c;--bor:#1d4ed8;--fra:#a21caf;--exc:#9aa3ad;--acc:#0f5f73;
---ok:#15803d;--okbg:#ecfdf3;--no:#b45309;--nobg:#fff7e6}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1318;--card:#171c23;--ink:#eef1f4;--mute:#9aa6b2;--line:#2a323c;--soft:#1e252e;
---exc:#66707b;--okbg:#0f2a1b;--nobg:#2e2410;--acc:#4fb3c9}}
+:root{--ink:#000;--mute:#555;--rule:#000;--hair:#bbb;
+--inc:#0072b2;--agg:#d55e00;--bor:#009e73;--fra:#cc79a7;--exc:#999999}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-.wrap{max-width:1280px;margin:0 auto;padding:24px 28px 32px}
-.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:10px}
-.brand{font-weight:700;letter-spacing:.08em;font-size:12px;color:var(--acc);text-transform:uppercase}
-h1{margin:2px 0 0;font-size:24px;font-weight:650}
-.meta{font-size:12px;color:var(--mute);text-align:right}
-.verdict{margin:18px 0;border-radius:12px;padding:18px 22px;display:grid;grid-template-columns:auto 1fr;gap:6px 22px;align-items:center;border:1px solid}
-.verdict.ok{background:var(--okbg);border-color:var(--ok)}.verdict.no{background:var(--nobg);border-color:var(--no)}
-.badge{grid-row:span 2;font-weight:750;font-size:13px;letter-spacing:.06em;padding:8px 12px;border-radius:8px;color:#fff;text-align:center;line-height:1.25}
-.ok .badge{background:var(--ok)}.no .badge{background:var(--no)}
-.big{font-size:30px;font-weight:650;font-variant-numeric:tabular-nums}.big small{font-size:15px;font-weight:450;color:var(--mute)}
-.stmt{font-size:13px;color:var(--mute)}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
-.kpi b{display:block;font-size:19px;font-variant-numeric:tabular-nums;font-weight:620}.kpi span{font-size:12px;color:var(--mute)}
-.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:18px}
-.check{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:8px;padding:10px 14px}
-.check h3{margin:0 0 2px;font-size:13px}.check p{margin:0;font-size:13px;color:var(--mute)}
-main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px}
-@media (max-width:1050px){main{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0 0 10px;font-weight:650}
-.col{display:flex;flex-direction:column;gap:16px;min-width:0}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-.tabs button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit;font-size:13px}
-.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-.stage canvas{width:100%;height:auto;display:block;border-radius:6px;cursor:crosshair}
-.legend{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 0;font-size:13px}
-.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:var(--c)}
-.info{min-height:150px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);font-weight:600}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-tr.dom td{font-weight:650}
-.bar{height:8px;border-radius:3px;background:var(--acc);min-width:2px}tr.dom .bar{background:var(--agg)}
+html{background:#e9e9e9}
+body{margin:0;font:13.5px/1.5 Arial,Helvetica,sans-serif;color:var(--ink)}
+.page{max-width:900px;margin:24px auto;background:#fff;padding:44px 56px 40px;box-shadow:0 0 0 1px #d0d0d0}
+.tb{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+h1{font-size:21px;margin:0}
+.sub{color:var(--mute)}
+hr{border:0;border-top:1px solid var(--rule);margin:8px 0 4px}
+table{width:100%;border-collapse:collapse}
+.info td{padding:4px 0;vertical-align:top}.info td:first-child{color:var(--mute);width:150px}
+h2{font-size:15px;margin:26px 0 8px}
+.res{font-size:18px;font-weight:bold;margin:10px 0 8px 24px}
+.grid th,.grid td{padding:4px 6px 4px 0;text-align:left;vertical-align:top}
+.grid thead th{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.grid tbody tr:last-child td{border-bottom:1px solid var(--rule)}
+.grid .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.grid .sum td{border-top:1px solid var(--rule)}
 .basis{color:var(--mute);font-size:12px}
-.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;color:#fff;background:var(--c)}
-ul.warn{margin:0;padding-left:18px}ul.warn li{margin:4px 0}
-svg text{fill:var(--mute);font-size:11px}
-.mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;word-break:break-all}
-details summary{cursor:pointer;color:var(--acc);font-size:13px;margin-top:8px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:2px 18px;font-size:13px}
-.grid2 div{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:3px 0}
-.grid2 div span:last-child{font-variant-numeric:tabular-nums;color:var(--mute)}
-footer{margin-top:20px;font-size:12px;color:var(--mute)}
-.full{grid-column:1/-1}
-@media print{
- body{background:#fff;font-size:11px}.wrap{padding:0;max-width:none}
- .tabs,.legend label,#infocard,details summary{display:none}
- main{grid-template-columns:1fr}.card,.kpi,.check,.verdict{break-inside:avoid;box-shadow:none}
- details{display:block}details>*{display:block}
- @page{size:A4;margin:14mm}
-}
-</style></head><body><div class="wrap">
-<div class="top">
- <div><div class="brand">PartiCert · particle size certificate</div><h1>__TITLE__</h1></div>
- <div class="meta" id="meta"></div>
-</div>
+.note{color:var(--mute);font-size:12px;margin-top:6px}
+.fail{font-weight:bold}
+figure{margin:14px 0 0}
+figcaption{font-size:12px;color:var(--mute);margin-top:6px}
+.tabs{margin:0 0 6px;font-size:12.5px}
+.tabs button{font:inherit;border:1px solid #888;background:#fff;padding:2px 8px;margin:0 4px 4px 0;cursor:pointer}
+.tabs button.on{background:#000;color:#fff;border-color:#000}
+canvas{width:100%;height:auto;display:block;cursor:crosshair;border:1px solid var(--hair)}
+.key{font-size:12px;color:var(--mute);margin-top:6px}
+.key i{display:inline-block;width:14px;height:0;border-top:2px solid var(--c);vertical-align:middle;margin:0 4px 0 10px}
+.key i:first-child{margin-left:0}
+#info{font-size:12.5px;min-height:20px;margin-top:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}
+.two div{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:3px 0}
+.two div span:first-child{color:var(--mute)}
+ol.rem{margin:0;padding-left:20px}ol.rem li{margin:3px 0}
+.mono{font-family:Consolas,"Courier New",monospace;font-size:12px;word-break:break-all}
+.disc{color:var(--mute);font-size:11.5px;margin-top:22px;border-top:1px solid var(--hair);padding-top:8px}
+svg text{fill:#333;font:11px Arial,Helvetica,sans-serif}
+@media print{html{background:#fff}.page{box-shadow:none;margin:0;padding:0;max-width:none}.tabs,#info{display:none}@page{size:A4;margin:16mm}h2{break-after:avoid}tr,figure{break-inside:avoid}}
+@media (max-width:700px){.page{padding:24px 18px}.two{grid-template-columns:1fr}}
+</style></head><body><div class="page">
+<div class="tb"><h1>Particle size measurement report</h1><span id="rid"></span></div>
+<div class="tb sub"><span>Mean equivalent circular diameter from electron micrographs</span><span id="date"></span></div>
+<hr>
+<table class="info" id="info0"></table>
+<hr>
 
-<section class="verdict" id="verdict"></section>
-<div class="kpis" id="kpis"></div>
-<div class="checks" id="checks"></div>
+<h2>1&nbsp; Result</h2>
+<div id="result"></div>
 
-<main>
- <div class="col">
-  <section class="card"><h2>Images and detected particles</h2>
-   <div class="tabs" id="tabs"></div>
-   <div class="stage"><canvas id="cv"></canvas></div>
-   <div class="legend">
-    <span style="--c:var(--inc)">measured</span><span style="--c:var(--agg)">aggregate / touching</span>
-    <span style="--c:var(--bor)">cut by image border</span><span style="--c:var(--fra)">watershed fragment</span><span style="--c:var(--exc)">too small / filtered</span>
-    <label style="margin-left:auto"><input type="checkbox" id="ov" checked> outlines</label>
-   </div>
-   <div class="mute" id="imgmeta" style="margin-top:6px;font-size:12px;color:var(--mute)"></div>
-  </section>
-  <section class="card"><h2>Size distribution of the measured particles</h2><div id="hist"></div>
-   <div style="font-size:12px;color:var(--mute)">Click a bar to highlight those particles in the image. Shaded band: mean ± U.</div>
-   <div class="grid2" id="dist" style="margin-top:10px"></div></section>
-  <section class="card"><h2>Uncertainty budget</h2>
-   <table id="budget"><thead><tr><th>Source</th><th>Type</th><th class="n">u (nm)</th><th class="n">Share</th><th style="width:28%"></th></tr></thead><tbody></tbody></table>
-   <div style="font-size:12px;color:var(--mute);margin-top:8px" id="budnote"></div></section>
- </div>
- <div class="col">
-  <section class="card info" id="infocard"><h2>Particle</h2><div id="info" style="color:var(--mute)">Hover or click a particle in the image.</div></section>
-  <section class="card" id="selcard"><h2>Size-selection test (spike-in recovery)</h2><div id="sel"></div>
-   <div style="font-size:12px;color:var(--mute);margin-top:6px">Dots: share of pasted particles recovered, by true size (dot area ∝ number of spikes). Line: fitted capture model. Band: D10–D90 of the measured particles. A flat curve means capture does not depend on size.</div></section>
-  <section class="card"><h2>Warnings</h2><ul class="warn" id="warn"></ul></section>
-  <section class="card"><h2>Objects left out of the mean</h2><div class="grid2" id="excl"></div></section>
- </div>
- <section class="card full"><h2>Traceability</h2>
-  <table id="inputs"><thead><tr><th>Image</th><th class="n">Pixel (nm)</th><th>Scale source</th><th class="n">Analysed (px)</th><th class="n">Measured</th><th>SHA-256</th></tr></thead><tbody></tbody></table>
-  <details><summary>All analysis parameters</summary><div class="grid2" id="params" style="margin-top:8px"></div></details>
- </section>
-</main>
-<footer id="foot"></footer>
+<h2>2&nbsp; Images and measured particles</h2>
+<figure>
+ <div class="tabs" id="tabs"></div>
+ <canvas id="cv"></canvas>
+ <div class="key"><i style="--c:var(--inc)"></i>measured <i style="--c:var(--agg)"></i>aggregate, not separated <i style="--c:var(--bor)"></i>cut by image border <i style="--c:var(--fra)"></i>fragment <i style="--c:var(--exc)"></i>below minimum size or rejected
+  &nbsp; <label><input type="checkbox" id="ov" checked> outlines</label></div>
+ <div id="info"></div>
+ <figcaption id="cap1"></figcaption>
+</figure>
+<figure><div id="hist"></div><figcaption>Figure 2. Equivalent circular diameter of the measured particles. Vertical line: mean; shaded: mean ± U (certified results only). Click a bar to mark those particles in Figure 1.</figcaption></figure>
+
+<h2>3&nbsp; Uncertainty budget</h2>
+<table class="grid" id="budget"><thead><tr><th>No.</th><th>Component</th><th>Type</th><th class="n">u / nm</th><th class="n">Contribution</th></tr></thead><tbody></tbody></table>
+<div class="note">Components are combined in quadrature. Contribution: share of the combined variance. Type B components with a rectangular distribution are converted with 1/√3. The coverage factor is t<sub>95</sub> of the effective degrees of freedom (Welch–Satterthwaite) and is never taken below 2.</div>
+
+<h2>4&nbsp; Validity checks</h2>
+<table class="grid" id="checks"><thead><tr><th>Check</th><th>Criterion</th><th>Value</th><th class="n">Outcome</th></tr></thead><tbody></tbody></table>
+<figure id="selfig"><div id="sel"></div><figcaption>Figure 3. Spike-in recovery test. Points: fraction of pasted particles recovered by the analysis, by true size (point area proportional to the number of spikes). Line: fitted capture model. Shaded: D10 to D90 of the measured particles. A flat curve means that capture does not depend on size.</figcaption></figure>
+
+<h2>5&nbsp; Size distribution of the measured particles</h2>
+<div class="two" id="dist"></div>
+<div class="note" id="excl"></div>
+
+<h2>6&nbsp; Remarks</h2>
+<ol class="rem" id="warn"></ol>
+
+<h2>7&nbsp; Records and reproducibility</h2>
+<table class="grid" id="inputs"><thead><tr><th>Image</th><th class="n">Pixel size / nm</th><th>Scale source</th><th class="n">Analysed / px</th><th class="n">Particles</th></tr></thead><tbody></tbody></table>
+<div class="note" id="params"></div>
+<p style="margin:12px 0 2px">Result hash (SHA-256 over input files, parameters and results):</p>
+<div class="mono" id="hash"></div>
+<div class="note" id="repro"></div>
+<div class="disc">This report was produced automatically by software. It is not a calibration certificate issued by an accredited laboratory.</div>
 </div>
 <script>
 const D=__DATA__;
@@ -273,97 +256,95 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const hex=c=>{const m=c.match(/[0-9a-f]{2}/gi);return m?m.map(x=>parseInt(x,16)):[128,128,128]};
 const COL={included:'--inc',aggregate:'--agg',border:'--bor',fragment:'--fra',excluded:'--exc'};
-const NAMES={included:'measured',aggregate:'aggregate / touching',border:'cut by border',fragment:'fragment',excluded:'filtered'};
-const f1=x=>(+x).toFixed(1),f2=x=>(+x).toFixed(2),sig=(x,n=2)=>{if(!isFinite(x))return '–';if(x===0)return '0';const d=Math.max(0,n-1-Math.floor(Math.log10(Math.abs(x))));return (+x).toFixed(Math.min(d,6))};
+const NAMES={included:'measured',aggregate:'aggregate, not separated',border:'cut by image border',fragment:'fragment',excluded:'below minimum size or rejected'};
+const f1=x=>(+x).toFixed(1),f2=x=>(+x).toFixed(2);
+const sig=(x,n=3)=>{if(x===null||x===undefined||!isFinite(x))return '–';if(x===0)return '0';if(Math.abs(x)<1e-3)return '< 0.001';const d=Math.max(0,n-1-Math.floor(Math.log10(Math.abs(x))));return (+x).toFixed(Math.min(d,6))};
 const R=D.result,cert=R.certified!==false;
-const reasonM=/^NOT CERTIFIED \(([^)]+)\)/.exec(R.statement||'');const reason=reasonM?reasonM[1]:'';
-const WHY={'size-selective capture':'The segmentation captures particles of some sizes more readily than others (spike-in test), so the mean of the captured particles is biased. A range for the population mean is stated instead.',
- 'mostly unresolved aggregates':'Most of the detected foreground lies in aggregates that could not be separated and measured, so the measured particles cannot be shown to represent the sample. No interval is claimed.',
- 'too few particles':'Too few particles were measured for a reliable sampling uncertainty. The mean is shown, but no interval is claimed.',
- 'incomplete uncertainty budget':'At least one uncertainty source could not be evaluated, so the stated U covers only part of the budget.'};
+const rm=/^NOT CERTIFIED \(([^)]+)\)/.exec(R.statement||'');const reason=rm?rm[1]:'';
+const REASON={'size-selective capture':'the image analysis captures particles of some sizes more readily than others (spike-in recovery test), so the measured particles are a biased sample of the population',
+ 'mostly unresolved aggregates':'most of the detected foreground area lies in aggregates that could not be separated and measured, so the measured particles cannot be shown to represent the sample',
+ 'too few particles':'fewer than 30 particles were measured, too few for a reliable evaluation of the sampling uncertainty',
+ 'incomplete uncertainty budget':'at least one component of the uncertainty budget could not be evaluated'};
+const nu=R.effective_degrees_of_freedom,nuTxt=(!nu||nu>1e4)?'more than 10 000':Math.round(nu);
 
-// Header and verdict.
-$('meta').innerHTML=`PartiCert ${esc(D.version)}<br>${D.generated?new Date(D.generated*1000).toISOString().replace('T',' ').slice(0,16)+' UTC':''}`;
-let big;
-if(cert) big=`${f1(R.mean_ecd_nm)} nm ± ${f1(R.expanded_uncertainty_nm)} nm <small>U, k = ${f2(R.coverage_factor)}, ≈ 95 % coverage</small>`;
-else if(Array.isArray(R.population_mean_range_nm)){const [lo,hi]=R.population_mean_range_nm;big=`${f1(lo)} – ${f1(hi)} nm <small>estimated range of the population mean · captured particles ${f1(R.mean_ecd_nm)} nm</small>`}
-else big=`${f1(R.mean_ecd_nm)} nm <small>mean ECD of the measured particles · no interval claimed</small>`;
-$('verdict').className='verdict '+(cert?'ok':'no');
-$('verdict').innerHTML=`<div class="badge">${cert?'CERTIFIED':'NOT<br>CERTIFIED'}</div><div class="big">${big}</div>
-<div class="stmt">${cert?'Measurand: '+esc(D.measurand):'<b style="color:var(--no)">'+esc(reason)+'.</b> '+esc(WHY[reason]||'')}</div>`;
+$('rid').textContent='Report '+(D.hash||'').slice(0,12).toUpperCase();
+$('date').textContent=D.generated?new Date(D.generated*1000).toISOString().slice(0,10):'';
+const files=D.inputs.map(i=>i.file);
+const meas=D.measurand?D.measurand[0].toUpperCase()+D.measurand.slice(1):'';
+const seg=D.parameters.external_masks?'external segmentation supplied by the user':'automatic segmentation with separation of touching particles';
+$('info0').innerHTML=[
+ ['Item',esc(D.title)],
+ ['Images',`${files.length} (${esc(files.slice(0,4).join(', '))}${files.length>4?` and ${files.length-4} more`:''})`],
+ ['Measurand',esc(meas)],
+ ['Method',`Image analysis with PartiCert ${esc(D.version)}: ${seg}; particle edge at 50 % of the local contrast; uncertainty evaluated according to JCGM 100:2008 (GUM) and checked by Monte Carlo propagation according to JCGM 101:2008.`],
+ ['Result status',`<b>${cert?'Certified: an uncertainty statement is issued.':'Not certified ('+esc(reason)+'): no uncertainty statement is issued.'}</b>`]
+].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('');
 
-// Key figures.
-const K=[[R.n_particles,'particles measured'],[R.n_images,'image(s)'],
- [cert?f1(R.relative_expanded_uncertainty_percent)+' %':'–','relative U'],
- [f2(R.coverage_factor),'coverage factor k'],
- [!R.effective_degrees_of_freedom?'∞':R.effective_degrees_of_freedom>1e4?'> 10 000':Math.round(R.effective_degrees_of_freedom),'effective degrees of freedom'],
- [esc((D.dominant||'').replace(/_/g,' ')),'dominant source']];
-$('kpis').innerHTML=K.map(([v,l])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
+if(cert) $('result').innerHTML=`<div class="res">mean ECD = (${f2(R.mean_ecd_nm)} ± ${f2(R.expanded_uncertainty_nm)}) nm</div>
+<p>The reported expanded uncertainty of measurement is stated as the standard uncertainty of measurement multiplied by the coverage factor k = ${f2(R.coverage_factor)}, which for a t-distribution with ${nuTxt} effective degrees of freedom corresponds to a coverage probability of approximately 95 %. N = ${R.n_particles} particles were measured in ${R.n_images} image(s).</p>`;
+else if(Array.isArray(R.population_mean_range_nm)){const [lo,hi]=R.population_mean_range_nm;
+ $('result').innerHTML=`<div class="res">population mean ECD between ${f1(lo)} and ${f1(hi)} nm</div>
+<p>No uncertainty statement is issued because ${REASON[reason]||esc(reason)}. The range above is bounded by the raw and the capture-weighted means, each ± its expanded uncertainty without the selection term. Mean ECD of the ${R.n_particles} measured particles: ${f2(R.mean_ecd_nm)} nm.</p>`}
+else $('result').innerHTML=`<div class="res">mean ECD of the measured particles = ${f2(R.mean_ecd_nm)} nm</div>
+<p>No uncertainty statement is issued because ${REASON[reason]||esc(reason)}. The value above describes the ${R.n_particles} measured particles only and is not a result for the sample.</p>`;
+
+// Budget.
+if(!cert)document.querySelector('h2:nth-of-type(3)').innerHTML='3&nbsp; Uncertainty budget (for information only)';
+const tb=$('budget').querySelector('tbody');
+D.budget.forEach((b,i)=>tb.insertAdjacentHTML('beforeend',`<tr><td>${i+1}</td><td>${esc(b.source.replace(/_/g,' '))}<div class="basis">${esc(b.basis)}</div></td><td>${esc(b.type)}</td><td class="n">${sig(b.u_nm)}</td><td class="n">${f1(b.contribution_percent)} %</td></tr>`));
+tb.insertAdjacentHTML('beforeend',`<tr class="sum"><td></td><td>Combined standard uncertainty u<sub>c</sub></td><td></td><td class="n">${sig(R.combined_standard_uncertainty_nm)}</td><td></td></tr>
+<tr><td></td><td>Coverage factor k</td><td></td><td class="n">${f2(R.coverage_factor)}</td><td></td></tr>
+<tr><td></td><td>Expanded uncertainty U = k u<sub>c</sub></td><td></td><td class="n">${sig(R.expanded_uncertainty_nm)}</td><td></td></tr>`);
 
 // Checks.
 const C=[];
-if(D.mc){const [a,b]=D.mc.interval_95_nm;C.push([D.mc.gum_interval_covers?'--ok':'--no','Monte Carlo check (JCGM 101)',
- `${D.mc.draws.toLocaleString('en')} draws: 95 % interval ${f1(a)}–${f1(b)} nm ${D.mc.gum_interval_covers?'lies inside':'is not inside'} mean ± U`+(D.mc.expanded_uncertainty_enlarged?'; U was enlarged to cover it.':'.')])}
-if(D.selection){const S=D.selection;C.push([S.size_selective?'--no':'--ok','Size-selection test',
- `Capture ratio D90/D10 = ${f2(S.capture_ratio_d90_d10)} (95 % ${f2(S.capture_ratio_ci95[0])}–${f2(S.capture_ratio_ci95[1])}), ${S.n_spikes} spikes: ${S.size_selective?'size-selective capture.':'no size selection beyond the 1.5 limit.'}`])}
-else C.push(['--exc','Size-selection test',D.parameters.external_masks?'Not run: external segmentation (--masks).':'Not run (switched off).']);
-if(D.unresolved){const u=D.unresolved;C.push([u.exceeded?'--no':'--ok','Unresolved aggregates',
- `${f1(100*u.area_fraction)} % of the foreground area lies in aggregates that were not measured (limit ${Math.round(100*u.max_area_fraction)} %).`])}
-C.push([R.budget_complete?'--ok':'--no','Uncertainty budget',R.budget_complete?`All ${D.budget.length} sources evaluated.`:'Incomplete: see warnings.']);
-C.push([R.n_particles>=30?'--ok':'--no','Number of particles',`${R.n_particles} measured (at least 30 needed; about ${D.recommendation.particles_needed??'–'} for ${D.recommendation.target_relative_sampling_u_percent??1} % sampling uncertainty).`]);
-$('checks').innerHTML=C.map(([c,h,p])=>`<div class="check" style="--c:var(${c})"><h3>${h}</h3><p>${p}</p></div>`).join('');
+if(D.mc){const [a,b]=D.mc.interval_95_nm;C.push(['Monte Carlo propagation (JCGM 101)','MC 95 % interval within mean ± U',`${f2(a)} to ${f2(b)} nm`+(D.mc.expanded_uncertainty_enlarged?' (U enlarged)':''),D.mc.gum_interval_covers?'passed':'not passed'])}
+if(D.selection){const S=D.selection;C.push(['Size-selective capture (spike-in)','capture ratio D90/D10 ≤ 1.5 or its 95 % CI includes 1',`${f2(S.capture_ratio_d90_d10)} (95 % CI ${f2(S.capture_ratio_ci95[0])} to ${f2(S.capture_ratio_ci95[1])})`,S.size_selective?'not passed':'passed'])}
+else C.push(['Size-selective capture (spike-in)','–','not run','not applicable']);
+if(D.unresolved){const u=D.unresolved;C.push(['Unresolved aggregates',`foreground area fraction ≤ ${Math.round(100*u.max_area_fraction)} %`,`${f1(100*u.area_fraction)} %`,u.exceeded?'not passed':'passed'])}
+C.push(['Uncertainty budget','all components evaluated',`${D.budget.length} components`,R.budget_complete?'passed':'not passed']);
+C.push(['Number of particles','N ≥ 30',String(R.n_particles),R.n_particles>=30?'passed':'not passed']);
+$('checks').querySelector('tbody').innerHTML=C.map(([a,b,c,d])=>`<tr><td>${a}</td><td>${b}</td><td>${c}</td><td class="n ${d==='not passed'?'fail':''}">${d}</td></tr>`).join('');
 
-// Budget table.
-const tb=$('budget').querySelector('tbody'),maxc=Math.max(...D.budget.map(b=>b.contribution_percent));
-for(const b of D.budget){tb.insertAdjacentHTML('beforeend',`<tr class="${b.source===D.dominant?'dom':''}"><td>${esc(b.source.replace(/_/g,' '))}<div class="basis">${esc(b.basis)}</div></td>
- <td>${esc(b.type)}</td><td class="n">${sig(b.u_nm,3)}</td><td class="n">${f1(b.contribution_percent)} %</td>
- <td><div class="bar" style="width:${Math.max(1,100*b.contribution_percent/maxc)}%"></div></td></tr>`)}
-tb.insertAdjacentHTML('beforeend',`<tr><td><b>combined standard uncertainty u<sub>c</sub></b></td><td></td><td class="n"><b>${sig(R.combined_standard_uncertainty_nm,3)}</b></td><td></td><td></td></tr>
-<tr><td><b>expanded uncertainty U = k·u<sub>c</sub></b></td><td></td><td class="n"><b>${sig(R.expanded_uncertainty_nm,3)}</b></td><td></td><td></td></tr>`);
-$('budnote').textContent='Sources combined in quadrature (GUM). Share = contribution to the combined variance. k = t95(ν_eff), never below 2.';
+// Distribution and exclusions.
+const N=D.distribution;
+$('dist').innerHTML=[['N',R.n_particles],['median',f1(N.median)+' nm'],['D10',f1(N.d10)+' nm'],['D90',f1(N.d90)+' nm'],['standard deviation',f1(N.sd)+' nm'],['geometric standard deviation',(+N.geometric_sd).toFixed(3)]]
+ .map(([a,b])=>`<div><span>${a}</span><span>${b}</span></div>`).join('');
+$('excl').textContent='Objects not measured: '+Object.entries(D.excluded).map(([k,v])=>`${k.replace(/_/g,' ')} ${v}`).join(', ')+'. Particles cut by the image border are excluded and the mean is corrected for their loss (Miles–Lantuéjoul).';
 
-// Distribution.
-const N=D.distribution;const dl=[['median',N.median],['D10',N.d10],['D90',N.d90],['standard deviation',N.sd],['geometric SD',N.geometric_sd],['minimum',N.min],['maximum',N.max]].filter(x=>x[1]!==undefined);
-$('dist').innerHTML=dl.map(([k,v])=>`<div><span>${k}</span><span>${k==='geometric SD'?f2(v):f1(v)+' nm'}</span></div>`).join('');
+// Remarks.
+const W=D.warnings.length?D.warnings:['None.'];
+$('warn').innerHTML=W.map(w=>`<li>${esc(w[0].toUpperCase()+w.slice(1)+(w.endsWith('.')?'':'.'))}</li>`).join('');
 
-// Excluded.
-const ex=D.excluded,EXN={touching_border:'cut by the image border',aggregates:'aggregates / touching',fragments:'watershed fragments',undetectable:'not distinguishable from noise (Rose)'};
-$('excl').innerHTML=Object.entries(ex).map(([k,v])=>`<div><span>${EXN[k]||esc(k)}</span><span>${v}</span></div>`).join('')+
- (D.resolution.effective_blur_sigma_px_median!==undefined?`<div><span>effective blur σ (median)</span><span>${f2(D.resolution.effective_blur_sigma_px_median)} px</span></div>`:'');
+// Records.
+$('inputs').querySelector('tbody').innerHTML=D.inputs.map(i=>`<tr><td>${esc(i.file)}<div class="mono" style="color:var(--mute)">SHA-256 ${esc(i.sha256||'')}</div></td><td class="n">${sig(i.pixel_size_nm,4)}</td><td>${esc(i.scale_source||'')}</td><td class="n">${i.width_px} × ${i.height_px_analyzed}</td><td class="n">${i.particles_included??''}</td></tr>`).join('');
+$('params').textContent='Parameters: '+Object.entries(D.parameters).map(([k,v])=>`${k} = ${JSON.stringify(v)}`).join('; ')+'.';
+$('hash').textContent=D.hash;
+$('repro').textContent=`Running PartiCert ${D.version} on the same files with the same parameters reproduces this hash. The complete record is certificate.json; every detected object is listed in particles.csv.`;
 
-// Traceability.
-const ti=$('inputs').querySelector('tbody');
-for(const i of D.inputs)ti.insertAdjacentHTML('beforeend',`<tr><td>${esc(i.file)}</td><td class="n">${sig(i.pixel_size_nm,4)}</td><td>${esc(i.scale_source||'')}</td>
- <td class="n">${i.width_px}×${i.height_px_analyzed}</td><td class="n">${i.particles_included??''}</td><td class="mono">${esc(i.sha256||'')}</td></tr>`);
-$('params').innerHTML=Object.entries(D.parameters).map(([k,v])=>`<div><span>${esc(k.replace(/_/g,' '))}</span><span>${esc(JSON.stringify(v))}</span></div>`).join('');
-
-// Warnings.
-const wl=$('warn');if(!D.warnings.length)wl.innerHTML='<li style="color:var(--mute)">none</li>';
-for(const w of D.warnings){const li=document.createElement('li');li.textContent=w;wl.appendChild(li)}
-$('foot').innerHTML=`Statement: ${esc(R.statement)}<br>Result hash (SHA-256 of inputs, parameters and results): <span class="mono">${esc(D.hash)}</span><br>Re-running PartiCert ${esc(D.version)} on the same files and parameters reproduces this hash.`;
-
-// Selection plot.
+// Figure 3: spike-in recovery.
 (function(){const S=D.selection,box=$('sel');
- if(!S){$('selcard').style.display='none';return}
- const W=340,H=170,L=34,B=24,T=8,Rm=8,[d0,d1]=S.size_range_nm,ln=Math.log;
- const X=d=>L+(W-L-Rm)*(ln(d)-ln(d0))/(ln(d1)-ln(d0));
+ if(!S){$('selfig').style.display='none';return}
+ const Wd=560,H=210,L=44,B=30,T=10,Rm=10,[d0,d1]=S.size_range_nm,ln=Math.log;
+ const X=d=>L+(Wd-L-Rm)*(ln(d)-ln(d0))/(ln(d1)-ln(d0));
  const ymax=Math.min(1,Math.max(0.3,...S.recovery_by_size.map(b=>b.recovered_fraction))*1.15);
  const Y=p=>H-B-(H-B-T)*p/ymax;
  const M=S.capture_model,sg=(c,d)=>1/(1+Math.exp(-(c.a+c.b_per_ln_nm*ln(d))));
  const P=d=>M.isolated?M.f*sg(M.contact,d)+(1-M.f)*sg(M.isolated,d):sg(M.contact,d);
  const Di=D.included.slice().sort((a,b)=>a-b),q=t=>Di[Math.floor(t*(Di.length-1))];
- let g=Di.length?`<rect x="${X(Math.max(d0,q(.1)))}" y="${T}" width="${Math.max(0,X(Math.min(d1,q(.9)))-X(Math.max(d0,q(.1))))}" height="${H-B-T}" fill="var(--acc)" opacity=".10"/>`:'';
- for(const t of [0,ymax/2,ymax])g+=`<line x1="${L}" x2="${W-Rm}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${L-4}" y="${Y(t)+4}" text-anchor="end">${Math.round(100*t)}%</text>`;
- [[d0,'start'],[Math.sqrt(d0*d1),'middle'],[d1,'end']].forEach(([d,an])=>g+=`<text x="${X(d)}" y="${H-6}" text-anchor="${an}">${Math.round(d)} nm</text>`);
+ let g=Di.length?`<rect x="${X(Math.max(d0,q(.1)))}" y="${T}" width="${Math.max(0,X(Math.min(d1,q(.9)))-X(Math.max(d0,q(.1))))}" height="${H-B-T}" fill="#000" opacity=".06"/>`:'';
+ g+=`<line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" stroke="#000"/><line x1="${L}" x2="${Wd-Rm}" y1="${H-B}" y2="${H-B}" stroke="#000"/>`;
+ for(const t of [0,ymax/2,ymax])g+=`<line x1="${L-4}" x2="${L}" y1="${Y(t)}" y2="${Y(t)}" stroke="#000"/><text x="${L-7}" y="${Y(t)+4}" text-anchor="end">${Math.round(100*t)} %</text>`;
+ [[d0,'start'],[Math.sqrt(d0*d1),'middle'],[d1,'end']].forEach(([d,an])=>g+=`<text x="${X(d)}" y="${H-B+15}" text-anchor="${an}">${Math.round(d)}</text>`);
+ g+=`<text x="${(Wd+L)/2}" y="${H-2}" text-anchor="middle">true diameter of the pasted particle / nm (log scale)</text>`;
  let path='';for(let i=0;i<=60;i++){const d=Math.exp(ln(d0)+(ln(d1)-ln(d0))*i/60);path+=(i?'L':'M')+X(d).toFixed(1)+','+Y(P(d)).toFixed(1)}
- g+=`<path d="${path}" fill="none" stroke="var(--acc)" stroke-width="2"/>`;
+ g+=`<path d="${path}" fill="none" stroke="#000" stroke-width="1.3"/>`;
  const nmax=Math.max(...S.recovery_by_size.map(b=>b.n));
  for(const b of S.recovery_by_size){const d=Math.sqrt(b.d_lo_nm*b.d_hi_nm);
-  g+=`<circle cx="${X(d)}" cy="${Y(b.recovered_fraction)}" r="${2+4*Math.sqrt(b.n/nmax)}" fill="var(--ink)" opacity=".7"><title>${Math.round(b.d_lo_nm)}–${Math.round(b.d_hi_nm)} nm: ${Math.round(100*b.recovered_fraction)} % of ${b.n}</title></circle>`}
- box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${g}</svg>
- <div style="font-size:13px;margin-top:4px">Capture-weighted mean ${f1(S.capture_weighted_mean_nm)} nm vs raw ${f1(S.raw_mean_nm)} nm (diagnostic, not a correction).</div>`})();
+  g+=`<circle cx="${X(d)}" cy="${Y(b.recovered_fraction)}" r="${2+4*Math.sqrt(b.n/nmax)}" fill="#fff" stroke="#000"><title>${Math.round(b.d_lo_nm)}–${Math.round(b.d_hi_nm)} nm: ${Math.round(100*b.recovered_fraction)} % of ${b.n}</title></circle>`}
+ box.innerHTML=`<svg viewBox="0 0 ${Wd} ${H}" width="100%" style="max-width:620px;display:block">${g}</svg>`})();
 
-// Image viewer.
+// Figure 1: image viewer.
 const cv=$('cv'),ctx=cv.getContext('2d');
 let cur=0,sel=0,hov=0,binSel=null;
 const views=D.views.map(v=>({...v}));
@@ -376,23 +357,23 @@ async function show(i){
  if(!v.g){v.g=await decode(v.img);const L=await decode(v.lab);v.L=new Uint16Array(v.w*v.h);
   for(let k=0;k<v.L.length;k++)v.L[k]=L.data[4*k]|(L.data[4*k+1]<<8)}
  cv.width=v.w;cv.height=v.h;
- $('imgmeta').textContent=`${v.name} · ${v.w}×${v.h} px analysed · pixel ${v.px} nm (${v.scale})`+(v.notes.length?' · '+v.notes.join('; '):'');
- draw();
+ $('cap1').textContent=`Figure 1. ${v.name}: ${v.w} × ${v.h} px analysed, pixel size ${v.px} nm (${v.scale})`+(v.notes.length?'; '+v.notes.join('; '):'')+'. Outlines show how every detected object was treated. Point at an object to see its measurements.';
+ draw();info(0);
 }
 function inBin(p){return binSel&&p.s==='included'&&p.ecd>=binSel[0]&&p.ecd<binSel[1]}
 function draw(){
- const v=views[cur];if(!v.g)return;const img=new ImageData(v.w,v.h),d=img.data,g=v.g.data,L=v.L,W=v.w,H=v.h;
+ const v=views[cur];if(!v.g)return;const img=new ImageData(v.w,v.h),d=img.data,g=v.g.data,L=v.L,Wd=v.w,H=v.h;
  const Cc={};for(const s in COL)Cc[s]=hex(css(COL[s]));
  const ov=$('ov').checked;
- for(let k=0;k<W*H;k++){const q=4*k;d[q]=d[q+1]=d[q+2]=g[q];d[q+3]=255}
+ for(let k=0;k<Wd*H;k++){const q=4*k;d[q]=d[q+1]=d[q+2]=g[q];d[q+3]=255}
  if(ov){
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-   const k=y*W+x,l=L[k];if(!l)continue;const p=v.parts[l];
+  for(let y=0;y<H;y++)for(let x=0;x<Wd;x++){
+   const k=y*Wd+x,l=L[k];if(!l)continue;const p=v.parts[l];
    const st=p?p.s:'excluded',hi=(l===sel||l===hov||(p&&inBin(p)));
-   const edge=x===0||y===0||x===W-1||y===H-1||L[k-1]!==l||L[k+1]!==l||L[k-W]!==l||L[k+W]!==l;
+   const edge=x===0||y===0||x===Wd-1||y===H-1||L[k-1]!==l||L[k+1]!==l||L[k-Wd]!==l||L[k+Wd]!==l;
    const q=4*k,c=Cc[st];
    if(edge){d[q]=c[0];d[q+1]=c[1];d[q+2]=c[2]}
-   else if(hi){d[q]=(d[q]+c[0]*1.2)/2.2;d[q+1]=(d[q+1]+c[1]*1.2)/2.2;d[q+2]=(d[q+2]+c[2]*1.2)/2.2}
+   else if(hi){d[q]=(d[q]+c[0])/2;d[q+1]=(d[q+1]+c[1])/2;d[q+2]=(d[q+2]+c[2])/2}
   }
  }
  ctx.putImageData(img,0,0);
@@ -401,37 +382,31 @@ function at(e){const v=views[cur],r=cv.getBoundingClientRect();
  const x=Math.floor((e.clientX-r.left)*v.w/r.width),y=Math.floor((e.clientY-r.top)*v.h/r.height);
  return (v.L&&x>=0&&y>=0&&x<v.w&&y<v.h)?v.L[y*v.w+x]:0}
 function info(l){const el=$('info'),v=views[cur],p=v.parts[l];
- if(!l){el.style.color='var(--mute)';el.textContent='Hover or click a particle in the image.';return}
- el.style.color='';
- if(!p){el.innerHTML=`<p>Object #${l}</p><p style="color:var(--mute)">Smaller than the minimum area, or rejected by the edge fit or the noise (Rose) criterion; not measured.</p>`;return}
- el.innerHTML=`<p><b>Particle #${l}</b> <span class="pill" style="--c:var(${COL[p.s]})">${NAMES[p.s]}</span></p>
- <table><tr><td>ECD</td><td class="n">${f1(p.ecd)} nm</td></tr><tr><td>Feret max</td><td class="n">${f1(p.fmax)} nm</td></tr>
- <tr><td>Feret min</td><td class="n">${f1(p.fmin)} nm</td></tr><tr><td>Aspect ratio</td><td class="n">${f2(p.ar)}</td></tr>
- <tr><td>Solidity</td><td class="n">${f2(p.sol)}</td></tr><tr><td>Size vs largest neighbour</td><td class="n">${p.rel>=999?'alone':f2(p.rel)}</td></tr><tr><td>Centre (px)</td><td class="n">${f1(p.x)}, ${f1(p.y)}</td></tr></table>
- ${p.s==='aggregate'?'<p style="color:var(--mute);font-size:13px">Solidity below the aggregate cut-off: treated as touching particles and left out of the mean.</p>':''}
- ${p.s==='fragment'?'<p style="color:var(--mute);font-size:13px">Much smaller than the largest particle in the same agglomerate: most likely a piece cut off by the watershed, so it is left out.</p>':''}
- ${p.s==='border'?'<p style="color:var(--mute);font-size:13px">Cut by the image edge: its true size is unknown, so it is left out (the mean is corrected for this).</p>':''}`}
+ if(!l){el.innerHTML='&nbsp;';return}
+ if(!p){el.textContent=`Object ${l}: below the minimum size, or rejected by the edge fit or the noise criterion; not measured.`;return}
+ el.textContent=`Object ${l} (${NAMES[p.s]}): ECD ${f1(p.ecd)} nm; Feret max ${f1(p.fmax)} nm, min ${f1(p.fmin)} nm; aspect ratio ${f2(p.ar)}; solidity ${f2(p.sol)}; centre (${f1(p.x)}, ${f1(p.y)}) px.`}
 cv.addEventListener('mousemove',e=>{const l=at(e);if(l!==hov){hov=l;draw();info(hov||sel)}});
 cv.addEventListener('mouseleave',()=>{hov=0;draw();info(sel)});
 cv.addEventListener('click',e=>{sel=at(e);draw();info(sel)});
 $('ov').addEventListener('change',draw);
-views.forEach((v,i)=>{const b=document.createElement('button');const n=Object.values(v.parts).filter(p=>p.s==='included').length;
- b.textContent=`${v.name} (${n})`;b.onclick=()=>show(i);$('tabs').appendChild(b)});
+if(views.length>1)views.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.name;b.onclick=()=>show(i);$('tabs').appendChild(b)});
 
+// Figure 2: histogram.
 function hist(){
- const xs=D.included;if(!xs.length)return;const W=600,H=200,m={l:40,r:10,t:10,b:30};
+ const xs=D.included;if(!xs.length)return;const Wd=620,H=210,m={l:44,r:10,t:10,b:32};
  const lo=0,hi=Math.max(...xs)*1.05,nb=Math.min(30,Math.max(8,Math.round(Math.sqrt(xs.length)))),bw=(hi-lo)/nb;
  const c=new Array(nb).fill(0);xs.forEach(x=>c[Math.min(nb-1,Math.floor((x-lo)/bw))]++);
- const ym=Math.max(...c),X=x=>m.l+(x-lo)/(hi-lo)*(W-m.l-m.r),Y=y=>H-m.b-y/ym*(H-m.t-m.b);
+ const ym=Math.max(...c),X=x=>m.l+(x-lo)/(hi-lo)*(Wd-m.l-m.r),Y=y=>H-m.b-y/ym*(H-m.t-m.b);
  const mu=R.mean_ecd_nm,U=R.expanded_uncertainty_nm;
- let s=`<svg viewBox="0 0 ${W} ${H}" width="100%">`;
- if(cert)s+=`<rect x="${X(mu-U)}" y="${m.t}" width="${X(mu+U)-X(mu-U)}" height="${H-m.t-m.b}" fill="var(--agg)" opacity=".15"/>`;
+ let s=`<svg viewBox="0 0 ${Wd} ${H}" width="100%" style="max-width:680px;display:block">`;
+ if(cert)s+=`<rect x="${X(mu-U)}" y="${m.t}" width="${X(mu+U)-X(mu-U)}" height="${H-m.t-m.b}" fill="#000" opacity=".08"/>`;
  c.forEach((n,i)=>{const a=lo+i*bw,on=binSel&&binSel[0]===a;
-  s+=`<rect class="hb" data-a="${a}" data-b="${a+bw}" x="${X(a)+1}" y="${Y(n)}" width="${X(a+bw)-X(a)-2}" height="${Y(0)-Y(n)}" fill="var(--inc)" opacity="${on?1:.7}" style="cursor:pointer"><title>${f1(a)}–${f1(a+bw)} nm: ${n}</title></rect>`});
- s+=`<line x1="${X(mu)}" x2="${X(mu)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--agg)" stroke-width="2"/>`;
- s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${H-m.b}" y2="${H-m.b}" stroke="var(--line)"/>`;
- for(let t=0;t<=5;t++){const v=lo+t*(hi-lo)/5;s+=`<text x="${X(v)}" y="${H-m.b+16}" text-anchor="middle">${Math.round(v)}</text>`}
- s+=`<text x="${(W+m.l)/2}" y="${H-2}" text-anchor="middle">ECD (nm)</text><text x="${m.l-6}" y="${m.t+8}" text-anchor="end">${ym}</text><text x="${m.l-6}" y="${H-m.b}" text-anchor="end">0</text></svg>`;
+  s+=`<rect class="hb" data-a="${a}" data-b="${a+bw}" x="${X(a)}" y="${Y(n)}" width="${X(a+bw)-X(a)}" height="${Y(0)-Y(n)}" fill="${on?'#0072b2':'#bdbdbd'}" stroke="#555" stroke-width=".6" style="cursor:pointer"><title>${f1(a)}–${f1(a+bw)} nm: ${n}</title></rect>`});
+ s+=`<line x1="${X(mu)}" x2="${X(mu)}" y1="${m.t}" y2="${H-m.b}" stroke="#000" stroke-width="1.4"/>`;
+ s+=`<line x1="${m.l}" x2="${Wd-m.r}" y1="${H-m.b}" y2="${H-m.b}" stroke="#000"/><line x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${H-m.b}" stroke="#000"/>`;
+ for(let t=0;t<=5;t++){const v=lo+t*(hi-lo)/5;s+=`<line x1="${X(v)}" x2="${X(v)}" y1="${H-m.b}" y2="${H-m.b+4}" stroke="#000"/><text x="${X(v)}" y="${H-m.b+16}" text-anchor="middle">${Math.round(v)}</text>`}
+ s+=`<text x="${(Wd+m.l)/2}" y="${H-2}" text-anchor="middle">ECD / nm</text><text x="${m.l-7}" y="${m.t+8}" text-anchor="end">${ym}</text><text x="${m.l-7}" y="${H-m.b}" text-anchor="end">0</text>`;
+ s+=`<text transform="translate(12 ${(H-m.b+m.t)/2}) rotate(-90)" text-anchor="middle">count</text></svg>`;
  const el=$('hist');el.innerHTML=s;
  el.querySelectorAll('.hb').forEach(r=>r.onclick=()=>{const a=+r.dataset.a,b=+r.dataset.b;
   binSel=(binSel&&binSel[0]===a)?null:[a,b];hist();draw()});

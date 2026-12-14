@@ -27,10 +27,8 @@ _W = {
 _SUBST = {"≈": "~", "σ": "sigma", "ν": "nu", "≥": ">=", "≤": "<=", "−": "-", "→": "->",
           "∝": "~", "√": "sqrt", "ₑ": "e", "₉₅": "95", "Δ": "delta", "∞": "inf", "‰": " per mille"}
 
-PAGE_W, PAGE_H, MARGIN = 595.28, 841.89, 46.0
-INK, MUTE, LINE = (0.08, 0.09, 0.12), (0.37, 0.42, 0.48), (0.86, 0.88, 0.91)
-ACC, OK, NO = (0.06, 0.37, 0.45), (0.08, 0.50, 0.24), (0.71, 0.33, 0.04)
-OK_BG, NO_BG, SOFT = (0.93, 0.99, 0.95), (1.0, 0.97, 0.90), (0.96, 0.97, 0.98)
+PAGE_W, PAGE_H, MARGIN = 595.28, 841.89, 56.0
+INK, MUTE, LINE = (0.0, 0.0, 0.0), (0.33, 0.33, 0.33), (0.55, 0.55, 0.55)
 
 
 def _clean(s: str) -> str:
@@ -118,12 +116,10 @@ class _Doc:
         return len(lines)
 
     def heading(self, s):
-        self.need(40)
-        self.y -= 18
-        self.text(MARGIN, self.y, s.upper(), "F2", 8.5, ACC)
-        self.y -= 5
-        self.line(MARGIN, self.y, PAGE_W - MARGIN, self.y, ACC, 0.8)
-        self.y -= 2
+        self.need(44)
+        self.y -= 20
+        self.text(MARGIN, self.y, s, "F2", 10.5)
+        self.y -= 4
 
     def build(self) -> bytes:
         n = len(self.pages)
@@ -170,25 +166,28 @@ def _sig(x, n=3):
         return "-"
     if x == 0:
         return "0"
+    if abs(x) < 1e-3:
+        return "< 0.001"
     from math import floor, log10
     d = max(0, n - 1 - floor(log10(abs(x))))
     return f"{x:.{min(d, 6)}f}"
 
 
-_WHY = {
-    "size-selective capture": "The segmentation captures particles of some sizes more readily than others (spike-in test), "
-                              "so the mean of the captured particles is biased. A range for the population mean is stated instead.",
-    "mostly unresolved aggregates": "Most of the detected foreground lies in aggregates that could not be separated and measured, "
-                                    "so the measured particles cannot be shown to represent the sample. No interval is claimed.",
-    "too few particles": "Too few particles were measured for a reliable sampling uncertainty. The mean is shown, but no interval is claimed.",
-    "incomplete uncertainty budget": "At least one uncertainty source could not be evaluated, so the stated U covers only part of the budget.",
+_REASON = {
+    "size-selective capture": "the image analysis captures particles of some sizes more readily than others "
+                              "(spike-in recovery test), so the measured particles are a biased sample of the population",
+    "mostly unresolved aggregates": "most of the detected foreground area lies in aggregates that could not be separated "
+                                    "and measured, so the measured particles cannot be shown to represent the sample",
+    "too few particles": "fewer than 30 particles were measured, too few for a reliable evaluation of the sampling uncertainty",
+    "incomplete uncertainty budget": "at least one component of the uncertainty budget could not be evaluated",
 }
 
 
 def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: str | None = None) -> str:
     """Write ``certificate.pdf`` for the PartiCert results in ``out_dir``.
 
-    Returns the path of the PDF file.
+    ``title`` names the item measured (sample description). Returns the
+    path of the PDF file.
     """
     out_dir = os.fspath(out_dir)
     with open(os.path.join(out_dir, "certificate.json"), encoding="utf-8") as f:
@@ -197,200 +196,218 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
     certified = R.get("certified", True) is not False
     st = R.get("statement", "")
     reason = st[st.index("(") + 1: st.index(")")] if st.startswith("NOT CERTIFIED (") else ""
-    when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(c.get("generated_unix_time", time.time())))
-    doc = _Doc(f"PartiCert {c.get('version', '')} · result hash {c.get('result_hash', '')}")
+    when = time.strftime("%Y-%m-%d", time.gmtime(c.get("generated_unix_time", time.time())))
+    rid = c.get("result_hash", "")[:12].upper()
+    ver = c.get("version", "")
+    doc = _Doc(f"Report {rid} · PartiCert {ver}")
     W = PAGE_W - 2 * MARGIN
-    x0 = MARGIN
+    x0, xr = MARGIN, PAGE_W - MARGIN
 
-    # Header.
-    doc.y -= 4
-    doc.text(x0, doc.y, "PARTICERT · PARTICLE SIZE CERTIFICATE", "F2", 8, ACC)
-    doc.text_right(PAGE_W - MARGIN, doc.y, f"PartiCert {c.get('version', '')}", "F1", 8, MUTE)
-    doc.y -= 20
-    doc.text(x0, doc.y, title or "Particle size from electron micrographs", "F2", 17)
-    doc.text_right(PAGE_W - MARGIN, doc.y, when, "F1", 8, MUTE)
-    doc.y -= 9
-    doc.line(x0, doc.y, PAGE_W - MARGIN, doc.y, INK, 1.2)
+    def row(label, value, font="F1", lw=120, size=9.0):
+        lines = _wrap(value, font, size, W - lw)
+        doc.need(12 * len(lines) + 4)
+        doc.y -= 12
+        doc.text(x0, doc.y, label, "F1", size, MUTE)
+        for i, ln in enumerate(lines):
+            if i:
+                doc.y -= 12
+            doc.text(x0 + lw, doc.y, ln, font, size)
+        doc.y -= 3
 
-    # Verdict box.
-    if certified:
-        big = f"{_f(R['mean_ecd_nm'])} nm ± {_f(R['expanded_uncertainty_nm'])} nm"
-        sub = f"U, k = {_f(R['coverage_factor'], 2)}, approx. 95 % coverage · relative U {_f(R['relative_expanded_uncertainty_percent'])} %"
-        expl = "Measurand: " + c.get("measurand", "")
-    elif R.get("population_mean_range_nm"):
-        lo, hi = R["population_mean_range_nm"]
-        big = f"{_f(lo)} - {_f(hi)} nm"
-        sub = f"estimated range of the population mean · captured particles {_f(R['mean_ecd_nm'])} nm"
-        expl = reason[:1].upper() + reason[1:] + ". " + _WHY.get(reason, "")
-    else:
-        big = f"{_f(R['mean_ecd_nm'])} nm"
-        sub = "mean ECD of the measured particles · no interval claimed"
-        expl = reason[:1].upper() + reason[1:] + ". " + _WHY.get(reason, "")
-    tx, tw = x0 + 112, W - 126
-    lines = _wrap(expl, "F1", 8.5, tw)
-    bh = 58 + 11 * len(lines)
+    # Title block.
+    doc.y -= 6
+    doc.text(x0, doc.y, "Particle size measurement report", "F2", 15)
+    doc.text_right(xr, doc.y, f"Report {rid}", "F1", 9)
     doc.y -= 14
-    top = doc.y
-    col, bg = (OK, OK_BG) if certified else (NO, NO_BG)
-    doc.rect(x0, top - bh, W, bh, fill=bg, stroke=col, lw=1.0)
-    doc.rect(x0 + 12, top - 44, 88, 30, fill=col)
-    if certified:
-        doc.text(x0 + 56 - _width("CERTIFIED", "F2", 10) / 2, top - 33, "CERTIFIED", "F2", 10, (1, 1, 1))
-    else:
-        doc.text(x0 + 56 - _width("NOT", "F2", 9.5) / 2, top - 27, "NOT", "F2", 9.5, (1, 1, 1))
-        doc.text(x0 + 56 - _width("CERTIFIED", "F2", 9.5) / 2, top - 38, "CERTIFIED", "F2", 9.5, (1, 1, 1))
-    doc.text(tx, top - 30, big, "F2", 20)
-    doc.text(tx, top - 44, sub, "F1", 8.5, MUTE)
-    yy = top - 58
-    for ln in lines:
-        doc.text(tx, yy, ln, "F1", 8.5, col if not certified else MUTE)
-        yy -= 11
-    doc.y = top - bh
-
-    # Key figures.
-    nu = R.get("effective_degrees_of_freedom")
-    kp = [(str(R["n_particles"]), "particles measured"), (str(R["n_images"]), "image(s)"),
-          (_f(R["coverage_factor"], 2), "coverage factor k"),
-          ("inf" if not nu else "> 10 000" if nu > 1e4 else str(round(nu)), "effective dof"),
-          (_sig(R["combined_standard_uncertainty_nm"]) + " nm", "std. uncertainty uc"),
-          (c.get("dominant_source", "").replace("_", " "), "dominant source")]
+    doc.text(x0, doc.y, "Mean equivalent circular diameter from electron micrographs", "F1", 9.5, MUTE)
+    doc.text_right(xr, doc.y, when, "F1", 9, MUTE)
     doc.y -= 10
-    bw = (W - 5 * 6) / 6
-    for i, (v, lab) in enumerate(kp):
-        bx = x0 + i * (bw + 6)
-        doc.rect(bx, doc.y - 34, bw, 34, fill=SOFT, stroke=LINE)
-        doc.text(bx + 7, doc.y - 15, v, "F2", 10.5 if len(v) < 14 else 8.5)
-        doc.text(bx + 7, doc.y - 27, lab, "F1", 7, MUTE)
-    doc.y -= 34
+    doc.line(x0, doc.y, xr, doc.y, INK, 0.8)
+    doc.y -= 4
 
-    # Statement.
-    doc.heading("Statement")
-    doc.para(st, x0, W, "F1", 9)
+    files = [i["file"] for i in c["inputs"]]
+    flist = ", ".join(files[:4]) + (f" and {len(files) - 4} more" if len(files) > 4 else "")
+    row("Item", title or "not specified")
+    row("Images", f"{len(files)} ({flist})")
+    row("Measurand", c.get("measurand", "")[:1].upper() + c.get("measurand", "")[1:])
+    seg = "external segmentation supplied by the user" if c.get("parameters", {}).get("external_masks") \
+        else "automatic segmentation with separation of touching particles"
+    row("Method", f"Image analysis with PartiCert {ver}: {seg}; particle edge at 50 % of the local contrast; "
+                  "uncertainty evaluated according to JCGM 100:2008 (GUM) and checked by Monte Carlo "
+                  "propagation according to JCGM 101:2008.")
+    row("Result status", "Certified: an uncertainty statement is issued." if certified
+        else f"Not certified ({reason}): no uncertainty statement is issued.", "F2")
+    doc.y -= 2
+    doc.line(x0, doc.y, xr, doc.y, INK, 0.5)
 
-    # Checks.
-    doc.heading("Checks")
+    # 1 Result.
+    doc.heading("1  Result")
+    if certified:
+        doc.need(30)
+        doc.y -= 18
+        doc.text(x0 + 20, doc.y, f"mean ECD  =  ( {_f(R['mean_ecd_nm'], 2)}  ±  {_f(R['expanded_uncertainty_nm'], 2)} )  nm", "F2", 12)
+        doc.y -= 6
+        k = R["coverage_factor"]
+        doc.para(f"The reported expanded uncertainty of measurement is stated as the standard uncertainty of measurement "
+                 f"multiplied by the coverage factor k = {_f(k, 2)}, which for a t-distribution with "
+                 f"{'more than 10 000' if not R.get('effective_degrees_of_freedom') or R['effective_degrees_of_freedom'] > 1e4 else round(R['effective_degrees_of_freedom'])} "
+                 f"effective degrees of freedom corresponds to a coverage probability of approximately 95 %. "
+                 f"N = {R['n_particles']} particles were measured in {R['n_images']} image(s).", x0, W, "F1", 9)
+    else:
+        doc.need(30)
+        doc.y -= 18
+        if R.get("population_mean_range_nm"):
+            lo, hi = R["population_mean_range_nm"]
+            doc.text(x0 + 20, doc.y, f"population mean ECD between  {_f(lo, 1)}  and  {_f(hi, 1)}  nm", "F2", 12)
+            doc.y -= 6
+            doc.para(f"No uncertainty statement is issued because {_REASON.get(reason, reason)}. The range above is "
+                     f"bounded by the raw and the capture-weighted means, each ± its expanded uncertainty without the "
+                     f"selection term. Mean ECD of the {R['n_particles']} measured particles: {_f(R['mean_ecd_nm'], 2)} nm.",
+                     x0, W, "F1", 9)
+        else:
+            doc.text(x0 + 20, doc.y, f"mean ECD of the measured particles  =  {_f(R['mean_ecd_nm'], 2)}  nm", "F2", 12)
+            doc.y -= 6
+            doc.para(f"No uncertainty statement is issued because {_REASON.get(reason, reason)}. The value above "
+                     f"describes the {R['n_particles']} measured particles only and is not a result for the sample.",
+                     x0, W, "F1", 9)
+
+    # 2 Uncertainty budget.
+    doc.heading("2  Uncertainty budget" if certified else "2  Uncertainty budget (for information only)")
+    cx = [x0, x0 + 18, x0 + 300, x0 + 340, x0 + 410, xr]
+    doc.need(20)
+    doc.y -= 12
+    doc.line(x0, doc.y + 9, xr, doc.y + 9, INK, 0.5)
+    for xx, hd, right in [(cx[0], "No.", False), (cx[1], "Component", False), (cx[2], "Type", False),
+                          (cx[3] + 50, "u / nm", True), (cx[4] + 60, "Contribution", True)]:
+        (doc.text_right if right else doc.text)(xx, doc.y, hd, "F2", 8.5)
+    doc.y -= 4
+    doc.line(x0, doc.y, xr, doc.y, INK, 0.5)
+    for i, b in enumerate(c["uncertainty_budget"], 1):
+        basis = _wrap(b.get("basis", ""), "F1", 7.5, cx[2] - cx[1] - 6)
+        doc.need(12 + 9 * len(basis))
+        doc.y -= 11
+        doc.text(cx[0], doc.y, str(i), "F1", 8.5)
+        doc.text(cx[1], doc.y, b["source"].replace("_", " "), "F1", 8.5)
+        doc.text(cx[2], doc.y, b.get("type", ""), "F1", 8.5)
+        doc.text_right(cx[3] + 50, doc.y, _sig(b["u_nm"]), "F1", 8.5)
+        doc.text_right(cx[4] + 60, doc.y, _f(b["contribution_percent"]) + " %", "F1", 8.5)
+        for ln in basis:
+            doc.y -= 9
+            doc.text(cx[1], doc.y, ln, "F1", 7.5, MUTE)
+        doc.y -= 3
+    doc.line(x0, doc.y, xr, doc.y, INK, 0.5)
+    for lab, v in [("Combined standard uncertainty  uc", _sig(R["combined_standard_uncertainty_nm"]) + " nm"),
+                   ("Coverage factor  k", _f(R["coverage_factor"], 2)),
+                   ("Expanded uncertainty  U = k uc", _sig(R["expanded_uncertainty_nm"]) + " nm")]:
+        doc.need(13)
+        doc.y -= 12
+        doc.text(cx[1], doc.y, lab, "F1", 8.5)
+        doc.text_right(cx[3] + 50, doc.y, v, "F1", 8.5)
+    doc.y -= 4
+    doc.line(x0, doc.y, xr, doc.y, INK, 0.5)
+    doc.para("Components are combined in quadrature. Contribution: share of the combined variance. Type B components "
+             "with a rectangular distribution are converted with 1/sqrt(3). The coverage factor is t95 of the effective "
+             "degrees of freedom (Welch-Satterthwaite) and is never taken below 2.", x0, W, "F1", 7.5, MUTE)
+
+    # 3 Validity checks.
+    doc.heading("3  Validity checks")
     checks = []
     mc = c.get("monte_carlo_check")
     if mc:
         a, b = mc["interval_95_nm"]
-        checks.append((mc.get("gum_interval_covers", True), "Monte Carlo check (JCGM 101)",
-                       f"{mc['draws']:,} draws: 95 % interval {_f(a)}-{_f(b)} nm "
-                       + ("lies inside mean ± U" if mc.get("gum_interval_covers") else "is not inside mean ± U")
-                       + ("; U was enlarged to cover it." if mc.get("expanded_uncertainty_enlarged") else ".")))
+        checks.append(("Monte Carlo propagation (JCGM 101)", "MC 95 % interval within mean ± U",
+                       f"{_f(a, 2)} to {_f(b, 2)} nm" + (" (U enlarged)" if mc.get("expanded_uncertainty_enlarged") else ""),
+                       "passed" if mc.get("gum_interval_covers", True) else "not passed"))
     s = c.get("selection_test")
     if s:
         lo, hi = s["capture_ratio_ci95"]
-        checks.append((not s["size_selective"], "Size-selection test",
-                       f"Capture ratio D90/D10 = {_f(s['capture_ratio_d90_d10'], 2)} (95 % {_f(lo, 2)}-{_f(hi, 2)}), "
-                       f"{s['n_spikes']} spikes: " + ("size-selective capture." if s["size_selective"]
-                                                       else "no size selection beyond the 1.5 limit.")))
+        checks.append(("Size-selective capture (spike-in)", "capture ratio D90/D10 <= 1.5 or 95 % CI includes 1",
+                       f"{_f(s['capture_ratio_d90_d10'], 2)} (95 % CI {_f(lo, 2)} to {_f(hi, 2)})",
+                       "not passed" if s["size_selective"] else "passed"))
     else:
-        checks.append((None, "Size-selection test", "Not run: external segmentation (--masks)."
-                       if c.get("parameters", {}).get("external_masks") else "Not run (switched off)."))
+        checks.append(("Size-selective capture (spike-in)", "-", "not run", "not applicable"))
     ua = c.get("unresolved_aggregates")
     if ua:
-        checks.append((not ua["exceeded"], "Unresolved aggregates",
-                       f"{_f(100 * ua['area_fraction'])} % of the foreground area lies in aggregates that were not measured "
-                       f"(limit {round(100 * ua['max_area_fraction'])} %)."))
-    checks.append((R.get("budget_complete", True), "Uncertainty budget",
-                   f"All {len(c['uncertainty_budget'])} sources evaluated." if R.get("budget_complete", True)
-                   else "Incomplete: see warnings."))
-    rec = c.get("recommendation", {})
-    checks.append((R["n_particles"] >= 30, "Number of particles",
-                   f"{R['n_particles']} measured (at least 30 needed; about {rec.get('particles_needed', '-')} for "
-                   f"{rec.get('target_relative_sampling_u_percent', 1)} % sampling uncertainty)."))
-    for ok, name, txt in checks:
-        lines = _wrap(txt, "F1", 8.5, W - 165)
-        h = 4 + 11 * len(lines)
-        doc.need(h + 4)
-        doc.y -= 4
-        colr = OK if ok else NO if ok is False else MUTE
-        doc.rect(x0, doc.y - 9, 7, 7, fill=colr)
-        doc.text(x0 + 13, doc.y - 8.5, name, "F2", 8.5)
-        yy = doc.y - 8.5
-        for ln in lines:
-            doc.text(x0 + 165, yy, ln, "F1", 8.5, MUTE)
-            yy -= 11
-        doc.y -= h
-
-    # Budget.
-    doc.heading("Uncertainty budget (GUM, combined in quadrature)" if certified else
-                "Uncertainty budget of the measured particles (not a certified interval)")
-    cols = [x0, x0 + 300, x0 + 330, x0 + 385, x0 + 425]
-    doc.need(16)
+        checks.append(("Unresolved aggregates", f"area fraction <= {round(100 * ua['max_area_fraction'])} %",
+                       f"{_f(100 * ua['area_fraction'])} %", "not passed" if ua["exceeded"] else "passed"))
+    checks.append(("Uncertainty budget", "all components evaluated",
+                   f"{len(c['uncertainty_budget'])} components", "passed" if R.get("budget_complete", True) else "not passed"))
+    checks.append(("Number of particles", "N >= 30", str(R["n_particles"]), "passed" if R["n_particles"] >= 30 else "not passed"))
+    ck = [x0, x0 + 165, x0 + 330, xr]
+    doc.need(20)
     doc.y -= 12
-    for xx, hd in zip(cols, ["Source and basis", "Type", "u (nm)", "Share", ""]):
-        if hd in ("u (nm)", "Share"):
-            doc.text_right(xx + 36, doc.y, hd, "F2", 7.5, MUTE)
-        else:
-            doc.text(xx, doc.y, hd, "F2", 7.5, MUTE)
+    doc.line(x0, doc.y + 9, xr, doc.y + 9, INK, 0.5)
+    for xx, hd in zip(ck[:3], ["Check", "Criterion", "Value"]):
+        doc.text(xx, doc.y, hd, "F2", 8.5)
+    doc.text_right(xr, doc.y, "Outcome", "F2", 8.5)
     doc.y -= 4
-    doc.line(x0, doc.y, PAGE_W - MARGIN, doc.y)
-    maxc = max([b["contribution_percent"] for b in c["uncertainty_budget"]] + [1e-9])
-    dom = c.get("dominant_source")
-    for b in c["uncertainty_budget"]:
-        basis = _wrap(b.get("basis", ""), "F1", 7, 290)
-        h = 13 + 9 * len(basis)
-        doc.need(h)
+    doc.line(x0, doc.y, xr, doc.y, INK, 0.5)
+    for name, crit, val, out in checks:
+        cl = _wrap(crit, "F1", 8.5, ck[2] - ck[1] - 8)
+        doc.need(12 * len(cl) + 2)
         doc.y -= 11
-        font = "F2" if b["source"] == dom else "F1"
-        doc.text(x0, doc.y, b["source"].replace("_", " "), font, 8.5)
-        doc.text(cols[1], doc.y, b.get("type", ""), "F1", 8.5)
-        doc.text_right(cols[2] + 36, doc.y, _sig(b["u_nm"]), font, 8.5)
-        doc.text_right(cols[3] + 36, doc.y, _f(b["contribution_percent"]) + " %", font, 8.5)
-        bwid = max(1.0, (PAGE_W - MARGIN - cols[4]) * b["contribution_percent"] / maxc)
-        doc.rect(cols[4], doc.y - 0.5, bwid, 6, fill=NO if b["source"] == dom else ACC)
-        yy = doc.y
-        for ln in basis:
-            yy -= 9
-            doc.text(x0 + 6, yy, ln, "F1", 7, MUTE)
-        doc.y = yy - 2
-        doc.line(x0, doc.y, PAGE_W - MARGIN, doc.y)
-    for lab, v in [("combined standard uncertainty uc", R["combined_standard_uncertainty_nm"]),
-                   (f"expanded uncertainty U = k · uc (k = {_f(R['coverage_factor'], 2)})", R["expanded_uncertainty_nm"])]:
-        doc.need(14)
+        doc.text(ck[0], doc.y, name, "F1", 8.5)
+        doc.text(ck[2], doc.y, val, "F1", 8.5)
+        doc.text_right(xr, doc.y, out, "F2" if out == "not passed" else "F1", 8.5)
+        for j, ln in enumerate(cl):
+            doc.text(ck[1], doc.y - 11 * j, ln, "F1", 8.5)
+        doc.y -= 11 * (len(cl) - 1) + 2
+    doc.line(x0, doc.y, xr, doc.y, INK, 0.5)
+
+    # 4 Size distribution.
+    nd = c.get("distribution_nm", {}).get("nominal", {})
+    doc.heading("4  Size distribution of the measured particles")
+    items = [("N", str(R["n_particles"])), ("median", _f(nd.get("median", 0)) + " nm"), ("D10", _f(nd.get("d10", 0)) + " nm"),
+             ("D90", _f(nd.get("d90", 0)) + " nm"), ("standard deviation", _f(nd.get("sd", 0)) + " nm"),
+             ("geometric standard deviation", _f(nd.get("geometric_sd", 0), 3))]
+    for j in range(0, len(items), 2):
+        doc.need(13)
         doc.y -= 12
-        doc.text(x0, doc.y, lab, "F2", 8.5)
-        doc.text_right(cols[2] + 36, doc.y, _sig(v), "F2", 8.5)
-    doc.y -= 4
-
-    # Warnings.
-    doc.heading("Warnings")
-    ws = c.get("warnings", []) or ["none"]
-    for w in ws:
-        lines = _wrap(w, "F1", 8.5, W - 12)
-        doc.need(11 * len(lines) + 3)
-        doc.y -= 3
-        doc.text(x0, doc.y - 8.5, "-", "F1", 8.5, MUTE)
-        for ln in lines:
-            doc.y -= 11
-            doc.text(x0 + 10, doc.y + 2.5, ln, "F1", 8.5)
-
-    # Traceability.
-    doc.heading("Traceability")
+        for k2, (lab, v) in enumerate(items[j:j + 2]):
+            bx = x0 + k2 * (W / 2)
+            doc.text(bx, doc.y, lab, "F1", 8.5, MUTE)
+            doc.text_right(bx + W / 2 - 20, doc.y, v, "F1", 8.5)
     ex = c.get("excluded", {})
-    doc.para("Objects left out of the mean: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in ex.items())
-             + f". Effective blur sigma (median): {_f(c.get('resolution', {}).get('effective_blur_sigma_px_median', 0), 2)} px.",
-             x0, W, "F1", 8.5, MUTE)
+    doc.y -= 4
+    doc.para("Objects not measured: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in ex.items())
+             + ". Particles cut by the image border are excluded and the mean is corrected for their loss (Miles-Lantuejoul).",
+             x0, W, "F1", 8, MUTE)
+
+    # 5 Remarks.
+    doc.heading("5  Remarks")
+    for i, w in enumerate(c.get("warnings", []) or ["None."], 1):
+        lines = _wrap(w[:1].upper() + w[1:] + ("" if w.endswith(".") else "."), "F1", 8.5, W - 18)
+        doc.need(11 * len(lines) + 2)
+        doc.y -= 11
+        doc.text(x0, doc.y, f"{i}.", "F1", 8.5)
+        for j, ln in enumerate(lines):
+            if j:
+                doc.y -= 11
+            doc.text(x0 + 18, doc.y, ln, "F1", 8.5)
+        doc.y -= 2
+
+    # 6 Records.
+    doc.heading("6  Records and reproducibility")
     for inp in c["inputs"]:
-        doc.need(34)
-        doc.y -= 13
+        doc.need(36)
+        doc.y -= 12
         doc.text(x0, doc.y, inp["file"], "F2", 8.5)
-        doc.text_right(PAGE_W - MARGIN, doc.y,
-                       f"pixel {_sig(inp.get('pixel_size_nm'), 4)} nm · {inp.get('width_px')}×{inp.get('height_px_analyzed')} px · "
-                       f"{inp.get('particles_included', '')} measured", "F1", 8, MUTE)
-        doc.para("scale: " + str(inp.get("scale_source", "")), x0 + 6, W - 6, "F1", 7.5, MUTE, 1.25)
-        doc.para("SHA-256 " + inp.get("sha256", ""), x0 + 6, W - 6, "F3", 7, MUTE, 1.25)
-    doc.need(30)
-    doc.y -= 8
-    params = c.get("parameters", {})
-    doc.para("Parameters: " + "; ".join(f"{k} = {json.dumps(v)}" for k, v in params.items()), x0, W, "F1", 7.5, MUTE, 1.3)
+        doc.text_right(xr, doc.y, f"pixel size {_sig(inp.get('pixel_size_nm'), 4)} nm; {inp.get('width_px')} x "
+                                  f"{inp.get('height_px_analyzed')} px analysed; {inp.get('particles_included', '')} particles",
+                       "F1", 8, MUTE)
+        doc.para("Scale: " + str(inp.get("scale_source", "")), x0, W, "F1", 8, MUTE, 1.25)
+        doc.para("SHA-256  " + inp.get("sha256", ""), x0, W, "F3", 7.5, MUTE, 1.25)
     doc.y -= 6
-    doc.para("Result hash (SHA-256 of inputs, parameters and results):", x0, W, "F2", 8)
+    doc.para("Parameters: " + "; ".join(f"{k} = {json.dumps(v)}" for k, v in c.get("parameters", {}).items()) + ".",
+             x0, W, "F1", 7.5, MUTE, 1.3)
+    doc.y -= 6
+    doc.para("Result hash (SHA-256 over input files, parameters and results):", x0, W, "F1", 8.5)
     doc.para(c.get("result_hash", ""), x0, W, "F3", 8)
-    doc.para(f"Re-running PartiCert {c.get('version', '')} on the same image files with the same parameters reproduces this hash. "
-             "The full machine-readable record is certificate.json; every particle is listed in particles.csv.",
-             x0, W, "F1", 7.5, MUTE)
+    doc.para(f"Running PartiCert {ver} on the same files with the same parameters reproduces this hash. The complete record "
+             "is certificate.json; every detected object is listed in particles.csv.", x0, W, "F1", 8, MUTE)
+    doc.y -= 10
+    doc.para("This report was produced automatically by software. It is not a calibration certificate issued by an "
+             "accredited laboratory.", x0, W, "F1", 7.5, MUTE)
 
     pdf_path = os.fspath(pdf_path) if pdf_path else os.path.join(out_dir, "certificate.pdf")
     with open(pdf_path, "wb") as f:

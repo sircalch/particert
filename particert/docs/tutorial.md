@@ -125,12 +125,14 @@ particert.report("demo_out", "demo_images/")   # demo_out/report.html
 particert.certificate_pdf("demo_out")          # demo_out/certificate.pdf
 ```
 
-* `report.html` is one self-contained file: verdict, checks, the images with every
-  particle outlined (hover or click one to see why it was measured or left out),
-  the size distribution, the budget with the basis of every term, the
-  size-selection curve, warnings, and file hashes. It prints well (Ctrl+P).
-* `certificate.pdf` is a two-page A4 certificate with the same content for
-  archiving or attaching to a lab notebook or a paper's supporting information.
+* `report.html` is one self-contained file laid out as a measurement report:
+  item and method, result, the images with every detected object outlined
+  (point at one to see its measurements and why it was or was not measured),
+  the size distribution, the uncertainty budget with the basis of every
+  component, the validity checks, remarks, and the input-file hashes. It
+  prints on A4.
+* `certificate.pdf` holds the same report (without the images) for archiving
+  or for a paper's supporting information.
 
 ## 6. The same from Python
 

@@ -112,7 +112,9 @@ def test_certificate_pdf(sample, tmp_path):
     raw = pdf.read_bytes()
     assert raw.startswith(b"%PDF-1.4") and raw.rstrip().endswith(b"%%EOF")
     text = _pdf_text(pdf)
-    assert "CERTIFIED" in text and "NOT CERTIFIED" not in text
+    flat = " ".join(text.split())
+    assert "Certified: an uncertainty statement is issued." in flat and "Not certified" not in flat
+    assert "Test sample" in flat and f"{res.mean_nm:.2f}" in flat
     assert res.certificate["result_hash"] in text.replace("\n", "")
     for img in res.certificate["inputs"]:
         assert img["sha256"] in text.replace("\n", "").replace(" ", "")
@@ -127,6 +129,8 @@ def test_not_certified_outputs_state_the_reason(tmp_path):
     res = particert.analyze(d, out_dir=out, pixel_size_nm=2.0, bootstrap=200, save_masks=True)
     assert res.certificate["result"]["certified"] is False
     text = _pdf_text(particert.certificate_pdf(out))
-    assert "NOT" in text and "Too few particles" in text and "no interval claimed" in text
+    flat = " ".join(text.split())
+    assert "Not certified (too few particles): no uncertainty statement is issued." in flat
+    assert "fewer than 30 particles were measured" in flat and "not a result for the sample" in flat
     html = Path(particert.report(out, d)).read_text(encoding="utf-8")
     assert "too few particles" in html
