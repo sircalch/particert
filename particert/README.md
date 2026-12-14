@@ -230,6 +230,60 @@ slightly below the nominal 95 %. There is no OCR
 of burned-in scale bars and no `.dm3/.emd` reader yet. Particles smaller than
 about 3× the blur σ are not blur-corrected (a warning is shown).
 
+## Comparison with the standard ImageJ / Fiji workflow
+
+The usual way particle sizes are measured in papers: Fiji 2.x, threshold,
+Convert to Mask, Fill Holes, Watershed, Analyze Particles (edge particles
+excluded), result reported as mean ± 2·SEM. Two variants: *IJ-default*
+(Default threshold) and *IJ-otsu* (Gaussian blur σ = 1 px, Otsu threshold).
+Both ran on exactly the images PartiCert was evaluated on, with the same minimum
+area. Script: [`../validation/imagej_benchmark.py`](https://github.com/sircalch/particert/blob/main/validation/imagej_benchmark.py).
+
+**Synthetic images (true mean known, 40 samples per scenario).** Median error of
+the mean, and how often the stated interval contains the true mean:
+
+| scenario | PartiCert error | PartiCert coverage | IJ-default error | IJ-default coverage | IJ-otsu error | IJ-otsu coverage |
+|---|---|---|---|---|---|---|
+| clean, ~20 px | 2.0 % | 98 % | 2.1 % | 50 % | 2.0 % | 48 % |
+| blurry | 1.7 % | 100 % | 2.4 % | 45 % | 3.0 % | 32 % |
+| small, ~7 px | **1.5 %** | 100 % | 14.4 % | 0 % | 11.5 % | 0 % |
+| touching | 2.2 % | 98 % | 2.0 % | 28 % | 2.2 % | 22 % |
+| heavily overlapping | 2.9 % | 92 % | **1.3 %** | 48 % | 2.1 % | 32 % |
+| dark particles (TEM) | 1.7 % | 98 % | 1.7 % | 57 % | 1.8 % | 55 % |
+| polydisperse | 2.3 % | 92 % | 2.8 % | 78 % | 2.6 % | 78 % |
+| noisy, low contrast | **1.5 %** | 100 % | 54.6 % | 0 % | 1.9 % | 52 % |
+| one image | 1.7 % | 98 % | 1.6 % | 88 % | 1.4 % | 88 % |
+| ten sparse images | 1.6 % | 98 % | 62.3 % | 0 % | 1.9 % | 72 % |
+
+On clean images the means are equally accurate. PartiCert is much more accurate
+for small particles (the 50 % local edge and blur correction remove the
+digitisation bias) and never breaks down on noise, and its interval is honest;
+the ImageJ interval (mean ± 2·SEM) contains the truth 0–88 % of the time. In
+heavily overlapping fields ImageJ's mean is closer (PartiCert excludes more
+aggregates, and its wider U accounts for that).
+
+**Real SEM scans (153 expert-verified scans, Possart et al.).** Segmentation
+quality is about the same: instance F1 at IoU ≥ 0.5, median 0.67 (PartiCert),
+0.65 (IJ-otsu), 0.47 (IJ-default); PartiCert's F1 is higher on 64 of 147 scans.
+The means of PartiCert and IJ-otsu agree (median difference +0.5 %). Median
+processing time per scan: 0.03 s for the ImageJ segmentation alone (plus about
+4 s to start Fiji), 0.54 s for PartiCert's full analysis including the bootstrap,
+Monte Carlo and spike-in test.
+
+**Reference definition matters.** Both tools measure particles about 12 % smaller
+than the expert's traced outlines (median, plain area-equivalent diameter of the
+expert masks): the annotators traced the outer boundary, while both tools put
+the edge near half the contrast. Even when PartiCert measures the expert masks
+themselves, its 50 % local-contrast edge gives a 9 % smaller mean (IQR 4–18 %)
+on these small particles (median 24 px). The 87.5 % coverage in the previous
+section uses that PartiCert measurement of the expert masks as the reference,
+i.e. the same edge definition. Against the traced outlines as drawn, the
+certified intervals contain the expert mean in only 29 % of scans. The
+edge-criterion term in the budget (35–65 % of the contrast) does not cover an
+outer-boundary definition. Which edge is "true" depends on the measurand: if
+your reference method traces the outer boundary (e.g. manual tracing), PartiCert's
+result will be systematically smaller.
+
 ## Install and use
 
 Command line (Rust):
