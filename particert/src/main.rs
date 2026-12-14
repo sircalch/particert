@@ -48,6 +48,10 @@ enum Cmd {
         /// term (0 = off; 0.1 for agreement with manual tracing)
         #[arg(long, default_value_t = 0.0)]
         edge_level_u: f64,
+        /// Keep low-contrast objects even when they form a separate
+        /// population (background texture rejection off)
+        #[arg(long)]
+        no_texture_filter: bool,
         /// Rows to remove at the bottom (databar) if not detected automatically.
         #[arg(long, default_value_t = 0)]
         crop_bottom: usize,
@@ -116,6 +120,7 @@ fn main() {
         edge_level,
         edge_range,
         edge_level_u,
+        no_texture_filter,
         crop_bottom,
         bootstrap,
         seed,
@@ -145,6 +150,7 @@ fn main() {
             edge_level,
             edge_range,
             edge_level_u,
+            texture_filter: !no_texture_filter,
             crop_bottom,
             bootstrap,
             seed,

@@ -1,0 +1,4 @@
+measured objects_notexture cal: expert 4929 measured 7218  precision 0.346  recall 0.507  false pos 53.2 %  merged 3.4 %  missed 30.1 %
+measured objects_notexture val: expert 9803 measured 9137  precision 0.629  recall 0.586  false pos 22.4 %  merged 2.1 %  missed 26.6 %
+measured objects_texture cal: expert 4929 measured 3530  precision 0.708  recall 0.507  false pos 4.3 %  merged 3.4 %  missed 30.1 %
+measured objects_texture val: expert 9803 measured 7957  precision 0.722  recall 0.586  false pos 10.9 %  merged 2.1 %  missed 26.6 %

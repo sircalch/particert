@@ -42,6 +42,9 @@ pub struct Params {
     /// manual tracings. 0 = the edge level is part of the measurand's
     /// definition and adds no term.
     pub edge_level_u: f64,
+    /// Reject the low-contrast population as background texture when the
+    /// object contrasts form two clearly separate populations.
+    pub texture_filter: bool,
     pub crop_bottom: usize,
     pub bootstrap: usize,
     pub seed: u64,
@@ -89,6 +92,7 @@ impl Default for Params {
             edge_level: 0.5,
             edge_range: 0.15,
             edge_level_u: 0.0,
+            texture_filter: true,
             crop_bottom: 0,
             bootstrap: 2000,
             seed: 42,

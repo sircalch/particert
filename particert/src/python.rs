@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 #[pyfunction]
 #[pyo3(signature = (paths, out_dir=None, pixel_size_nm=None, polarity="auto", sigma=1.0,
-                    min_area_px=20, cal_rel_u=0.02, edge_level=0.5, edge_range=0.15, edge_level_u=0.0, crop_bottom=0,
+                    min_area_px=20, cal_rel_u=0.02, edge_level=0.5, edge_range=0.15, edge_level_u=0.0, texture_filter=true, crop_bottom=0,
                     bootstrap=2000, seed=42, target_rel=0.01, aggregate_solidity=0.95, fragment_ratio=0.15,
                     include_definitional=true, blur_correction=true, border_correction=true,
                     split_touching=true, neck_ratio=0.85, neck_range=0.10, save_masks=false,
@@ -23,6 +23,7 @@ fn analyze(
     edge_level: f64,
     edge_range: f64,
     edge_level_u: f64,
+    texture_filter: bool,
     crop_bottom: usize,
     bootstrap: usize,
     seed: u64,
@@ -50,6 +51,7 @@ fn analyze(
         edge_level,
         edge_range,
         edge_level_u,
+        texture_filter,
         crop_bottom,
         bootstrap,
         seed,

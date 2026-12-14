@@ -23,6 +23,7 @@ pub mod split;
 pub mod stats;
 #[cfg(test)]
 mod testutil;
+pub mod texture;
 
 #[cfg(feature = "python")]
 mod python;

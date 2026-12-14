@@ -329,6 +329,18 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         ));
     }
     let n_undet: usize = results.iter().map(|r| r.n_undetectable).sum();
+    let n_texture: usize = results.iter().map(|r| r.n_texture).sum();
+    if n_texture > 0 {
+        let (cut, d) = results
+            .iter()
+            .filter_map(|r| r.texture_split)
+            .fold((f64::NAN, f64::INFINITY), |(c, dd), (c2, d2)| {
+                (if c.is_nan() { c2 } else { c.max(c2) }, dd.min(d2))
+            });
+        warnings.push(format!(
+            "{n_texture} low-contrast objects were rejected as background texture: the object contrasts formed two separate populations (separation d' >= {d:.1}; contrast threshold up to {cut:.1} grey levels); disable with --no-texture-filter if the faint objects are particles"
+        ));
+    }
     if n_undet > 0 {
         warnings.push(format!(
             "{n_undet} detected objects were rejected as not distinguishable from background noise or texture (Rose criterion: contrast / noise x sqrt(area) < {})",
@@ -448,7 +460,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let params = json!({
         "pixel_size_nm_override": p.pixel_size_nm, "polarity": format!("{:?}", p.polarity),
         "gaussian_sigma_px": p.sigma, "min_area_px": p.min_area_px,
-        "calibration_relative_u": p.cal_rel_u, "edge_level": p.edge_level, "edge_level_u": p.edge_level_u, "edge_fraction_range": p.edge_range,
+        "calibration_relative_u": p.cal_rel_u, "edge_level": p.edge_level, "edge_level_u": p.edge_level_u, "texture_filter": p.texture_filter, "edge_fraction_range": p.edge_range,
         "crop_bottom_px": p.crop_bottom, "bootstrap_replicates": p.bootstrap, "seed": p.seed,
         "target_relative_sampling_u": p.target_rel, "aggregate_solidity": p.aggregate_solidity, "fragment_ratio": p.fragment_ratio,
         "include_definitional": p.include_definitional, "blur_correction": p.blur_correction, "border_correction": p.border_correction,
@@ -543,7 +555,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         },
         "unresolved_aggregates": {"object_fraction": agg_frac, "area_fraction": agg_area_frac,
                                   "max_area_fraction": MAX_UNRESOLVED_AREA_FRACTION, "exceeded": unresolved},
-        "excluded": {"touching_border": n_edge, "aggregates": n_agg, "fragments": n_frag, "undetectable": n_undet},
+        "excluded": {"touching_border": n_edge, "aggregates": n_agg, "fragments": n_frag, "undetectable": n_undet, "background_texture": n_texture},
         "resolution": {"effective_blur_sigma_px_median": bl.sigma_median_px,
                        "mean_blur_correction_nm": bl.mean_corr_nm,
                        "particles_not_blur_corrected": bl.n_uncorrected},

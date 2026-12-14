@@ -31,6 +31,10 @@ pub(crate) struct ImageResult {
     pub(crate) n_leaked: usize,
     /// Own-segmentation objects rejected by the Rose criterion.
     pub(crate) n_undetectable: usize,
+    /// Own-segmentation objects rejected as background texture, and the
+    /// (contrast threshold, d') of the split when one was found.
+    pub(crate) n_texture: usize,
+    pub(crate) texture_split: Option<(f64, f64)>,
     /// Per detected particle, one measurement per edge fraction.
     pub(crate) comps: Vec<Vec<Option<Particle>>>,
     /// Per particle: (effective blur sigma px, diameter correction px).
@@ -312,7 +316,8 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         (vec![f64::INFINITY; n + 1], 0.0)
     };
     let keep_pix = p.save_masks || (p.selection_test && clip.is_none());
-    let swept: Vec<Option<(Sweep, Option<Vec<usize>>)>> = (1..=n)
+    #[allow(clippy::type_complexity)]
+    let swept: Vec<Option<(Sweep, Option<Vec<usize>>, f64)>> = (1..=n)
         .into_par_iter()
         .filter(|&l| pix[l].len() >= min_area)
         .map(|l| {
@@ -332,12 +337,31 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
                     })
                 })
                 .collect();
-            Some((c, if keep_pix { r.nominal_pixels } else { None }))
+            let contrast = (r.peak - r.bg).abs() as f64;
+            Some((c, if keep_pix { r.nominal_pixels } else { None }, contrast))
         })
         .collect();
     let n_undetectable = swept.iter().filter(|s| s.is_none()).count();
-    let (comps, nominal_pix): (Vec<Sweep>, Vec<Option<Vec<usize>>>) =
-        swept.into_iter().flatten().unzip();
+    let swept: Vec<(Sweep, Option<Vec<usize>>, f64)> = swept.into_iter().flatten().collect();
+    // Background texture: split the contrasts of the measurable objects into
+    // two populations if they clearly form two (see texture.rs).
+    let texture_split = if clip.is_none() && p.texture_filter {
+        let contrasts: Vec<f64> = swept
+            .iter()
+            .filter(|(c, _, _)| c[NOMINAL].as_ref().is_some_and(|q| included(q, p)))
+            .map(|s| s.2)
+            .collect();
+        crate::texture::texture_split(&contrasts)
+    } else {
+        None
+    };
+    let before = swept.len();
+    let (comps, nominal_pix): (Vec<Sweep>, Vec<Option<Vec<usize>>>) = swept
+        .into_iter()
+        .filter(|s| texture_split.is_none_or(|(cut, _)| s.2 >= cut))
+        .map(|(c, px, _)| (c, px))
+        .unzip();
+    let n_texture = before - comps.len();
     let n_leaked = comps.iter().filter(|c| c[NOMINAL].is_none()).count();
 
     // Splitting sensitivity: re-segment with a stricter and a looser neck
@@ -399,6 +423,8 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         level_fg: fg,
         n_leaked,
         n_undetectable,
+        n_texture,
+        texture_split,
         comps,
         blur,
         nominal_pix,

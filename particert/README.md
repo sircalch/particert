@@ -46,6 +46,15 @@ Warnings:
    small, blurred particles are not biased. Objects that are not distinguishable from
    background noise or texture are rejected by the Rose criterion
    (contrast / σ_background × √area ≥ 5) and counted in `excluded.undetectable`.
+   A grainy substrate can still pass that test, because the grains themselves are
+   left out of the background estimate. When the contrasts of the detected objects
+   form two clearly separate populations (minimum-error split of log contrast,
+   separation d′ ≥ 5, faint group ≥ 10 objects and ≥ 20 % of them), the faint one
+   is rejected as background texture and counted in `excluded.background_texture`,
+   with a warning (`--no-texture-filter` keeps it). On the 153 expert scans this
+   raised the share of measured objects that are real particles from 0.35 to 0.71
+   (calibration half) and from 0.63 to 0.72 (held-out half) without losing any
+   ([`../validation/segmentation_errors.py`](https://github.com/sircalch/particert/blob/main/validation/segmentation_errors.py)).
 3. **Measures the blur from the data**: the contour is swept from 35 % to 65 % of
    the local contrast. For a Gaussian-blurred edge this gives the effective blur σ of
    every particle. It is used to correct the known inward shift of blurred convex
@@ -192,7 +201,7 @@ mean of the expert instances on every scan, with identical, default settings. Sc
 | | result |
 |---|---|
 | scans analysed | 147 of 153 (6 refused with an error: fewer than 2 measurable particles) |
-| certified | 56 (38 %); the rest withheld (reasons overlap: 33 mostly unresolved aggregates, 34 size-selective capture, 1 incomplete budget, the others < 30 particles) |
+| certified | 56 (38 %); the rest withheld (reasons overlap: 27 mostly unresolved aggregates, 28 size-selective capture, 1 incomplete budget, the others < 30 particles) |
 | expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **49 / 56 = 87.5 %** (median difference +0.3 %, IQR −4.8 … +3.4 %); 53 / 65 = 82 % before the unresolved-aggregate rule |
 | particles per scan, own / expert (certified) | median 0.90 |
 | matched particles (IoU ≥ 0.5) | 8289; own ECD / expert ECD median 0.86 (−2.3 px) |
@@ -263,8 +272,8 @@ heavily overlapping fields ImageJ's mean is closer (PartiCert excludes more
 aggregates, and its wider U accounts for that).
 
 **Real SEM scans (153 expert-verified scans, Possart et al.).** Segmentation
-quality is about the same: instance F1 at IoU ≥ 0.5, median 0.67 (PartiCert),
-0.65 (IJ-otsu), 0.47 (IJ-default); PartiCert's F1 is higher on 64 of 147 scans.
+quality is about the same: instance F1 at IoU ≥ 0.5, median 0.69 (PartiCert),
+0.65 (IJ-otsu), 0.47 (IJ-default); PartiCert's F1 is higher on 68 of 147 scans.
 The means of PartiCert and IJ-otsu agree (median difference +0.5 %). Median
 processing time per scan: 0.03 s for the ImageJ segmentation alone (plus about
 4 s to start Fiji), 0.54 s for PartiCert's full analysis including the bootstrap,
@@ -308,20 +317,20 @@ against the plain mean ECD of the traced expert instances:
 
 | half | setting | median error | certified | interval contains the traced mean |
 |---|---|---|---|---|
-| calibration (68 scans) | 0.5 (default) | −15.2 % | 22 | 6 / 22 = 27 % |
-| | 0.2 ± 0 | +2.7 % | 14 | 7 / 14 = 50 % |
-| | 0.2 ± 0.1 | +2.7 % | 14 | 11 / 14 = 79 % |
-| **validation (85 scans, held out)** | 0.5 (default) | −10.6 % | 34 | 10 / 34 = 29 % |
-| | 0.2 ± 0 | −0.2 % | 19 | 9 / 19 = 47 % |
-| | **0.2 ± 0.1** | **−0.2 %** | 19 | **18 / 19 = 95 %** |
+| calibration (68 scans) | 0.5 (default) | −14.2 % | 22 | 6 / 22 = 27 % |
+| | 0.2 ± 0 | +2.9 % | 14 | 7 / 14 = 50 % |
+| | 0.2 ± 0.1 | +2.9 % | 14 | 11 / 14 = 79 % |
+| **validation (85 scans, held out)** | 0.5 (default) | −10.2 % | 34 | 10 / 34 = 29 % |
+| | 0.2 ± 0 | +0.4 % | 20 | 10 / 20 = 50 % |
+| | **0.2 ± 0.1** | **+0.4 %** | 20 | **19 / 20 = 95 %** |
 
-Pooled over both halves, 29 of 33 certified intervals (88 %) contain the traced
-mean; the samples are small (95 % binomial interval for 18/19: 74–100 %). The
+Pooled over both halves, 30 of 34 certified intervals (88 %) contain the traced
+mean; the samples are small (95 % binomial interval for 19/20: 75–100 %). The
 level 0.2 removes the bias; the edge-definition term is what makes the interval
 honest, because most of the remaining misses happen on scans the annotator traced
 at an unusual level (e.g. 0.31–0.45), where PartiCert's segmentation agrees with
 the expert almost perfectly (F1 0.93–1.00). Fewer results are certified at 0.2
-than at 0.5 (33 vs 56 of the analysed scans).
+than at 0.5 (34 vs 56 of the analysed scans).
 
 Keep the default 0.5 when you report a size defined by the half-contrast edge
 (comparable across microscopes and blur); use 0.2 ± 0.1 when your result must be
