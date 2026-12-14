@@ -148,5 +148,61 @@ def measured_precision(work: Path, tag: str, extra=()):
     return out
 
 
+
+def fates(work: Path, tag: str):
+    """What happened to every expert particle in the PartiCert run pc_runs{tag}."""
+    import csv
+    from imagej_benchmark import clean
+    tot, sizes, ratio = {}, {}, {}
+    for d in sorted((work / f"pc_runs{tag}").iterdir()):
+        o = d / "o"
+        lp = o / f"{d.name}_labels.tif"
+        if not lp.exists():
+            continue
+        lab = tifffile.imread(lp).astype(np.int64)
+        ref = clean(tifffile.imread(work / "expert" / f"{d.name}.expert.tif"))
+        h = min(lab.shape[0], ref.shape[0])
+        lab, ref = lab[:h], ref[:h]
+        st = {}
+        for r in csv.DictReader(open(o / "particles.csv", encoding="utf-8")):
+            st[int(r["label"])] = ("measured" if r["included"] == "true" else "border" if r["touches_border"] == "true"
+                                   else "aggregate" if r["aggregate"] == "true" else "fragment" if r["fragment"] == "true"
+                                   else "excluded (other)")
+        rf, lf = ref.ravel(), lab.ravel()
+        nr, nl = rf.max() + 1, lf.max() + 1
+        ar, al = np.bincount(rf, minlength=nr), np.bincount(lf, minlength=nl)
+        m = (rf > 0) & (lf > 0)
+        pairs, inter = np.unique(rf[m] * nl + lf[m], return_counts=True)
+        best = {}
+        for p, n in zip(pairs, inter):
+            i, j = p // nl, p % nl
+            iou = n / (ar[i] + al[j] - n)
+            if i not in best or iou > best[i][1]:
+                best[i] = (j, iou, n / ar[i])
+        c = tot.setdefault(half(d.name), Counter())
+        for i in range(1, nr):
+            if ar[i] == 0:
+                continue
+            j, iou, cov = best.get(i, (0, 0, 0))
+            if j == 0 or cov < 0.2:
+                k = "not detected"
+            else:
+                k = f"{st.get(j, 'rejected (Rose/texture/min area)')}, IoU {'>=' if iou >= 0.5 else '<'} 0.5"
+            c[k] += 1
+            sizes.setdefault(k, []).append(2 * np.sqrt(ar[i] / np.pi))
+            if k.startswith("measured"):
+                ratio.setdefault(half(d.name), []).append(np.sqrt(al[j] / ar[i]))
+    out = []
+    for h, c in sorted(tot.items()):
+        n = sum(c.values())
+        rr = np.array(ratio.get(h, [np.nan]))
+        out.append(f"expert particles{tag} {h}: {n}; measured/traced ECD of measured matches: median "
+                   f"{np.median(rr):.3f}, IQR {np.percentile(rr, 25):.3f}..{np.percentile(rr, 75):.3f}")
+        out += [f"   {k:42s} {v:6d} {100 * v / n:5.1f} %  traced ECD median {np.median(sizes[k]):.0f} px"
+                for k, v in c.most_common()]
+    print("\n".join(out))
+    return out
+
+
 if __name__ == "__main__":
     main()

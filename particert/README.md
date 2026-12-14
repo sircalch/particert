@@ -55,6 +55,13 @@ Warnings:
    raised the share of measured objects that are real particles from 0.35 to 0.71
    (calibration half) and from 0.63 to 0.72 (held-out half) without losing any
    ([`../validation/segmentation_errors.py`](https://github.com/sircalch/particert/blob/main/validation/segmentation_errors.py)).
+   Each contour grows only inside its object's **zone of influence** (the pixels
+   nearer to it than to any other detected object). In a crowded, blurred field
+   the gaps between particles are brighter than a low edge level, and a contour
+   at, say, 20 % would otherwise run from particle to particle out of its window
+   and be lost; with zones it stops at the midline to the neighbour, where a
+   person tracing touching particles draws it. A contour pressed against its zone
+   along more than 80 % of its perimeter is not an edge and is discarded.
 3. **Measures the blur from the data**: the contour is swept from 35 % to 65 % of
    the local contrast. For a Gaussian-blurred edge this gives the effective blur σ of
    every particle. It is used to correct the known inward shift of blurred convex
@@ -160,11 +167,11 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
 
 | | PartiCert segmentation + selection test | expert masks + PartiCert budget |
 |---|---|---|
-| particles measured / expert | 901 / 5581 | 5382 / 5581 |
-| pooled result (expert 178.6 nm) | **not certified** (mostly unresolved aggregates: 64 % of the foreground area not measured); no interval claimed | 194.8 ± 18.3 nm |
+| particles measured / expert | 1672 / 5581 (901 before zones of influence) | 5382 / 5581 |
+| pooled result (expert 178.6 nm) | **not certified** (mostly unresolved aggregates: 50 % of the foreground area not measured); mean of the measured particles 216.2 nm, no interval claimed | 194.8 ± 18.3 nm |
 | certified images | **0 of 40** (v0.2.1: 8 certified, 3 of them wrong) | 38 of 40 |
-| expert mean inside the stated result, per image | 34 images: no interval claimed; 4 of the 6 stated ranges | 100 % |
-| per-particle ECD vs expert (median) | +3.4 % (r = 0.64) | +7.5 % (r = 0.98) |
+| expert mean inside the stated result, per image | 19 images: no interval claimed; 17 of the 21 stated ranges | 100 % |
+| per-particle ECD vs expert (median) | +2.7 % (r = 0.65) | +7.5 % (r = 0.98) |
 | dominant source | selection bias | diameter definition |
 
 * **Size-selection bias with PartiCert's own segmentation in dense agglomerates.**
@@ -178,8 +185,10 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
   is (spikes are cleaner than real particles), so the capture-weighted mean is not
   used as a correction, and a stated range can still miss (before the
   unresolved-aggregate rule the pooled range ended 1.6 % above the expert mean).
-  Now 64 % of the detected foreground area lies in aggregates PartiCert could not
-  separate, so it states no interval for the population at all, and no single
+  Zones of influence (see *How it works*) nearly doubled the particles measured
+  (901 → 1672) and brought the mean of the measured particles from +35 % to +21 %
+  of the expert's, but 50 % of the detected foreground area still lies in
+  aggregates PartiCert could not separate, so it states no interval for the population at all, and no single
   image is certified (v0.2.1 certified 8, and 3 of them missed). For dense
   agglomerates use `--masks` with a better segmentation (e.g. a neural network):
   with the expert's masks the expert mean is inside ± U in every image.
@@ -200,10 +209,10 @@ mean of the expert instances on every scan, with identical, default settings. Sc
 
 | | result |
 |---|---|
-| scans analysed | 147 of 153 (6 refused with an error: fewer than 2 measurable particles) |
-| certified | 56 (38 %); the rest withheld (reasons overlap: 27 mostly unresolved aggregates, 28 size-selective capture, 1 incomplete budget, the others < 30 particles) |
-| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **49 / 56 = 87.5 %** (median difference +0.3 %, IQR −4.8 … +3.4 %); 53 / 65 = 82 % before the unresolved-aggregate rule |
-| particles per scan, own / expert (certified) | median 0.90 |
+| scans analysed | 146 of 153 (7 refused with an error: fewer than 2 measurable particles) |
+| certified | 58 (40 %); the rest withheld (reasons overlap: 22 mostly unresolved aggregates, 29 size-selective capture, the others < 30 particles) |
+| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **50 / 58 = 86 %** (median difference −0.1 %, IQR −4.6 … +3.3 %); 53 / 65 = 82 % before the unresolved-aggregate rule |
+| particles per scan, own / expert (certified) | median 0.93 |
 | matched particles (IoU ≥ 0.5) | 8289; own ECD / expert ECD median 0.86 (−2.3 px) |
 
 ![PartiCert's own segmentation vs the expert masks on 153 SEM scans](https://raw.githubusercontent.com/sircalch/particert/main/validation/figures/fig3_expert_set.png)
@@ -271,9 +280,12 @@ the ImageJ interval (mean ± 2·SEM) contains the truth 0–88 % of the time. In
 heavily overlapping fields ImageJ's mean is closer (PartiCert excludes more
 aggregates, and its wider U accounts for that).
 
-**Real SEM scans (153 expert-verified scans, Possart et al.).** Segmentation
-quality is about the same: instance F1 at IoU ≥ 0.5, median 0.69 (PartiCert),
-0.65 (IJ-otsu), 0.47 (IJ-default); PartiCert's F1 is higher on 68 of 147 scans.
+**Real SEM scans (153 expert-verified scans, Possart et al.).** Instance F1 at
+IoU ≥ 0.5 against the traced outlines, median: 0.65 (IJ-otsu), 0.47 (IJ-default),
+0.67 (PartiCert, default 50 % edge; higher than IJ-otsu on 57 of 146 scans) and
+**0.79 (PartiCert with `--edge-level 0.2`, the level the annotator traced; higher
+on 85 of 146)**. ImageJ's global threshold has no equivalent setting: lowering
+it merges neighbouring particles.
 The means of PartiCert and IJ-otsu agree (median difference +0.5 %). Median
 processing time per scan: 0.03 s for the ImageJ segmentation alone (plus about
 4 s to start Fiji), 0.54 s for PartiCert's full analysis including the bootstrap,
@@ -281,7 +293,7 @@ Monte Carlo and spike-in test.
 
 **Reference definition matters.** Both tools measure particles about 12 % smaller
 than the expert's traced outlines (median, plain area-equivalent diameter of the
-expert masks). The 87.5 % coverage in the previous section uses PartiCert's own
+expert masks). The 86 % coverage in the previous section uses PartiCert's own
 measurement of the expert masks as the reference, i.e. the same 50 % edge;
 against the traced outlines as drawn, the default certified intervals contain the
 expert mean in only 29 % of scans. The next section explains why and what to do.
@@ -317,20 +329,21 @@ against the plain mean ECD of the traced expert instances:
 
 | half | setting | median error | certified | interval contains the traced mean |
 |---|---|---|---|---|
-| calibration (68 scans) | 0.5 (default) | −14.2 % | 22 | 6 / 22 = 27 % |
-| | 0.2 ± 0 | +2.9 % | 14 | 7 / 14 = 50 % |
-| | 0.2 ± 0.1 | +2.9 % | 14 | 11 / 14 = 79 % |
-| **validation (85 scans, held out)** | 0.5 (default) | −10.2 % | 34 | 10 / 34 = 29 % |
-| | 0.2 ± 0 | +0.4 % | 20 | 10 / 20 = 50 % |
-| | **0.2 ± 0.1** | **+0.4 %** | 20 | **19 / 20 = 95 %** |
+| calibration (68 scans) | 0.5 (default) | −14.8 % | 23 | 6 / 23 = 26 % |
+| | 0.2 ± 0 | −0.2 % | 18 | 10 / 18 = 56 % |
+| | 0.2 ± 0.1 | −0.2 % | 18 | 16 / 18 = 89 % |
+| **validation (85 scans, held out)** | 0.5 (default) | −10.8 % | 35 | 11 / 35 = 31 % |
+| | 0.2 ± 0 | +0.1 % | 26 | 18 / 26 = 69 % |
+| | **0.2 ± 0.1** | **+0.1 %** | 26 | **26 / 26 = 100 %** |
 
-Pooled over both halves, 30 of 34 certified intervals (88 %) contain the traced
-mean; the samples are small (95 % binomial interval for 19/20: 75–100 %). The
+Pooled over both halves, 42 of 44 certified intervals (95 %) contain the traced
+mean; the samples are small (95 % binomial interval for 26/26: 87–100 %). The
 level 0.2 removes the bias; the edge-definition term is what makes the interval
 honest, because most of the remaining misses happen on scans the annotator traced
 at an unusual level (e.g. 0.31–0.45), where PartiCert's segmentation agrees with
 the expert almost perfectly (F1 0.93–1.00). Fewer results are certified at 0.2
-than at 0.5 (34 vs 56 of the analysed scans).
+than at 0.5 (44 vs 58 of the analysed scans). On the held-out half, 62 % of
+the scans are within 10 % of the traced mean at 0.2 (44 % at 0.5).
 
 Keep the default 0.5 when you report a size defined by the half-contrast edge
 (comparable across microscopes and blur); use 0.2 ± 0.1 when your result must be

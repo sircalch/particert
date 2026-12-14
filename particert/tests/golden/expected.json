@@ -145,29 +145,29 @@
   },
   "touching_pairs_4img": {
     "budget": {
-      "blur_correction": 0.10769889848535234,
-      "border_exclusion": 0.0058965807310707155,
-      "calibration": 0.7278449631333466,
-      "diameter_definition": 0.2842011508250667,
-      "edge_criterion": 0.02739868785925617,
+      "blur_correction": 0.09995565267095956,
+      "border_exclusion": 0.0058895620964547705,
+      "calibration": 0.7273080090614356,
+      "diameter_definition": 0.28420115082506464,
+      "edge_criterion": 0.01925488060220795,
       "particle_splitting": 0.005578364790530057,
-      "sampling": 0.2158220730657903,
-      "selection_bias": 0.10424750367517145,
-      "touching_particles": 0.018232635639240387
+      "sampling": 0.21769403323788628,
+      "selection_bias": 0.1149191014635773,
+      "touching_particles": 0.018431754864929487
     },
     "budget_complete": true,
-    "capture_ratio": 1.2667384019879282,
+    "capture_ratio": 1.2964947464741492,
     "certified": true,
-    "combined_standard_uncertainty_nm": 0.8250596047471781,
+    "combined_standard_uncertainty_nm": 0.825294943504734,
     "coverage_factor": 2.0,
     "dominant_source": "calibration",
-    "expanded_uncertainty_nm": 1.6501192094943562,
+    "expanded_uncertainty_nm": 1.650589887009468,
     "mc_interval_95_nm": [
-      34.775382238643346,
-      38.01284161360834
+      34.746411633771906,
+      37.97936189554459
     ],
     "mc_interval_covered": true,
-    "mean_ecd_nm": 36.39224815666733,
+    "mean_ecd_nm": 36.36540045307178,
     "n_particles": 98,
     "size_selective": false,
     "true_mean_ecd_nm": 36.35018553448436

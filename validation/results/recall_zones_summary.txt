@@ -1,0 +1,44 @@
+measured objects_zones05 cal: expert 4922 measured 3841  precision 0.668  recall 0.522  false pos 8.7 %  merged 4.2 %  missed 27.4 %
+measured objects_zones05 val: expert 9803 measured 8652  precision 0.679  recall 0.599  false pos 14.5 %  merged 2.9 %  missed 23.7 %
+expert particles_zones05 cal: 4922; measured/traced ECD of measured matches: median 0.802, IQR 0.719..0.897
+   measured, IoU >= 0.5                         2567  52.2 %  traced ECD median 17 px
+   measured, IoU < 0.5                           990  20.1 %  traced ECD median 15 px
+   aggregate, IoU < 0.5                          535  10.9 %  traced ECD median 17 px
+   not detected                                  307   6.2 %  traced ECD median 11 px
+   aggregate, IoU >= 0.5                         247   5.0 %  traced ECD median 28 px
+   fragment, IoU >= 0.5                          125   2.5 %  traced ECD median 17 px
+   border, IoU < 0.5                             109   2.2 %  traced ECD median 15 px
+   fragment, IoU < 0.5                            40   0.8 %  traced ECD median 16 px
+   border, IoU >= 0.5                              2   0.0 %  traced ECD median 55 px
+expert particles_zones05 val: 9812; measured/traced ECD of measured matches: median 0.842, IQR 0.737..0.925
+   measured, IoU >= 0.5                         5871  59.8 %  traced ECD median 17 px
+   measured, IoU < 0.5                          1577  16.1 %  traced ECD median 15 px
+   aggregate, IoU < 0.5                          890   9.1 %  traced ECD median 17 px
+   not detected                                  675   6.9 %  traced ECD median 11 px
+   aggregate, IoU >= 0.5                         344   3.5 %  traced ECD median 28 px
+   border, IoU < 0.5                             200   2.0 %  traced ECD median 15 px
+   fragment, IoU >= 0.5                          145   1.5 %  traced ECD median 17 px
+   fragment, IoU < 0.5                            95   1.0 %  traced ECD median 16 px
+   border, IoU >= 0.5                             15   0.2 %  traced ECD median 55 px
+measured objects_zones02 cal: expert 4922 measured 3326  precision 0.898  recall 0.607  false pos 4.9 %  merged 5.2 %  missed 32.5 %
+measured objects_zones02 val: expert 9803 measured 7197  precision 0.895  recall 0.657  false pos 6.5 %  merged 3.8 %  missed 28.9 %
+expert particles_zones02 cal: 4922; measured/traced ECD of measured matches: median 0.956, IQR 0.903..1.010
+   measured, IoU >= 0.5                         2986  60.7 %  traced ECD median 16 px
+   aggregate, IoU < 0.5                          614  12.5 %  traced ECD median 17 px
+   aggregate, IoU >= 0.5                         366   7.4 %  traced ECD median 26 px
+   not detected                                  358   7.3 %  traced ECD median 14 px
+   measured, IoU < 0.5                           306   6.2 %  traced ECD median 12 px
+   fragment, IoU >= 0.5                          132   2.7 %  traced ECD median 17 px
+   border, IoU < 0.5                             116   2.4 %  traced ECD median 16 px
+   fragment, IoU < 0.5                            25   0.5 %  traced ECD median 17 px
+   border, IoU >= 0.5                             19   0.4 %  traced ECD median 24 px
+expert particles_zones02 val: 9812; measured/traced ECD of measured matches: median 0.990, IQR 0.916..1.052
+   measured, IoU >= 0.5                         6444  65.7 %  traced ECD median 16 px
+   not detected                                  922   9.4 %  traced ECD median 14 px
+   aggregate, IoU < 0.5                          815   8.3 %  traced ECD median 17 px
+   aggregate, IoU >= 0.5                         705   7.2 %  traced ECD median 26 px
+   measured, IoU < 0.5                           480   4.9 %  traced ECD median 12 px
+   border, IoU < 0.5                             190   1.9 %  traced ECD median 16 px
+   fragment, IoU >= 0.5                          167   1.7 %  traced ECD median 17 px
+   fragment, IoU < 0.5                            47   0.5 %  traced ECD median 17 px
+   border, IoU >= 0.5                             42   0.4 %  traced ECD median 24 px

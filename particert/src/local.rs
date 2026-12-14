@@ -23,6 +23,47 @@ fn quantile(mut v: Vec<f32>, q: f64) -> f32 {
 /// is at least 5.
 pub const ROSE_K: f64 = 5.0;
 
+/// Largest fraction of a contour's perimeter that may lie on the boundary of
+/// its zone of influence; beyond it the contour is taken as not defined.
+/// Chosen on the calibration half of the expert scans (at edge level 0.2,
+/// 0.8 and no limit gave the same recall and diameters; 0.5 lost 10 % of
+/// the particles).
+pub const MAX_ZONE_CONTACT: f64 = 0.8;
+
+/// Nearest-object map of a window (8-connected breadth-first growth from all
+/// labelled pixels of the window), indexed like the window.
+fn zones(labels: &[u32], w: usize, bx0: usize, by0: usize, bx1: usize, by1: usize) -> Vec<u32> {
+    let (bw, bh) = (bx1 - bx0 + 1, by1 - by0 + 1);
+    let mut z = vec![0u32; bw * bh];
+    let mut q = std::collections::VecDeque::new();
+    for y in 0..bh {
+        for x in 0..bw {
+            let l = labels[(by0 + y) * w + bx0 + x];
+            if l != 0 {
+                z[y * bw + x] = l;
+                q.push_back(y * bw + x);
+            }
+        }
+    }
+    while let Some(k) = q.pop_front() {
+        let (x, y) = ((k % bw) as i64, (k / bw) as i64);
+        for dy in -1..=1i64 {
+            for dx in -1..=1i64 {
+                let (nx, ny) = (x + dx, y + dy);
+                if nx < 0 || ny < 0 || nx >= bw as i64 || ny >= bh as i64 {
+                    continue;
+                }
+                let nk = ny as usize * bw + nx as usize;
+                if z[nk] == 0 {
+                    z[nk] = z[k];
+                    q.push_back(nk);
+                }
+            }
+        }
+    }
+    z
+}
+
 pub struct LocalResult {
     /// One entry per edge fraction; None when the contour leaked into the
     /// background (threshold not separable locally).
@@ -132,6 +173,14 @@ pub fn local_sweep(
         .unwrap();
 
     let in_box = |x: usize, y: usize| x >= bx0 && x <= bx1 && y >= by0 && y <= by1;
+    // Zones of influence (own segmentation): every window pixel belongs to
+    // the nearest detected object (8-connected distance). A contour may only
+    // grow inside its own zone, so at a low edge level the contour of a
+    // particle stops at the midline to its neighbours instead of running
+    // through the blurred gaps of a crowded field.
+    let zone: Option<Vec<u32>> = clip_px
+        .is_none()
+        .then(|| zones(labels, w, bx0, by0, bx1, by1));
     // Optional clip: growth limited to the given particle dilated by k px
     // (external segmentations, where thin background lines separate
     // touching particles and would otherwise let the contour run away).
@@ -190,6 +239,11 @@ pub fn local_sweep(
                         if !(labels[j] == 0 || labels[j] == lab) || !pass(img.data[j]) {
                             continue;
                         }
+                        if let Some(z) = &zone {
+                            if in_box(nx, ny) && z[(ny - by0) * bw + (nx - bx0)] != lab {
+                                continue;
+                            }
+                        }
                         if let Some(a) = &allowed {
                             if !in_box(nx, ny) || !a[(ny - by0) * bw + (nx - bx0)] {
                                 continue;
@@ -246,10 +300,46 @@ pub fn local_sweep(
             for k in 0..bw * bh {
                 if !mask[k] && !outside[k] {
                     let j = (by0 + k / bw) * w + bx0 + k % bw;
-                    if labels[j] == 0 || labels[j] == lab {
+                    if (labels[j] == 0 || labels[j] == lab)
+                        && zone.as_ref().is_none_or(|z| z[k] == lab)
+                    {
                         mask[k] = true;
                         list.push(j);
                     }
+                }
+            }
+            // A contour pressed against the zone boundary along most of its
+            // perimeter is the zone, not an edge: treat it as not defined.
+            if let Some(z) = &zone {
+                let (mut nb, mut nc) = (0usize, 0usize);
+                for k in 0..bw * bh {
+                    if !mask[k] {
+                        continue;
+                    }
+                    let (x, y) = (k % bw, k / bw);
+                    let mut nbrs = Vec::with_capacity(4);
+                    if x > 0 {
+                        nbrs.push(k - 1);
+                    }
+                    if x + 1 < bw {
+                        nbrs.push(k + 1);
+                    }
+                    if y > 0 {
+                        nbrs.push(k - bw);
+                    }
+                    if y + 1 < bh {
+                        nbrs.push(k + bw);
+                    }
+                    let outside: Vec<usize> = nbrs.into_iter().filter(|&kk| !mask[kk]).collect();
+                    if !outside.is_empty() {
+                        nb += 1;
+                        if outside.iter().any(|&kk| z[kk] != lab) {
+                            nc += 1;
+                        }
+                    }
+                }
+                if nb > 0 && nc as f64 > MAX_ZONE_CONTACT * nb as f64 {
+                    return None;
                 }
             }
             let q = measure_region(&list, w, h, lab, |j| {
@@ -338,5 +428,49 @@ mod rose_tests {
         assert!(local_sweep(&img, &lab, 1, &pix, true, &[0.5], 100.0, None).rose > 20.0);
         let (img, lab, pix) = noisy(3.0, 2.0, 2);
         assert!(local_sweep(&img, &lab, 1, &pix, true, &[0.5], 100.0, None).rose < ROSE_K);
+    }
+}
+
+#[cfg(test)]
+mod zone_tests {
+    use super::*;
+    use crate::segment::{gaussian_blur, label, mask};
+
+    /// A blurred disk (r 8 px) 5 px from a long bright bar that runs past
+    /// the disk's window. The gap and the bar's halo are brighter than 20 %
+    /// of the contrast, so without zones the 20 % contour runs along the
+    /// halo out of the window and is lost.
+    fn disk_and_bar(sigma: f32) -> (GrayImage, Vec<u32>, u32, Vec<usize>) {
+        let (w, h) = (100, 100);
+        let data: Vec<f32> = (0..w * h)
+            .map(|k| {
+                let (x, y) = ((k % w) as f64, (k / w) as f64);
+                let disk = (x - 30.0).powi(2) + (y - 50.0).powi(2) <= 64.0;
+                let bar = (43.0..=53.0).contains(&x);
+                if disk || bar {
+                    200.0
+                } else {
+                    20.0
+                }
+            })
+            .collect();
+        let img = gaussian_blur(&GrayImage { w, h, data }, sigma);
+        let (lab, n) = label(&mask(&img.data, 110.0, true), w, h);
+        assert_eq!(n, 2);
+        let l = lab[50 * w + 30];
+        let pix = (0..w * h).filter(|&i| lab[i] == l).collect();
+        (img, lab, l, pix)
+    }
+
+    #[test]
+    fn low_edge_contour_stops_at_the_neighbour_zone() {
+        let (img, lab, l, pix) = disk_and_bar(3.0);
+        let r = local_sweep(&img, &lab, l, &pix, true, &[0.2, 0.5], 20.0, None);
+        let q = r.per_fraction[0].as_ref().expect("20 % contour leaked");
+        let q5 = r.per_fraction[1].as_ref().unwrap();
+        // Outside the 50 % edge, and not past the midline to the bar
+        // (x = 40.5, i.e. at most ~10.5 px from the centre).
+        assert!(q.ecd_px > q5.ecd_px, "{} vs {}", q.ecd_px, q5.ecd_px);
+        assert!(q.ecd_px < 21.0, "{}", q.ecd_px);
     }
 }

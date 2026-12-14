@@ -343,14 +343,14 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         .collect();
     let n_undetectable = swept.iter().filter(|s| s.is_none()).count();
     let swept: Vec<(Sweep, Option<Vec<usize>>, f64)> = swept.into_iter().flatten().collect();
-    // Background texture: split the contrasts of the measurable objects into
-    // two populations if they clearly form two (see texture.rs).
+    // Background texture: split the contrasts of all detected objects into
+    // two populations if they clearly form two (see texture.rs). The contrast
+    // does not depend on the edge level, and every object enters, so the
+    // split is the same at any edge level and for aggregates and isolated
+    // particles alike (a split estimated on a small subset, e.g. the few
+    // isolated objects of a crowded field, would not represent the rest).
     let texture_split = if clip.is_none() && p.texture_filter {
-        let contrasts: Vec<f64> = swept
-            .iter()
-            .filter(|(c, _, _)| c[NOMINAL].as_ref().is_some_and(|q| included(q, p)))
-            .map(|s| s.2)
-            .collect();
+        let contrasts: Vec<f64> = swept.iter().map(|s| s.2).collect();
         crate::texture::texture_split(&contrasts)
     } else {
         None
