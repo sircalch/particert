@@ -15,9 +15,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Analyse TIFF images (files or folders) of one sample.
+    /// Analyse TIFF or Gatan .dm3/.dm4 images (files or folders) of one sample.
     Analyze {
-        /// TIFF files or folders containing them.
+        /// TIFF or .dm3/.dm4 files, or folders containing them.
         #[arg(required = true)]
         inputs: Vec<PathBuf>,
         /// Output folder for certificate.json, particles.csv and summary.txt.

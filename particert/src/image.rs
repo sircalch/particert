@@ -210,7 +210,10 @@ pub fn collect_paths(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
                 .filter(|q| {
                     q.extension()
                         .map(|e| {
-                            matches!(e.to_string_lossy().to_lowercase().as_str(), "tif" | "tiff")
+                            matches!(
+                                e.to_string_lossy().to_lowercase().as_str(),
+                                "tif" | "tiff" | "dm3" | "dm4"
+                            )
                         })
                         .unwrap_or(false)
                 })

@@ -1,4 +1,5 @@
-//! TIFF loading with pixel-size metadata (FEI/Thermo, Zeiss, ImageJ).
+//! Image loading with pixel-size metadata: TIFF (FEI/Thermo, Zeiss, ImageJ)
+//! and Gatan DigitalMicrograph .dm3/.dm4.
 
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
@@ -230,12 +231,23 @@ pub fn parse_imagej(desc: &str, xres: f64) -> Option<f64> {
     to_nm(1.0 / xres, unit)
 }
 
+/// Gatan DigitalMicrograph file, by extension.
+pub fn is_dm(path: &Path) -> bool {
+    path.extension()
+        .map(|e| matches!(e.to_string_lossy().to_lowercase().as_str(), "dm3" | "dm4"))
+        .unwrap_or(false)
+}
+
+/// Load a TIFF, or a .dm3/.dm4 file (see [`crate::dm`]).
 pub fn load_tiff(
     path: &Path,
     crop_bottom: usize,
     detect_databar: bool,
 ) -> Result<LoadedImage, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if is_dm(path) {
+        return crate::dm::decode_dm(&bytes, path, crop_bottom);
+    }
     decode_tiff(&bytes, path, crop_bottom, detect_databar)
 }
 

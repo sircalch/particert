@@ -174,7 +174,8 @@ particert analyze my_sample/ --out my_result
 ```
 
 * **Scale**: read from FEI/Thermo (`PixelWidth`), Zeiss SmartSEM (`Image Pixel
-  Size`) and ImageJ-calibrated TIFFs. If you also pass `--pixel-size-nm` and it
+  Size`), ImageJ-calibrated TIFFs and Gatan `.dm3`/`.dm4` files (no
+  conversion needed; folders are searched for all four extensions). If you also pass `--pixel-size-nm` and it
   disagrees with the metadata, the calibration uncertainty is enlarged.
   The default relative calibration uncertainty is 2 % (`--cal-rel-u`); use your
   instrument's value if you know it.

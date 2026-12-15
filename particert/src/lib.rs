@@ -8,6 +8,7 @@
 
 pub mod analysis;
 mod budget;
+pub mod dm;
 #[cfg(test)]
 mod golden;
 mod image;

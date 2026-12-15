@@ -33,7 +33,10 @@ Warnings:
 ## What it does
 
 1. **Reads the scale from the file**: FEI/Thermo (`PixelWidth`), Zeiss SmartSEM
-   (`Image Pixel Size`, including Zeiss palette TIFFs) and ImageJ-calibrated TIFFs.
+   (`Image Pixel Size`, including Zeiss palette TIFFs), ImageJ-calibrated TIFFs and
+   Gatan DigitalMicrograph `.dm3`/`.dm4` files (image and calibration read directly;
+   checked against the rosettasciio reader on 29 test files: identical pixels and
+   pixel sizes; complex images, spectra and stacks are refused).
    It removes the instrument databar automatically (from FEI metadata or by detecting
    the dark band). You can also give the pixel size by hand; if it disagrees with the
    metadata, the calibration uncertainty is enlarged.
