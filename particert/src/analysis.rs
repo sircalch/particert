@@ -1092,4 +1092,83 @@ mod tests {
         assert!(notes.contains("threshold re-estimated"), "{notes}");
         std::fs::remove_dir_all(&d).ok();
     }
+
+    #[test]
+    fn splitting_term_ignores_rejected_texture() {
+        // Bright particles plus many faint, small blobs (background texture):
+        // the texture filter rejects the blobs, and the splitting term (the
+        // same analysis with a stricter and a looser neck criterion) must
+        // not bring them back.
+        let d = crate::testutil::tmpdir("texture_split");
+        let s = crate::testutil::Scene {
+            w: 512,
+            h: 512,
+            r: 12.0,
+            spread: 0.15,
+            n: 45,
+            seed: 7,
+            ..Default::default()
+        };
+        let (mut px, _) = crate::testutil::render(&s);
+        let mut rng = crate::stats::Rng::new(99);
+        let (mut placed, mut tries) = (0, 0);
+        while placed < 700 && tries < 200_000 {
+            tries += 1;
+            let (cx, cy) = (
+                4.0 + crate::testutil::unif(&mut rng) * 504.0,
+                4.0 + crate::testutil::unif(&mut rng) * 504.0,
+            );
+            let r = 3.0 + 2.0 * crate::testutil::unif(&mut rng);
+            let (x0, y0) = ((cx - r - 1.0) as usize, (cy - r - 1.0) as usize);
+            let free = (y0..(cy + r + 2.0) as usize).all(|y| {
+                (x0..(cx + r + 2.0) as usize).all(|x| x < 512 && y < 512 && px[y * 512 + x] < 60)
+            });
+            if !free {
+                continue;
+            }
+            for y in y0..(cy + r + 2.0) as usize {
+                for x in x0..(cx + r + 2.0) as usize {
+                    if (x as f64 - cx).hypot(y as f64 - cy) <= r {
+                        px[y * 512 + x] = px[y * 512 + x].saturating_add(65);
+                    }
+                }
+            }
+            placed += 1;
+        }
+        let path = d.join("tex.tif");
+        let f = std::fs::File::create(&path).unwrap();
+        tiff::encoder::TiffEncoder::new(std::io::BufWriter::new(f))
+            .unwrap()
+            .write_image::<tiff::encoder::colortype::Gray8>(512, 512, &px)
+            .unwrap();
+        let p = Params {
+            pixel_size_nm: Some(1.0),
+            bootstrap: 200,
+            selection_test: false,
+            min_area_px: 12,
+            ..Params::default()
+        };
+        let a = analyze_paths(&[path], &p).unwrap();
+        let c = &a.certificate;
+        let n_tex = c["excluded"]["background_texture"].as_u64().unwrap();
+        assert!(
+            n_tex >= 100,
+            "texture filter rejected only {n_tex} objects
+{}",
+            a.summary
+        );
+        let mean = c["result"]["mean_ecd_nm"].as_f64().unwrap();
+        let u_split = c["uncertainty_budget"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["source"] == "particle_splitting")
+            .map(|t| t["u_nm"].as_f64().unwrap())
+            .unwrap_or(0.0);
+        assert!(
+            u_split < 0.01 * mean,
+            "splitting term {u_split:.3} nm on mean {mean:.2} nm"
+        );
+        std::fs::remove_dir_all(&d).ok();
+    }
 }

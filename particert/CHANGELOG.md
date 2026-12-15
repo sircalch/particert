@@ -17,6 +17,19 @@
   the analysis does (images are read by the analysis's own reader).
 - Python: `particert._core.load_image()` exposes that reader.
 
+### Changes that affect results
+
+- **Particle-splitting term no longer inflated by background texture.** The
+  splitting sensitivity re-segments each image with a stricter and a looser
+  neck criterion; those re-segmentations kept the objects that the nominal
+  analysis had rejected as background texture, so on textured images the
+  three means differed for a reason that has nothing to do with splitting.
+  The same Rose and texture filters now apply to all three. On high-resolution
+  TEM of Au particles (nNPipe) the median expanded uncertainty falls from
+  31 % to 12 % of the mean, and the certified intervals still contain the
+  expert mean in 9 / 9 samples (held-out 3 / 3). Unchanged: golden
+  certificates, SEM expert set (56 / 58), BAM, fluorescence (172 / 173).
+
 ### Faster, same results
 
 - About twice as fast on large images (TEM 2048 x 2048 at sigma 10: 16 s ->

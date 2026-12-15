@@ -19,3 +19,12 @@ sigma 0.82  pd_c   samples 11 median err  -23.3% | certified  0 covered  0 med e
 
 Not certified at 0.82 nm (cal + val): Pd/C 19 'mostly unresolved aggregates' (carbon-support texture), 1 size-selective; Au/Ge 8 size-selective capture, 1 aggregates, 1 too few particles.
 Dominant term in Au/Ge: particle_splitting (13 of 19 samples): twinned particles with internal lattice contrast.
+
+== after the splitting-term fix (texture-rejected objects no longer re-enter the neck-ratio re-segmentations), sigma 0.82 nm
+calibration:
+sigma 0.82  au_ge  samples 11 median err   -5.3% | certified  6 covered  6 med err  -3.1% med U/mean  14.4% max U/mean    24%
+sigma 0.82  pd_c   samples  9 median err  -24.1% | certified  0 covered  0 med err  +nan% med U/mean   nan% max U/mean   nan%
+held-out:
+sigma 0.82  au_ge  samples  8 median err   -8.4% | certified  3 covered  3 med err  -3.6% med U/mean  12.2% max U/mean    22%
+sigma 0.82  pd_c   samples 11 median err  -23.3% | certified  0 covered  0 med err  +nan% med U/mean   nan% max U/mean   nan%
+Dominant term in the certified Au/Ge samples: segmentation 5, sampling 4.

@@ -416,7 +416,10 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     let n_leaked = comps.iter().filter(|c| c[NOMINAL].is_none()).count();
 
     // Splitting sensitivity: re-segment with a stricter and a looser neck
-    // criterion and keep the raw nominal-edge ECDs (nm) of the included particles.
+    // criterion and keep the raw nominal-edge ECDs (nm) of the included
+    // particles. The same object filters as the nominal analysis apply (Rose
+    // criterion and the background-texture cut), so that only the cut
+    // criterion differs between the three segmentations.
     let alt_split: Vec<Vec<f64>> = if p.split_touching && clip.is_none() && p.neck_range > 0.0 {
         let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
         [p.neck_ratio - p.neck_range, p.neck_ratio + p.neck_range]
@@ -440,10 +443,13 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
                             bg,
                             None,
                         );
-                        (r.rose >= ROSE_K)
-                            .then_some(r)?
-                            .per_fraction
-                            .pop()
+                        let contrast = (r.peak - r.bg).abs() as f64;
+                        if r.rose < ROSE_K || texture_split.is_some_and(|(cut, _)| contrast < cut) {
+                            return None;
+                        }
+                        r.per_fraction
+                            .into_iter()
+                            .next_back()
                             .flatten()
                             .map(|mut q| {
                                 q.rel_size = rel2[l];

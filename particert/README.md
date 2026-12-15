@@ -388,16 +388,16 @@ annotation (`--masks`), as for the SEM sets above.
 | data | sample | certified, expert mean inside mean ± U | median error | median U | not certified |
 |---|---|---|---|---|---|
 | fluorescence, Hoechst-stained nuclei (BBBC039, 200 fields, CC0) | one field | **172 / 173 (99.4 %)** | −3.0 % | 11.3 % | 24 (mostly < 30 nuclei; 3 fields are empty) |
-| HRTEM Au/Ge particles on a thin film (nNPipe, 93 images) | 5 images | **9 / 9** (held-out 3 / 3) | −3.6 % (certified) | 31 % | 10 (mostly the spike-in test finds size-selective capture) |
+| HRTEM Au/Ge particles on a thin film (nNPipe, 93 images) | 5 images | **9 / 9** (held-out 3 / 3) | −3.6 % (certified) | 12 % | 10 (mostly the spike-in test finds size-selective capture) |
 | HRTEM Pd/C on a textured carbon support (nNPipe, 96 images) | 5 images | none certified | −24 % | — | 20 (support texture: "mostly unresolved aggregates") |
 
 * **Fluorescence**: default settings. The one miss is −15 % with 31 nuclei.
 * **HRTEM**: only the smoothing was chosen, on a calibration half of the
   samples (0.5 to 1.0 nm tried): `--sigma` ≈ 0.8 nm in pixels. Smaller values
   pick up shot noise and lattice fringes as particles; at 0.66 nm one sample
-  was certified with U = 203 % of the mean. The wide intervals come mostly from
-  the `particle_splitting` term: twinned particles have internal contrast, and
-  whether the watershed should cut them is ambiguous. On the carbon support
+  was certified with U = 203 % of the mean. (Up to 0.4.0 the intervals were
+  about 31 % of the mean: the `particle_splitting` term then counted objects
+  that the texture filter had rejected; fixed after 0.4.0.) On the carbon support
   PartiCert undersizes by about a quarter (median −24 %) but never issues a certificate.
 * **DigitalMicrograph**: `.dm3`/`.dm4` are read directly (image and pixel size);
   on the 40 test files of the rosettasciio reader the 29 real-valued images
