@@ -213,6 +213,17 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             ),
         ));
     }
+    if !external && p.segmentation_u > 0.0 {
+        terms.push(term(
+            "segmentation",
+            "B",
+            p.segmentation_u * m,
+            format!(
+                "own segmentation vs expert annotation: relative standard uncertainty {:.1} % from method validation (scatter not explained by the other terms); normal",
+                100.0 * p.segmentation_u
+            ),
+        ));
+    }
     if let Some(s) = &small {
         terms.push(term(
             "small_faint_objects",
@@ -482,7 +493,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let params = json!({
         "pixel_size_nm_override": p.pixel_size_nm, "polarity": format!("{:?}", p.polarity),
         "gaussian_sigma_px": p.sigma, "min_area_px": p.min_area_px,
-        "calibration_relative_u": p.cal_rel_u, "edge_level": p.edge_level, "edge_level_u": p.edge_level_u, "texture_filter": p.texture_filter, "small_object_check": p.small_object_check, "edge_fraction_range": p.edge_range,
+        "calibration_relative_u": p.cal_rel_u, "segmentation_u": p.segmentation_u, "edge_level": p.edge_level, "edge_level_u": p.edge_level_u, "texture_filter": p.texture_filter, "small_object_check": p.small_object_check, "edge_fraction_range": p.edge_range,
         "crop_bottom_px": p.crop_bottom, "bootstrap_replicates": p.bootstrap, "seed": p.seed,
         "target_relative_sampling_u": p.target_rel, "aggregate_solidity": p.aggregate_solidity, "fragment_ratio": p.fragment_ratio,
         "include_definitional": p.include_definitional, "blur_correction": p.blur_correction, "border_correction": p.border_correction,

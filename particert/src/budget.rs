@@ -442,7 +442,7 @@ pub(crate) fn monte_carlo(
                         sampling_devs[((unif() * sampling_devs.len() as f64) as usize)
                             .min(sampling_devs.len() - 1)]
                     }
-                    "sampling" | "calibration" | "edge_definition" => {
+                    "sampling" | "calibration" | "edge_definition" | "segmentation" => {
                         // Box-Muller.
                         let (a, b) = (unif(), unif());
                         t.u * (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()

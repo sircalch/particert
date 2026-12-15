@@ -94,6 +94,7 @@ Warnings:
    | `selection_bias` | size-selective capture by the own segmentation (spike-in test, below) |
    | `small_faint_objects` | only when an image's measured objects hold a separate group that is both fainter (minimum-error split of log contrast, d′ ≥ 3, ≥ 10 % of the objects) and smaller (median area ≤ ½ of the rest): such objects may be small particles or debris that a person would not count. The mean includes them; the difference to the mean without them is the half-width of a rectangular term, and a warning names both means (`--no-small-object-check` turns this off). On the expert scans it fired in 26 of 146; on scans where it fired and the size was badly off, its shift matched the error (e.g. −50 % vs −53 %); held-out certified coverage 31/35 → 32/35, median U +0.4 points; synthetic suite unchanged |
    | `calibration` | pixel-size (magnification) uncertainty, default 2 % |
+   | `segmentation` | own segmentation only (not with `--masks`): relative standard uncertainty of how its particles differ from what an expert traces, beyond the modelled terms (merged small particles, missed faint ones, over-splitting, debris). Default 4 %, from method validation on 153 expert-annotated SEM scans: the smallest value giving 95 % coverage on the calibration half; held-out half 34/35. It roughly doubles U on clean synthetic images (≈4.5 → 9 %), where segmentation is unambiguous. Validated on another image type? set `--segmentation-u` from your own comparison (0 removes the term) |
    | `diameter_definition` | ECD vs mean Feret diameter |
    | `border_exclusion` | ±50 % of the Miles–Lantuéjoul correction for particles dropped at the image border (large particles touch it more often; the reported mean is corrected, `--no-border-correction` turns this off) |
 
@@ -151,6 +152,12 @@ scenarios gave 94/98/100/95/91 %):
 
 The truth is the mean of the particles actually drawn in the field of view
 (the process truth), not the nominal lognormal mean.
+These rows test the modelled terms, so they are without the `segmentation`
+term (`--segmentation-u 0`). With the default 4 % term, which stands for the
+ambiguity of real micrographs and has nothing to cover in clean synthetic
+images, every scenario reaches 100 % coverage and the relative U is about 9 %
+(16.5 % for 7 px particles); the means are identical.
+
 ![Coverage of the true mean by PartiCert's mean ± U and by the usual mean ± 2·SEM](https://raw.githubusercontent.com/sircalch/particert/main/validation/figures/fig1_coverage.png)
 
 The selection test raised a false alarm only in 2 of 40 noisy, low-contrast
@@ -171,7 +178,7 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
 | particles measured / expert | 1672 / 5581 (901 before zones of influence) | 5382 / 5581 |
 | pooled result (expert 178.6 nm) | **not certified** (mostly unresolved aggregates: 50 % of the foreground area not measured); mean of the measured particles 216.2 nm, no interval claimed | 194.8 ± 18.3 nm |
 | certified images | **0 of 40** (v0.2.1: 8 certified, 3 of them wrong) | 38 of 40 |
-| expert mean inside the stated result, per image | 19 images: no interval claimed; 18 of the 21 stated ranges | 100 % |
+| expert mean inside the stated result, per image | 19 images: no interval claimed; 20 of the 21 stated ranges | 100 % |
 | per-particle ECD vs expert (median) | +2.7 % (r = 0.65) | +7.5 % (r = 0.98) |
 | dominant source | selection bias | diameter definition |
 
@@ -212,7 +219,7 @@ mean of the expert instances on every scan, with identical, default settings. Sc
 |---|---|
 | scans analysed | 146 of 153 (7 refused with an error: fewer than 2 measurable particles) |
 | certified | 58 (40 %); the rest withheld (reasons overlap: 22 mostly unresolved aggregates, 29 size-selective capture, the others < 30 particles) |
-| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **51 / 58 = 88 %** (median difference −0.1 %, IQR −4.6 … +3.3 %); 53 / 65 = 82 % before the unresolved-aggregate rule |
+| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **56 / 58 = 96.6 %** (held-out half 34 / 35; median difference −0.1 %, IQR −4.6 … +3.3 %); 51 / 58 = 88 % without the `segmentation` term; 53 / 65 = 82 % before the unresolved-aggregate rule |
 | particles per scan, own / expert (certified) | median 0.93 |
 | matched particles (IoU ≥ 0.5) | 8289; own ECD / expert ECD median 0.86 (−2.3 px) |
 
@@ -294,7 +301,7 @@ Monte Carlo and spike-in test.
 
 **Reference definition matters.** Both tools measure particles about 12 % smaller
 than the expert's traced outlines (median, plain area-equivalent diameter of the
-expert masks). The 88 % coverage in the previous section uses PartiCert's own
+expert masks). The 96.6 % coverage in the previous section uses PartiCert's own
 measurement of the expert masks as the reference, i.e. the same 50 % edge;
 against the traced outlines as drawn, the default certified intervals contain the
 expert mean in only 29 % of scans. The next section explains why and what to do.
@@ -330,14 +337,14 @@ against the plain mean ECD of the traced expert instances:
 
 | half | setting | median error | certified | interval contains the traced mean |
 |---|---|---|---|---|
-| calibration (68 scans) | 0.5 (default) | −14.8 % | 23 | 6 / 23 = 26 % |
-| | 0.2 ± 0 | −0.2 % | 18 | 10 / 18 = 56 % |
-| | 0.2 ± 0.1 | −0.2 % | 18 | 16 / 18 = 89 % |
-| **validation (85 scans, held out)** | 0.5 (default) | −10.8 % | 35 | 11 / 35 = 31 % |
-| | 0.2 ± 0 | +0.1 % | 26 | 18 / 26 = 69 % |
+| calibration (68 scans) | 0.5 (default) | −14.8 % | 23 | 7 / 23 = 30 % |
+| | 0.2 ± 0 | −0.2 % | 18 | 11 / 18 = 61 % |
+| | 0.2 ± 0.1 | −0.2 % | 18 | 17 / 18 = 94 % |
+| **validation (85 scans, held out)** | 0.5 (default) | −10.8 % | 35 | 17 / 35 = 49 % |
+| | 0.2 ± 0 | +0.1 % | 26 | 21 / 26 = 81 % |
 | | **0.2 ± 0.1** | **+0.1 %** | 26 | **26 / 26 = 100 %** |
 
-Pooled over both halves, 42 of 44 certified intervals (95 %) contain the traced
+Pooled over both halves, 43 of 44 certified intervals (98 %) contain the traced
 mean; the samples are small (95 % binomial interval for 26/26: 87–100 %). The
 level 0.2 removes the bias; the edge-definition term is what makes the interval
 honest, because most of the remaining misses happen on scans the annotator traced

@@ -74,7 +74,8 @@
         "required": ["source", "type", "u_nm", "contribution_percent", "basis"],
         "properties": {
           "source": { "enum": ["sampling", "edge_criterion", "calibration", "blur_correction", "particle_splitting",
-                               "selection_bias", "touching_particles", "diameter_definition", "border_exclusion"] },
+                               "selection_bias", "touching_particles", "diameter_definition", "border_exclusion",
+                               "edge_definition", "segmentation", "small_faint_objects"] },
           "type": { "enum": ["A", "B"] },
           "u_nm": { "type": "number", "minimum": 0 },
           "contribution_percent": { "type": "number", "minimum": 0, "maximum": 100.000001 },

@@ -37,6 +37,10 @@ enum Cmd {
         /// Relative standard uncertainty of the pixel size.
         #[arg(long, default_value_t = 0.02)]
         cal_rel_u: f64,
+        /// Relative standard uncertainty of the own segmentation, from
+        /// validation against expert annotation (0 = term off)
+        #[arg(long, default_value_t = particert_core::params::SEGMENTATION_U)]
+        segmentation_u: f64,
         /// Particle edge at this fraction of the local contrast (0.5 = half the
         /// contrast; about 0.2 reproduces manual outer-boundary tracing)
         #[arg(long, default_value_t = 0.5)]
@@ -121,6 +125,7 @@ fn main() {
         sigma,
         min_area_px,
         cal_rel_u,
+        segmentation_u,
         edge_level,
         edge_range,
         edge_level_u,
@@ -152,6 +157,7 @@ fn main() {
             sigma,
             min_area_px,
             cal_rel_u,
+            segmentation_u,
             edge_level,
             edge_range,
             edge_level_u,

@@ -196,6 +196,11 @@ particert analyze my_sample/ --out my_result
   low-contrast objects, look at them in the overlay. The result includes them,
   with the difference to the mean without them in the uncertainty. If they are
   debris and not particles, segment with another tool and use `--masks`.
+* **Segmentation term**: with PartiCert's own segmentation, the budget holds a
+  4 % `segmentation` term from validation against expert annotation of SEM
+  scans. If you have compared PartiCert with careful manual tracing on your
+  own type of images, set `--segmentation-u` to what that comparison shows
+  (0 removes the term).
 * **Edge definition**: by default the particle edge is at 50 % of the local
   contrast, which does not depend on the microscope's blur. Manual tracing puts
   the edge further out (about 20 % of the contrast) and less consistently. To

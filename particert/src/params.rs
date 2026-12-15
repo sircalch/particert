@@ -20,6 +20,14 @@ impl Polarity {
     }
 }
 
+/// Default relative standard uncertainty of the own segmentation. Fitted on
+/// the calibration half of 153 expert-annotated SEM scans (Possart et al.,
+/// Zenodo 10.5281/zenodo.23770920) as the smallest value giving 95 %
+/// coverage of the expert mean by the certified intervals; held-out half:
+/// 34/35. Images of another kind may need another value (set it from your
+/// own validation; 0 removes the term).
+pub const SEGMENTATION_U: f64 = 0.04;
+
 #[derive(Clone, Debug)]
 pub struct Params {
     /// Pixel size in nm given by the user; overrides metadata.
@@ -30,6 +38,10 @@ pub struct Params {
     pub min_area_px: usize,
     /// Relative standard uncertainty of the pixel size (magnification calibration).
     pub cal_rel_u: f64,
+    /// Relative standard uncertainty of PartiCert's own segmentation, from
+    /// validation against expert annotation (scatter not explained by the
+    /// modelled terms). Not applied with --masks.
+    pub segmentation_u: f64,
     /// Edge level: the particle edge is placed at this fraction of the local
     /// contrast between background and particle (0.5: half the contrast,
     /// which keeps a blurred straight edge in place; lower values give the
@@ -92,6 +104,7 @@ impl Default for Params {
             sigma: 1.0,
             min_area_px: 20,
             cal_rel_u: 0.02,
+            segmentation_u: SEGMENTATION_U,
             edge_level: 0.5,
             edge_range: 0.15,
             edge_level_u: 0.0,
@@ -149,6 +162,7 @@ impl Params {
         }
         fin("sigma", self.sigma as f64, 0.0, 50.0, false, false)?;
         fin("cal_rel_u", self.cal_rel_u, 0.0, 1.0, false, true)?;
+        fin("segmentation_u", self.segmentation_u, 0.0, 1.0, false, true)?;
         fin("edge_level", self.edge_level, 0.05, 0.95, false, false)?;
         fin("edge_range", self.edge_range, 0.0, 0.45, true, false)?;
         if !(self.edge_level_u >= 0.0 && self.edge_level_u <= self.edge_range) {

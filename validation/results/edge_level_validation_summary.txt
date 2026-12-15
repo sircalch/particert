@@ -1,7 +1,7 @@
 PartiCert vs the expert's traced outlines (plain mean ECD of the expert instances)
-  cal half, edge level 0.50 ± 0.00: 61 scans, median error -14.8 %, median |error| 19.7 %, within 10 % 30 % | certified 23, interval contains expert mean 6/23 = 26.1 %
-  cal half, edge level 0.20 ± 0.00: 61 scans, median error -0.2 %, median |error| 11.8 %, within 10 % 44 % | certified 18, interval contains expert mean 10/18 = 55.6 %
-  cal half, edge level 0.20 ± 0.10: 61 scans, median error -0.2 %, median |error| 11.8 %, within 10 % 44 % | certified 18, interval contains expert mean 16/18 = 88.9 %
-  val half, edge level 0.50 ± 0.00: 85 scans, median error -10.8 %, median |error| 11.6 %, within 10 % 44 % | certified 35, interval contains expert mean 11/35 = 31.4 %
-  val half, edge level 0.20 ± 0.00: 85 scans, median error +0.1 %, median |error| 8.3 %, within 10 % 62 % | certified 26, interval contains expert mean 18/26 = 69.2 %
+  cal half, edge level 0.50 ± 0.00: 61 scans, median error -14.8 %, median |error| 19.7 %, within 10 % 30 % | certified 23, interval contains expert mean 7/23 = 30.4 %
+  cal half, edge level 0.20 ± 0.00: 61 scans, median error -0.2 %, median |error| 11.8 %, within 10 % 44 % | certified 18, interval contains expert mean 11/18 = 61.1 %
+  cal half, edge level 0.20 ± 0.10: 61 scans, median error -0.2 %, median |error| 11.8 %, within 10 % 44 % | certified 18, interval contains expert mean 17/18 = 94.4 %
+  val half, edge level 0.50 ± 0.00: 85 scans, median error -10.8 %, median |error| 11.6 %, within 10 % 44 % | certified 35, interval contains expert mean 17/35 = 48.6 %
+  val half, edge level 0.20 ± 0.00: 85 scans, median error +0.1 %, median |error| 8.3 %, within 10 % 62 % | certified 26, interval contains expert mean 21/26 = 80.8 %
   val half, edge level 0.20 ± 0.10: 85 scans, median error +0.1 %, median |error| 8.3 %, within 10 % 62 % | certified 26, interval contains expert mean 26/26 = 100.0 %
