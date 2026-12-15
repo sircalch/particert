@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.4.0 (2026-12-14)
+
+### New
+
+- **Gatan DigitalMicrograph files** (`.dm3`, `.dm4`) are read directly: the
+  image and its pixel size from the DigitalMicrograph calibration; folders are
+  searched for them too. Checked against the rosettasciio reader on its 40
+  test files: the 29 real-valued images agree pixel for pixel and in
+  calibration; complex images, spectra and stacks are refused with a message.
+
+### Changes that affect results
+
+- **A few extreme objects no longer hide the particles.** When a saturated
+  cluster or a charging spot pulled the global threshold above every ordinary
+  particle (fewer than 5 objects found), the analysis failed. The threshold is
+  now estimated again without them, and the background-texture filter is
+  skipped on such images; both are noted in the certificate. Only images that
+  previously found fewer than 5 objects can change: the golden certificates,
+  BAM and the certified SEM expert results are unchanged.
+
+### Validation beyond SEM
+
+- Fluorescence microscopy (BBBC039, 200 fields of stained nuclei, default
+  settings): certified intervals contain the expert mean in 172 / 173 fields.
+- High-resolution TEM (nNPipe): Au particles on a thin film, 9 / 9 certified
+  intervals contain the expert mean with `--sigma` about 0.8 nm; Pd on a
+  textured carbon support is undersized by about a quarter and never
+  certified.
+- README section *Beyond SEM*; tutorial notes for HRTEM and light microscopy.
+
 ## 0.3.0 (2026-12-14)
 
 ### Changes that affect results
