@@ -1,0 +1,21 @@
+PartiCert on real HRTEM (nNPipe: Treder et al., npj Comput. Mater. 9 (2023), doi:10.1038/s41524-022-00949-7; data Zenodo 10.5281/zenodo.7024893, CC BY 4.0)
+Sample = 5 consecutive images of one system; split by sha256('<system>/g<k>'), even = calibration.
+Only --sigma chosen on calibration (0.5, 0.66, 0.82, 1.0 nm): 0.82 nm (10 px at 0.0824 nm/px).
+
+== calibration (all sigmas)
+sigma 0.5   au_ge  samples 10 median err   -4.6% | certified  3 covered  3 med err -42.0% med U/mean 120.4% max U/mean   161%
+sigma 0.5   pd_c   samples  9 median err  -53.8% | certified  0 covered  0 med err  +nan% med U/mean   nan% max U/mean   nan%
+sigma 0.66  au_ge  samples 10 median err   -5.8% | certified 10 covered 10 med err  -5.8% med U/mean  40.6% max U/mean   203%
+sigma 0.66  pd_c   samples  9 median err  -36.9% | certified  0 covered  0 med err  +nan% med U/mean   nan% max U/mean   nan%
+sigma 0.82  au_ge  samples 11 median err   -5.3% | certified  6 covered  6 med err  -3.1% med U/mean  32.8% max U/mean    38%
+sigma 0.82  pd_c   samples  9 median err  -24.1% | certified  0 covered  0 med err  +nan% med U/mean   nan% max U/mean   nan%
+sigma 1.0   au_ge  samples 11 median err  -15.8% | certified  3 covered  3 med err  +0.5% med U/mean  31.8% max U/mean    58%
+sigma 1.0   pd_c   samples  9 median err  -11.1% | certified  0 covered  0 med err  +nan% med U/mean   nan% max U/mean   nan%
+(sigma 0.5/0.66 rows: one Au/Ge sample lacked the expert reference: RGB masks, fixed before 0.82/1.0)
+
+== held-out, sigma 0.82 nm
+sigma 0.82  au_ge  samples  8 median err   -8.4% | certified  3 covered  3 med err  -3.6% med U/mean  30.7% max U/mean    31%
+sigma 0.82  pd_c   samples 11 median err  -23.3% | certified  0 covered  0 med err  +nan% med U/mean   nan% max U/mean   nan%
+
+Not certified at 0.82 nm (cal + val): Pd/C 19 'mostly unresolved aggregates' (carbon-support texture), 1 size-selective; Au/Ge 8 size-selective capture, 1 aggregates, 1 too few particles.
+Dominant term in Au/Ge: particle_splitting (13 of 19 samples): twinned particles with internal lattice contrast.

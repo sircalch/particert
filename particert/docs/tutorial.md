@@ -209,6 +209,15 @@ particert analyze my_sample/ --out my_result
   `--edge-level 0.2 --edge-level-u 0.1` (Python: `edge_level=0.2,
   edge_level_u=0.1`); the second option adds the tracing inconsistency to the
   uncertainty. See the README section *Edge definition*.
+* **High-resolution TEM**: shot noise and lattice fringes are finer than the
+  particles. Smooth more: `--sigma` about 0.8 nm expressed in pixels (e.g.
+  `--sigma 10` at 0.082 nm/px). On particles on a thin film this sized Au
+  particles within 4 % of expert annotation; on a textured carbon support the
+  support breaks into many small objects and the result is NOT CERTIFIED.
+  See the README section *Beyond SEM*.
+* **Fluorescence and other light microscopy**: works as is (bright objects on a
+  dark background); give the pixel size or `--pixel-size-nm 1` to work in
+  pixels.
 
 ## 9. Using a segmentation from another tool
 

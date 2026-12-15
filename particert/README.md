@@ -360,6 +360,40 @@ Keep the default 0.5 when you report a size defined by the half-contrast edge
 (comparable across microscopes and blur); use 0.2 ± 0.1 when your result must be
 comparable with manually traced sizes.
 
+## Beyond SEM: real TEM, fluorescence, DigitalMicrograph files
+
+Nothing in PartiCert was fitted on these data. Each test compares
+PartiCert's own segmentation with the same pipeline measuring the expert
+annotation (`--masks`), as for the SEM sets above.
+
+| data | sample | certified, expert mean inside mean ± U | median error | median U | not certified |
+|---|---|---|---|---|---|
+| fluorescence, Hoechst-stained nuclei (BBBC039, 200 fields, CC0) | one field | **172 / 173 (99.4 %)** | −3.0 % | 11.3 % | 24 (mostly < 30 nuclei; 3 fields are empty) |
+| HRTEM Au/Ge particles on a thin film (nNPipe, 93 images) | 5 images | **9 / 9** (held-out 3 / 3) | −3.6 % (certified) | 31 % | 10 (mostly the spike-in test finds size-selective capture) |
+| HRTEM Pd/C on a textured carbon support (nNPipe, 96 images) | 5 images | none certified | −24 % | — | 20 (support texture: "mostly unresolved aggregates") |
+
+* **Fluorescence**: default settings. The one miss is −15 % with 31 nuclei.
+* **HRTEM**: only the smoothing was chosen, on a calibration half of the
+  samples (0.5 to 1.0 nm tried): `--sigma` ≈ 0.8 nm in pixels. Smaller values
+  pick up shot noise and lattice fringes as particles; at 0.66 nm one sample
+  was certified with U = 203 % of the mean. The wide intervals come mostly from
+  the `particle_splitting` term: twinned particles have internal contrast, and
+  whether the watershed should cut them is ambiguous. On the carbon support
+  PartiCert undersizes by about a quarter (median −24 %) but never issues a certificate.
+* **DigitalMicrograph**: `.dm3`/`.dm4` are read directly (image and pixel size);
+  on the 40 test files of the rosettasciio reader the 29 real-valued images
+  agree pixel for pixel and in calibration; complex images, spectra and stacks
+  are refused.
+
+Data: Caicedo et al., *Cytometry A* 95, 952 (2019), BBBC039v1 from the Broad
+Bioimage Benchmark Collection (Ljosa et al., *Nat. Methods* 9, 637 (2012));
+Treder et al., *npj Comput. Mater.* 9 (2023), https://doi.org/10.1038/s41524-022-00949-7, data
+https://doi.org/10.5281/zenodo.7024893 (CC BY 4.0). Scripts:
+[`bbbc039_compare.py`](https://github.com/sircalch/particert/blob/main/validation/bbbc039_compare.py),
+[`tem_nnpipe_compare.py`](https://github.com/sircalch/particert/blob/main/validation/tem_nnpipe_compare.py);
+summaries in `validation/results/` (`bbbc039_summary.txt`,
+`tem_nnpipe_summary.txt`).
+
 ## Install and use
 
 Command line (Rust):
