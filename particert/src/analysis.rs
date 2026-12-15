@@ -1044,4 +1044,50 @@ mod tests {
             .starts_with("NOT CERTIFIED (mostly unresolved aggregates)"));
         std::fs::remove_dir_all(&d).ok();
     }
+
+    #[test]
+    fn a_few_saturated_objects_do_not_hide_the_particles() {
+        // Faint particles plus three saturated clusters (0.7 % of the
+        // field): Otsu's threshold falls between particles and clusters.
+        let d = crate::testutil::tmpdir("saturated");
+        let s = crate::testutil::Scene {
+            w: 512,
+            h: 512,
+            r: 8.0,
+            n: 60,
+            seed: 11,
+            ..Default::default()
+        };
+        let (mut px, _) = crate::testutil::render(&s);
+        for v in px.iter_mut() {
+            *v = (40.0 + (*v as f64 - 40.0) * 0.25).max(0.0) as u8;
+        }
+        for (cx, cy) in [(60.0, 450.0), (450.0, 60.0), (256.0, 470.0)] {
+            for y in 0..s.h {
+                for x in 0..s.w {
+                    if (x as f64 - cx).hypot(y as f64 - cy) <= 14.0 {
+                        px[y * s.w + x] = 255;
+                    }
+                }
+            }
+        }
+        let path = d.join("sat.tif");
+        let f = std::fs::File::create(&path).unwrap();
+        tiff::encoder::TiffEncoder::new(std::io::BufWriter::new(f))
+            .unwrap()
+            .write_image::<tiff::encoder::colortype::Gray8>(s.w as u32, s.h as u32, &px)
+            .unwrap();
+        let p = Params {
+            pixel_size_nm: Some(1.0),
+            bootstrap: 200,
+            selection_test: false,
+            ..Params::default()
+        };
+        let a = analyze_paths(&[path], &p).unwrap();
+        let n = a.certificate["result"]["n_particles"].as_u64().unwrap();
+        assert!(n >= 40, "only {n} particles");
+        let notes = a.certificate["inputs"][0]["notes"].to_string();
+        assert!(notes.contains("threshold re-estimated"), "{notes}");
+        std::fs::remove_dir_all(&d).ok();
+    }
 }

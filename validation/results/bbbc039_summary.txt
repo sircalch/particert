@@ -1,0 +1,5 @@
+n=200 both=197 certified=173 covered=172 (99.4%)
+  certified: median err -3.0%  median |err| 3.0%  median U/mean 11.3%
+  all: median err -3.2%  |err| 3.2%
+  not certified 24: range contains expert 0/0
+  MISS  IXMtest_B24_s9_w18C4FE -14.9% U 16.4% n 31 21 sampling

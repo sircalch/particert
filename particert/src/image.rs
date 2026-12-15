@@ -239,7 +239,7 @@ pub(crate) fn edge_fractions(level: f64, range: f64) -> Vec<f64> {
 }
 
 pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
-    let loaded = load_tiff(path, p.crop_bottom, true)?;
+    let mut loaded = load_tiff(path, p.crop_bottom, true)?;
     let (pixel_size_nm, scale_source, scale_discrepancy) =
         match (p.pixel_size_nm, loaded.metadata_pixel_size_nm) {
             (Some(u), Some(m)) => (
@@ -275,6 +275,8 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         None => None,
     };
     let clip = ext.as_ref().map(|_| 3usize);
+    // Set when the threshold had to be re-estimated without extreme objects.
+    let mut outlier_retry = false;
     let (bg, fg, bright, lab, n, segmentation) = if let Some((lab, n, src)) = ext {
         // Polarity and levels from the given particles vs the rest.
         let (mut inside, mut outside) = (Vec::new(), Vec::new());
@@ -300,9 +302,42 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         };
         (bo, fi, bright, lab, n, format!("external labels: {src}"))
     } else {
-        let (bg, fg, bright) = levels(&img.data, t0, force);
+        let (mut bg, mut fg, bright) = levels(&img.data, t0, force);
         let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
-        let (lab, n) = own_labels(&detect, img.w, img.h, p);
+        let (mut lab, mut n) = own_labels(&detect, img.w, img.h, p);
+        // A few extreme objects (a saturated cluster, a charging spot) can
+        // pull Otsu's threshold above every ordinary particle, leaving
+        // almost nothing to measure. Only then: threshold again within the
+        // other class, and keep that if it finds more objects.
+        let count = |lab: &[u32], n: usize| {
+            pixel_lists(lab, n)
+                .iter()
+                .skip(1)
+                .filter(|q| q.len() >= p.min_area_px.max(1))
+                .count()
+        };
+        let n_found = count(&lab, n);
+        if n_found < OUTLIER_RETRY_BELOW {
+            let rest: Vec<f32> = img
+                .data
+                .iter()
+                .copied()
+                .filter(|&v| if bright { v <= t0 } else { v > t0 })
+                .collect();
+            if rest.len() > img.data.len() / 2 {
+                let (bg2, fg2, _) = levels(&img.data, otsu(&rest), Some(bright));
+                let d2 = detection_mask(&img.data, img.w, img.h, bg2 + 0.5 * (fg2 - bg2), bright);
+                let (lab2, n2) = own_labels(&d2, img.w, img.h, p);
+                let n2_found = count(&lab2, n2);
+                if n2_found > n_found {
+                    loaded.notes.push(format!(
+                        "threshold re-estimated without the most extreme intensities: {n_found} object(s) at the first threshold, {n2_found} at the second"
+                    ));
+                    (bg, fg, lab, n) = (bg2, fg2, lab2, n2);
+                    outlier_retry = true;
+                }
+            }
+        }
         let s = if p.split_touching {
             "PartiCert (local threshold + watershed)"
         } else {
@@ -353,7 +388,15 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     // split is the same at any edge level and for aggregates and isolated
     // particles alike (a split estimated on a small subset, e.g. the few
     // isolated objects of a crowded field, would not represent the rest).
-    let texture_split = if clip.is_none() && p.texture_filter {
+    // After an outlier retry the ordinary particles would form the "faint"
+    // group next to the extreme objects: no texture split on such images.
+    if outlier_retry && clip.is_none() && p.texture_filter {
+        loaded.notes.push(
+            "background-texture filter skipped: the extreme objects that set the first threshold would make the ordinary particles look like texture"
+                .to_string(),
+        );
+    }
+    let texture_split = if clip.is_none() && p.texture_filter && !outlier_retry {
         let contrasts: Vec<f64> = swept.iter().map(|s| s.2).collect();
         crate::texture::texture_split(&contrasts)
     } else {
@@ -440,6 +483,10 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
 }
 
 /// Own segmentation labels (watershed split or plain components).
+/// Fewer measurable objects than this at the global threshold trigger one
+/// retry within the other Otsu class (see the own-segmentation branch).
+const OUTLIER_RETRY_BELOW: usize = 5;
+
 pub(crate) fn own_labels(detect: &[bool], w: usize, h: usize, p: &Params) -> (Vec<u32>, usize) {
     if p.split_touching {
         crate::split::split(detect, w, h, p.neck_ratio, 2.0)

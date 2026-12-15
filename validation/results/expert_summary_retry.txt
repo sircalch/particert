@@ -1,0 +1,19 @@
+scans: 153; own analysis failed: 6; expert analysis failed: 0; compared: 147
+
+certified: 58 ( 39.5 % of compared)
+  expert mean inside mean ± U: 56/58 =  96.6 %
+  CONFIDENT ERRORS (certified, expert outside ± U): 2
+  difference own - expert: median -0.1 %, IQR -4.6 .. +3.3 %
+  |diff| / U: median 0.30
+
+not certified: 89
+  selective capture: 29, incomplete budget: 0, mostly unresolved aggregates: 24, fewer than 30 particles: 67
+  expert mean inside mean ± U:  82.0 %
+  expert mean inside the reported population range: 15/20
+
+confident errors:
+                            scan_id  own_mean  own_U  own_k  own_n  exp_mean  exp_n  diff_rel        own_dominant  own_median_px
+L2_a7098a5a0772bc8984f0629e2f24a649    10.803  2.178    2.0  456.0    13.945    293    -0.225 small_faint_objects          9.132
+L2_fa30bf4360d9437ad126956762ffde24    35.147  8.953    2.0   40.0    46.716     33    -0.248            sampling         39.615
+
+particle count ratio own/expert (certified): median 0.93, IQR 0.83..1.00

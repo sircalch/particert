@@ -1,0 +1,200 @@
+  1/200 IXMtest_A02_s1_w own  29.12+- 3.22 (n=82, cert) expert  30.04 (n=76) ok  
+  2/200 IXMtest_A06_s6_w own  29.62+- 3.36 (n=57, cert) expert  30.18 (n=53) ok  
+  3/200 IXMtest_A09_s1_w own  28.06+- 3.05 (n=128, cert) expert  28.62 (n=109) ok  
+  4/200 IXMtest_A12_s7_w own  24.34+- 5.43 (n=16, NOT) expert  23.62 (n=27) ok  
+  5/200 IXMtest_A15_s5_w own  29.05+- 3.04 (n=102, cert) expert  29.28 (n=99) ok  
+  6/200 IXMtest_A16_s2_w own  29.57+- 3.23 (n=71, cert) expert  30.34 (n=72) ok  
+  7/200 IXMtest_A16_s3_w own  27.96+- 3.22 (n=88, cert) expert  29.61 (n=82) ok  
+  8/200 IXMtest_A18_s1_w own  27.60+- 2.94 (n=82, cert) expert  28.01 (n=76) ok  
+  9/200 IXMtest_A20_s4_w own  29.18+- 3.34 (n=99, cert) expert  29.82 (n=92) ok  
+ 10/200 IXMtest_A21_s1_w own  28.15+- 3.22 (n=58, cert) expert  29.37 (n=52) ok  
+ 11/200 IXMtest_A22_s8_w own  27.45+- 3.14 (n=71, cert) expert  27.69 (n=69) ok  
+ 12/200 IXMtest_A24_s9_w own  31.03+- 4.12 (n=39, cert) expert  31.13 (n=38) ok  
+ 13/200 IXMtest_B02_s9_w own  30.89+- 3.23 (n=48, cert) expert  30.32 (n=50) ok  
+ 14/200 IXMtest_B04_s2_w own  28.97+- 2.96 (n=91, cert) expert  29.18 (n=84) ok  
+ 15/200 IXMtest_B04_s4_w own  27.17+- 3.28 (n=77, cert) expert  28.60 (n=72) ok  
+ 16/200 IXMtest_B05_s5_w own  29.25+- 3.02 (n=89, cert) expert  29.66 (n=83) ok  
+ 17/200 IXMtest_B12_s2_w own  27.37+- 3.21 (n=95, cert) expert  28.39 (n=83) ok  
+ 18/200 IXMtest_B12_s9_w own  28.55+- 3.32 (n=84, cert) expert  29.75 (n=74) ok  
+ 19/200 IXMtest_B17_s7_w own  29.17+- 3.29 (n=81, cert) expert  29.92 (n=72) ok  
+ 20/200 IXMtest_B19_s7_w own  27.55+- 3.30 (n=71, cert) expert  28.58 (n=67) ok  
+ 21/200 IXMtest_B20_s2_w own  29.53+- 3.60 (n=66, cert) expert  30.27 (n=63) ok  
+ 22/200 IXMtest_B21_s3_w own  26.75+- 3.21 (n=141, cert) expert  29.01 (n=114) ok  
+ 23/200 IXMtest_B21_s4_w own  28.64+- 3.34 (n=83, cert) expert  29.75 (n=78) ok  
+ 24/200 IXMtest_B21_s7_w own  15.30+- 8.11 (n=3, NOT) expert  29.50 (n=80) MISS  
+ 25/200 IXMtest_B22_s6_w own  28.66+- 3.36 (n=59, cert) expert  29.52 (n=57) ok  
+ 26/200 IXMtest_B22_s8_w own  30.02+- 3.49 (n=56, cert) expert  31.32 (n=54) ok  
+ 27/200 IXMtest_B23_s1_w own  29.08+- 3.61 (n=55, cert) expert  29.59 (n=54) ok  
+ 28/200 IXMtest_B24_s9_w own  25.21+- 4.14 (n=31, cert) expert  29.61 (n=21) MISS  
+ 29/200 IXMtest_C02_s4_w own  38.52+- 4.80 (n=30, cert) expert  39.68 (n=30) ok  
+ 30/200 IXMtest_C05_s7_w own  27.82+- 3.17 (n=105, cert) expert  29.55 (n=97) ok  
+ 31/200 IXMtest_C07_s5_w own  29.17+- 3.41 (n=115, cert) expert  29.47 (n=105) ok  
+ 32/200 IXMtest_C09_s7_w own  27.63+- 3.01 (n=118, cert) expert  28.92 (n=106) ok  
+ 33/200 IXMtest_C14_s8_w own  28.53+- 3.09 (n=105, cert) expert  29.17 (n=95) ok  
+ 34/200 IXMtest_C18_s1_w own  26.62+- 3.42 (n=97, cert) expert  28.57 (n=90) ok  
+ 35/200 IXMtest_C19_s4_w own  29.15+- 3.30 (n=86, cert) expert  29.90 (n=79) ok  
+ 36/200 IXMtest_C21_s9_w own  12.65+- 9.78 (n=3, NOT) expert  29.96 (n=103) MISS  
+ 37/200 IXMtest_C23_s2_w own  27.97+- 3.14 (n=89, cert) expert  29.15 (n=78) ok  
+ 38/200 IXMtest_D01_s1_w own  29.77+- 3.24 (n=77, cert) expert  29.74 (n=75) ok  
+ 39/200 IXMtest_D02_s8_w own  30.64+- 3.33 (n=83, cert) expert  31.55 (n=76) ok  
+ 40/200 IXMtest_D04_s2_w own  27.63+- 3.32 (n=117, cert) expert  28.98 (n=102) ok  
+ 41/200 IXMtest_D04_s9_w own  29.24+- 3.27 (n=84, cert) expert  30.23 (n=78) ok  
+ 42/200 IXMtest_D06_s5_w own  27.23+- 3.00 (n=117, cert) expert  27.89 (n=106) ok  
+ 43/200 IXMtest_D06_s8_w own  26.67+- 2.81 (n=130, cert) expert  27.79 (n=113) ok  
+ 44/200 IXMtest_D07_s4_w own  28.69+- 3.14 (n=89, cert) expert  29.93 (n=78) ok  
+ 45/200 IXMtest_D08_s7_w own  27.90+- 5.19 (n=23, NOT) expert  28.16 (n=25) ok  
+ 46/200 IXMtest_D10_s2_w own  28.34+- 3.18 (n=104, cert) expert  29.20 (n=93) ok  
+ 47/200 IXMtest_D19_s6_w own  16.66+- 8.88 (n=2, NOT) expert  29.49 (n=102) MISS  
+ 48/200 IXMtest_D20_s3_w own  28.22+- 2.97 (n=132, cert) expert  29.73 (n=118) ok  
+ 49/200 IXMtest_D20_s9_w own  27.44+- 3.12 (n=91, cert) expert  27.67 (n=89) ok  
+ 50/200 IXMtest_E04_s4_w own  28.87+- 3.12 (n=95, cert) expert  29.55 (n=87) ok  
+ 51/200 IXMtest_E05_s2_w own  20.44+- 8.11 (n=49, NOT) expert  29.62 (n=108) MISS  
+ 52/200 IXMtest_E06_s3_w own  25.88+- 3.79 (n=33, cert) expert  27.07 (n=28) ok  
+ 53/200 IXMtest_E07_s1_w own  28.19+- 2.93 (n=122, cert) expert  29.18 (n=113) ok  
+ 54/200 IXMtest_E08_s2_w own  28.42+- 3.11 (n=110, cert) expert  29.43 (n=95) ok  
+ 55/200 IXMtest_E12_s9_w own  28.03+- 3.12 (n=108, cert) expert  29.39 (n=92) ok  
+ 56/200 IXMtest_E15_s5_w own  27.60+- 3.23 (n=117, cert) expert  28.88 (n=105) ok  
+ 57/200 IXMtest_E19_s2_w own  26.69+- 2.97 (n=105, cert) expert  27.78 (n=101) ok  
+ 58/200 IXMtest_E19_s4_w own  29.13+- 3.07 (n=102, cert) expert  29.54 (n=86) ok  
+ 59/200 IXMtest_E23_s8_w own  27.70+- 3.08 (n=78, cert) expert  28.46 (n=71) ok  
+ 60/200 IXMtest_F01_s2_w own  28.28+- 3.12 (n=80, cert) expert  28.87 (n=74) ok  
+ 61/200 IXMtest_F03_s5_w own  28.71+- 3.10 (n=111, cert) expert  30.01 (n=99) ok  
+ 62/200 IXMtest_F04_s5_w own  28.08+- 3.10 (n=89, cert) expert  28.98 (n=81) ok  
+ 63/200 IXMtest_F07_s5_w own  27.11+- 3.18 (n=95, cert) expert  28.86 (n=84) ok  
+ 64/200 IXMtest_F08_s1_w own  13.29+- 8.33 (n=4, NOT) expert  27.78 (n=123) MISS  
+ 65/200 IXMtest_F08_s7_w own  28.20+- 3.60 (n=42, cert) expert  28.38 (n=41) ok  
+ 66/200 IXMtest_F12_s5_w own  29.64+- 3.27 (n=100, cert) expert  29.60 (n=92) ok  
+ 67/200 IXMtest_F12_s8_w own  26.99+- 5.63 (n=7, NOT) expert  27.95 (n=6) ok  
+ 68/200 IXMtest_F12_s9_w own  29.64+- 3.39 (n=61, cert) expert  30.64 (n=56) ok  
+ 69/200 IXMtest_F13_s7_w own   6.78+- 1.94 (n=9, NOT) expert    nan (n=0)   error: only 0 measurable particles found; check polarity, pixel size or min area
+ 70/200 IXMtest_F14_s7_w own  28.01+- 3.09 (n=91, cert) expert  29.19 (n=84) ok  
+ 71/200 IXMtest_F21_s1_w own  28.12+- 2.99 (n=107, cert) expert  29.04 (n=100) ok  
+ 72/200 IXMtest_F22_s6_w own  27.59+- 3.04 (n=94, cert) expert  28.26 (n=84) ok  
+ 73/200 IXMtest_F22_s6_w own  26.39+- 3.04 (n=115, cert) expert  27.87 (n=83) ok  
+ 74/200 IXMtest_G01_s2_w own  28.25+- 3.23 (n=62, cert) expert  29.00 (n=63) ok  
+ 75/200 IXMtest_G05_s6_w own  28.27+- 3.18 (n=105, cert) expert  29.74 (n=93) ok  
+ 76/200 IXMtest_G06_s3_w own  27.74+- 3.01 (n=131, cert) expert  28.53 (n=117) ok  
+ 77/200 IXMtest_G06_s7_w own  19.25+-10.91 (n=4, NOT) expert  29.50 (n=87) ok  
+ 78/200 IXMtest_G08_s6_w own  27.95+- 3.08 (n=97, cert) expert  29.11 (n=91) ok  
+ 79/200 IXMtest_G10_s3_w own  29.00+- 3.10 (n=96, cert) expert  29.70 (n=91) ok  
+ 80/200 IXMtest_G12_s6_w own  28.16+- 3.11 (n=113, cert) expert  29.22 (n=106) ok  
+ 81/200 IXMtest_G13_s9_w own  28.55+- 3.80 (n=57, cert) expert  29.81 (n=51) ok  
+ 82/200 IXMtest_G16_s3_w own  27.30+- 2.83 (n=103, cert) expert  27.73 (n=95) ok  
+ 83/200 IXMtest_G16_s6_w own  27.64+- 3.10 (n=120, cert) expert  29.29 (n=105) ok  
+ 84/200 IXMtest_G18_s9_w own  12.58+- 8.88 (n=6, NOT) expert  28.12 (n=75) MISS  
+ 85/200 IXMtest_G22_s3_w own  27.06+- 3.18 (n=109, cert) expert  28.57 (n=94) ok  
+ 86/200 IXMtest_G22_s5_w own  26.33+- 3.12 (n=110, cert) expert  27.78 (n=102) ok  
+ 87/200 IXMtest_G23_s4_w own  28.82+- 3.09 (n=116, cert) expert  29.33 (n=109) ok  
+ 88/200 IXMtest_G23_s8_w own  29.55+- 3.39 (n=61, cert) expert  29.34 (n=61) ok  
+ 89/200 IXMtest_H01_s8_w own  29.39+- 3.30 (n=68, cert) expert  29.73 (n=68) ok  
+ 90/200 IXMtest_H01_s9_w own  29.14+- 3.24 (n=86, cert) expert  30.28 (n=80) ok  
+ 91/200 IXMtest_H06_s4_w own  27.91+- 2.90 (n=124, cert) expert  29.03 (n=110) ok  
+ 92/200 IXMtest_H06_s6_w own  19.56+- 5.23 (n=34, cert) expert  19.29 (n=63) ok  
+ 93/200 IXMtest_H07_s2_w own  29.15+- 3.30 (n=91, cert) expert  30.06 (n=80) ok  
+ 94/200 IXMtest_H08_s8_w own  29.71+- 3.46 (n=75, cert) expert  30.24 (n=70) ok  
+ 95/200 IXMtest_H11_s5_w own  28.57+- 3.04 (n=114, cert) expert  29.31 (n=102) ok  
+ 96/200 IXMtest_H11_s6_w own  27.87+- 3.13 (n=90, cert) expert  29.04 (n=82) ok  
+ 97/200 IXMtest_H16_s4_w own  28.65+- 3.25 (n=60, cert) expert  28.96 (n=54) ok  
+ 98/200 IXMtest_H17_s1_w own  28.62+- 3.00 (n=105, cert) expert  29.37 (n=97) ok  
+ 99/200 IXMtest_H18_s7_w own  28.76+- 3.03 (n=112, cert) expert  29.51 (n=91) ok  
+100/200 IXMtest_H24_s6_w own  27.76+- 3.00 (n=108, cert) expert  28.88 (n=95) ok  
+101/200 IXMtest_I01_s4_w own  31.26+- 3.39 (n=54, cert) expert  31.38 (n=55) ok  
+102/200 IXMtest_I03_s4_w own  28.50+- 3.53 (n=101, cert) expert  29.92 (n=88) ok  
+103/200 IXMtest_I04_s9_w own  15.87+- 7.56 (n=3, NOT) expert  28.11 (n=94) MISS  
+104/200 IXMtest_I07_s4_w own  27.48+- 3.24 (n=87, cert) expert  28.35 (n=80) ok  
+105/200 IXMtest_I08_s2_w own  29.73+- 3.48 (n=81, cert) expert  29.92 (n=78) ok  
+106/200 IXMtest_I11_s6_w own  27.40+- 3.26 (n=57, cert) expert  28.25 (n=54) ok  
+107/200 IXMtest_I12_s1_w own  27.26+- 3.04 (n=147, cert) expert  28.29 (n=127) ok  
+108/200 IXMtest_I15_s5_w own  14.35+- 8.94 (n=2, NOT) expert  28.82 (n=115) MISS  
+109/200 IXMtest_I15_s8_w own  28.57+- 3.24 (n=118, cert) expert  30.07 (n=103) ok  
+110/200 IXMtest_I16_s9_w own  28.75+- 3.00 (n=93, cert) expert  29.54 (n=87) ok  
+111/200 IXMtest_I17_s6_w own  27.62+- 3.04 (n=116, cert) expert  28.26 (n=103) ok  
+112/200 IXMtest_I17_s7_w own  27.62+- 3.46 (n=100, cert) expert  29.64 (n=87) ok  
+113/200 IXMtest_I18_s3_w own  28.09+- 3.10 (n=118, cert) expert  29.14 (n=102) ok  
+114/200 IXMtest_I23_s5_w own  27.44+- 3.21 (n=32, cert) expert  28.88 (n=28) ok  
+115/200 IXMtest_J02_s5_w own  27.73+- 3.09 (n=114, cert) expert  28.99 (n=102) ok  
+116/200 IXMtest_J02_s8_w own  27.83+- 3.21 (n=92, cert) expert  29.74 (n=84) ok  
+117/200 IXMtest_J03_s4_w own  29.97+- 3.10 (n=92, cert) expert  31.09 (n=82) ok  
+118/200 IXMtest_J07_s9_w own  13.10+- 8.17 (n=3, NOT) expert  28.83 (n=118) MISS  
+119/200 IXMtest_J08_s2_w own  11.24+- 9.82 (n=3, NOT) expert  29.60 (n=103) MISS  
+120/200 IXMtest_J11_s2_w own  27.59+- 2.86 (n=111, cert) expert  28.44 (n=98) ok  
+121/200 IXMtest_J15_s9_w own  11.90+- 9.35 (n=3, NOT) expert  28.41 (n=101) MISS  
+122/200 IXMtest_J16_s8_w own  27.70+- 2.90 (n=115, cert) expert  28.30 (n=104) ok  
+123/200 IXMtest_J17_s1_w own  29.14+- 3.74 (n=60, cert) expert  30.11 (n=59) ok  
+124/200 IXMtest_J20_s1_w own  28.26+- 3.13 (n=114, cert) expert  28.85 (n=103) ok  
+125/200 IXMtest_J20_s5_w own  28.18+- 3.28 (n=110, cert) expert  29.28 (n=96) ok  
+126/200 IXMtest_K01_s3_w own  29.27+- 3.44 (n=82, cert) expert  29.42 (n=78) ok  
+127/200 IXMtest_K01_s5_w own  28.62+- 3.87 (n=79, cert) expert  29.88 (n=74) ok  
+128/200 IXMtest_K02_s3_w own  27.18+- 3.07 (n=52, cert) expert  27.81 (n=50) ok  
+129/200 IXMtest_K03_s5_w own  28.82+- 3.00 (n=104, cert) expert  30.14 (n=98) ok  
+130/200 IXMtest_K05_s7_w own  27.94+- 3.01 (n=121, cert) expert  28.71 (n=102) ok  
+131/200 IXMtest_K05_s9_w own  28.09+- 3.01 (n=103, cert) expert  29.36 (n=90) ok  
+132/200 IXMtest_K06_s9_w own  29.09+- 3.16 (n=97, cert) expert  29.22 (n=90) ok  
+133/200 IXMtest_K11_s4_w own  28.95+- 3.36 (n=77, cert) expert  29.16 (n=71) ok  
+134/200 IXMtest_K12_s1_w own  29.66+- 3.22 (n=65, cert) expert  29.93 (n=60) ok  
+135/200 IXMtest_K12_s6_w own  28.82+- 3.17 (n=101, cert) expert  29.81 (n=91) ok  
+136/200 IXMtest_K12_s7_w own  25.96+- 3.14 (n=166, cert) expert  27.62 (n=135) ok  
+137/200 IXMtest_K17_s5_w own  27.98+- 3.21 (n=117, cert) expert  28.82 (n=102) ok  
+138/200 IXMtest_K18_s8_w own  28.75+- 3.00 (n=115, cert) expert  29.47 (n=111) ok  
+139/200 IXMtest_L01_s2_w own    nan+-  nan (n=0, NOT) expert    nan (n=0)  error: only 0 measurable particles found; check polarity, pixel size or min area error: only 0 measurable particles found; check polarity, pixel size or min area
+140/200 IXMtest_L01_s3_w own  23.16+- 3.30 (n=56, cert) expert  23.64 (n=58) ok  
+141/200 IXMtest_L03_s2_w own  29.72+- 3.34 (n=89, cert) expert  30.51 (n=64) ok  
+142/200 IXMtest_L03_s6_w own  28.02+- 3.23 (n=98, cert) expert  29.12 (n=94) ok  
+143/200 IXMtest_L05_s2_w own  28.12+- 3.23 (n=110, cert) expert  29.10 (n=100) ok  
+144/200 IXMtest_L06_s4_w own  27.39+- 3.09 (n=61, cert) expert  27.86 (n=60) ok  
+145/200 IXMtest_L06_s5_w own  27.07+- 3.07 (n=140, cert) expert  28.23 (n=127) ok  
+146/200 IXMtest_L10_s6_w own    nan+-  nan (n=0, NOT) expert    nan (n=0)  error: only 0 measurable particles found; check polarity, pixel size or min area error: only 0 measurable particles found; check polarity, pixel size or min area
+147/200 IXMtest_L11_s4_w own  27.32+- 3.25 (n=119, cert) expert  29.33 (n=99) ok  
+148/200 IXMtest_L13_s5_w own  29.07+- 3.36 (n=104, cert) expert  29.77 (n=93) ok  
+149/200 IXMtest_L14_s5_w own  27.43+- 2.99 (n=129, cert) expert  29.19 (n=105) ok  
+150/200 IXMtest_L17_s1_w own  27.38+- 3.14 (n=111, cert) expert  29.11 (n=101) ok  
+151/200 IXMtest_L21_s5_w own  29.67+- 3.58 (n=57, cert) expert  30.49 (n=54) ok  
+152/200 IXMtest_M04_s3_w own  27.37+- 3.23 (n=118, cert) expert  29.32 (n=104) ok  
+153/200 IXMtest_M12_s5_w own  28.02+- 3.32 (n=108, cert) expert  29.44 (n=96) ok  
+154/200 IXMtest_M12_s7_w own  27.17+- 3.03 (n=147, cert) expert  28.79 (n=125) ok  
+155/200 IXMtest_M15_s8_w own  29.02+- 3.05 (n=103, cert) expert  29.31 (n=93) ok  
+156/200 IXMtest_M20_s3_w own  31.95+- 5.38 (n=43, cert) expert  34.32 (n=40) ok  
+157/200 IXMtest_M23_s8_w own  27.68+- 2.86 (n=130, cert) expert  28.55 (n=113) ok  
+158/200 IXMtest_N02_s8_w own  15.62+- 7.86 (n=4, NOT) expert  29.28 (n=118) MISS  
+159/200 IXMtest_N07_s5_w own  27.80+- 2.97 (n=117, cert) expert  28.44 (n=108) ok  
+160/200 IXMtest_N08_s2_w own  28.48+- 3.03 (n=91, cert) expert  28.43 (n=90) ok  
+161/200 IXMtest_N11_s4_w own  29.40+- 3.24 (n=63, cert) expert  30.37 (n=56) ok  
+162/200 IXMtest_N12_s7_w own  26.69+- 3.00 (n=148, cert) expert  28.64 (n=122) ok  
+163/200 IXMtest_N12_s9_w own  13.84+- 8.49 (n=3, NOT) expert  27.76 (n=110) MISS  
+164/200 IXMtest_N15_s3_w own  28.58+- 3.18 (n=76, cert) expert  28.47 (n=74) ok  
+165/200 IXMtest_N15_s8_w own  28.79+- 3.61 (n=75, cert) expert  29.25 (n=73) ok  
+166/200 IXMtest_N18_s2_w own  27.09+- 3.11 (n=105, cert) expert  29.71 (n=89) ok  
+167/200 IXMtest_N18_s5_w own  28.06+- 3.17 (n=105, cert) expert  28.28 (n=99) ok  
+168/200 IXMtest_N21_s1_w own  20.16+- 3.52 (n=24, NOT) expert  22.66 (n=22) ok  
+169/200 IXMtest_N23_s2_w own  28.37+- 3.13 (n=83, cert) expert  29.26 (n=81) ok  
+170/200 IXMtest_N24_s7_w own  28.84+- 3.49 (n=44, cert) expert  29.86 (n=40) ok  
+171/200 IXMtest_O01_s6_w own  27.97+- 3.48 (n=58, cert) expert  28.83 (n=52) ok  
+172/200 IXMtest_O02_s4_w own  30.13+- 3.61 (n=54, cert) expert  31.01 (n=50) ok  
+173/200 IXMtest_O04_s2_w own  29.17+- 3.39 (n=74, cert) expert  29.56 (n=71) ok  
+174/200 IXMtest_O07_s2_w own  27.99+- 3.79 (n=68, cert) expert  29.06 (n=63) ok  
+175/200 IXMtest_O07_s6_w own  27.30+- 3.04 (n=82, cert) expert  28.24 (n=71) ok  
+176/200 IXMtest_O09_s2_w own  29.92+- 3.76 (n=58, cert) expert  30.21 (n=55) ok  
+177/200 IXMtest_O10_s8_w own  28.46+- 3.39 (n=15, NOT) expert  28.87 (n=13) ok  
+178/200 IXMtest_O13_s3_w own  27.94+- 3.45 (n=17, NOT) expert  28.71 (n=15) ok  
+179/200 IXMtest_O15_s6_w own  25.37+- 6.43 (n=18, NOT) expert  27.08 (n=21) ok  
+180/200 IXMtest_O16_s2_w own  13.58+- 9.03 (n=3, NOT) expert  29.29 (n=88) MISS  
+181/200 IXMtest_O16_s3_w own  29.13+- 3.03 (n=101, cert) expert  29.73 (n=90) ok  
+182/200 IXMtest_O18_s1_w own  26.99+- 3.23 (n=95, cert) expert  28.28 (n=90) ok  
+183/200 IXMtest_O18_s7_w own  28.46+- 2.90 (n=96, cert) expert  28.81 (n=91) ok  
+184/200 IXMtest_O24_s5_w own  27.52+- 2.83 (n=94, cert) expert  28.05 (n=86) ok  
+185/200 IXMtest_P01_s3_w own  28.42+- 3.80 (n=50, cert) expert  29.58 (n=45) ok  
+186/200 IXMtest_P05_s5_w own  27.49+- 3.01 (n=107, cert) expert  28.82 (n=97) ok  
+187/200 IXMtest_P07_s8_w own  30.11+- 3.59 (n=72, cert) expert  30.08 (n=68) ok  
+188/200 IXMtest_P07_s8_w own  30.00+- 4.42 (n=37, cert) expert  30.33 (n=36) ok  
+189/200 IXMtest_P09_s4_w own  11.24+- 7.46 (n=3, NOT) expert  24.05 (n=8) MISS  
+190/200 IXMtest_P10_s2_w own  27.80+- 3.55 (n=61, cert) expert  28.36 (n=58) ok  
+191/200 IXMtest_P10_s7_w own  27.63+- 2.95 (n=114, cert) expert  28.45 (n=109) ok  
+192/200 IXMtest_P13_s6_w own  30.09+- 3.26 (n=64, cert) expert  30.39 (n=61) ok  
+193/200 IXMtest_P15_s3_w own  28.96+- 3.38 (n=83, cert) expert  30.02 (n=73) ok  
+194/200 IXMtest_P15_s8_w own  27.35+- 3.69 (n=67, cert) expert  28.15 (n=62) ok  
+195/200 IXMtest_P19_s6_w own  28.69+- 3.20 (n=71, cert) expert  29.95 (n=64) ok  
+196/200 IXMtest_P21_s4_w own  28.76+- 3.39 (n=45, cert) expert  28.80 (n=45) ok  
+197/200 IXMtest_P21_s5_w own  28.58+- 3.30 (n=83, cert) expert  29.23 (n=79) ok  
+198/200 IXMtest_P23_s7_w own  20.61+- 4.97 (n=9, NOT) expert  22.43 (n=8) ok  
+199/200 IXMtest_P23_s9_w own  27.91+- 3.08 (n=104, cert) expert  28.64 (n=97) ok  
+200/200 IXMtest_P24_s9_w own  28.66+- 3.13 (n=64, cert) expert  29.45 (n=61) ok  
