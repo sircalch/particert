@@ -397,7 +397,7 @@ annotation (`--masks`), as for the SEM sets above.
   pick up shot noise and lattice fringes as particles; at 0.66 nm one sample
   was certified with U = 203 % of the mean. (Up to 0.4.0 the intervals were
   about 31 % of the mean: the `particle_splitting` term then counted objects
-  that the texture filter had rejected; fixed after 0.4.0.) On the carbon support
+  that the texture filter had rejected; fixed in 0.5.0.) On the carbon support
   PartiCert undersizes by about a quarter (median −24 %) but never issues a certificate.
 * **DigitalMicrograph**: `.dm3`/`.dm4` are read directly (image and pixel size);
   on the 40 test files of the rosettasciio reader the 29 real-valued images
@@ -452,7 +452,7 @@ particert.certificate_pdf("results")            # results/certificate.pdf: print
 A preprint is in preparation. Until then, please cite the software:
 
 > Monreal Hernández, A. (2026). *PartiCert: SEM/TEM nanoparticle sizing with an
-> automatic uncertainty budget* (v0.4.0) [Computer software]. Zenodo.
+> automatic uncertainty budget* (v0.5.0) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.25140351
 
 The DOI above always resolves to the latest version; version 0.1.0 specifically is
