@@ -1,0 +1,58 @@
+# Changelog
+
+## 0.3.0 (2026-12-14)
+
+### Changes that affect results
+
+- **New `segmentation` uncertainty term (default 4 %).** With PartiCert's own
+  segmentation the budget now includes the scatter against expert annotation
+  that the modelled terms do not explain (method validation on 153
+  expert-annotated SEM scans). Expanded uncertainties are wider than in 0.2.1:
+  about 13 % instead of 10 % (median) on the expert scans, about 9 % instead of
+  4.5 % on clean synthetic images. Set `--segmentation-u` from your own
+  validation; `0` removes the term. Not applied with `--masks`.
+- **Background texture rejection.** When the contrasts of the detected objects
+  form two clearly separate populations, the faint one is rejected as substrate
+  texture (`excluded.background_texture`, `--no-texture-filter`).
+- **Zones of influence.** Local contours grow only inside their object's zone,
+  so a low edge level no longer runs from particle to particle in crowded
+  fields.
+- **Small faint objects term.** A separate group of small, low-contrast objects
+  among the measured particles is kept, flagged in the warnings, and its effect
+  on the mean is added to the budget (`small_faint_objects`,
+  `--no-small-object-check`).
+- **Rose detectability criterion**, hole filling of shaded particles, automatic
+  polarity, and a minimum of 30 particles for a certificate.
+- **Border-exclusion correction** (Miles–Lantuéjoul) applied to the mean, with
+  its own term.
+- **Certificate withheld** when most of the detected foreground lies in
+  aggregates that could not be measured, or when the spike-in test finds
+  size-selective capture.
+
+### New options
+
+- `--edge-level` / `--edge-level-u`: place the edge at another fraction of the
+  local contrast (e.g. `0.2 ± 0.1` to match manual tracing) with an
+  `edge_definition` term.
+- `--segmentation-u`, `--no-texture-filter`, `--no-small-object-check`.
+
+### Reports
+
+- Formal HTML measurement report and PDF certificate from Python
+  (`particert.report()`, `particert.certificate_pdf()`); tutorial in
+  `docs/tutorial.md`.
+- Monte Carlo (JCGM 101) check of the GUM interval in the certificate.
+
+### Validation
+
+- Expert scans (153, Possart et al.): certified intervals contain the expert
+  mean in 56 / 58 scans (held-out half 34 / 35); at `--edge-level 0.2
+  --edge-level-u 0.1`, 43 / 44 against the traced outlines.
+- Benchmark against the standard ImageJ / Fiji workflow.
+- Rejected approaches are recorded (`validation/results/snr_rule_rejected.txt`).
+
+### Engineering
+
+- CI on Linux, Windows and macOS; golden certificate tests; JSON schema for the
+  certificate (now lists every budget term); fuzz and property tests; pyo3
+  security update; analysis split into modules.
