@@ -20,7 +20,7 @@ from typing import Iterable, Union
 
 PathLike = Union[str, os.PathLike]
 
-_IMAGE_EXT = (".tif", ".tiff", ".dm3", ".dm4")
+_IMAGE_EXT = (".tif", ".tiff", ".dm3", ".dm4", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp")
 
 
 def _find_images(paths: Iterable[PathLike]) -> dict:
@@ -42,15 +42,15 @@ def _png_b64(img) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def load_gray(path: str, crop_bottom: int = 0):
-    """Image as the analysis reads it (TIFF or .dm3/.dm4, data bar removed):
+def load_gray(path: str, crop_bottom: int = 0, detect_databar: bool = True):
+    """Image as the analysis reads it (TIFF, .dm3/.dm4, PNG, JPEG, ...; data bar removed):
     a float32 array of shape (height, width), plus the metadata pixel size in
     nm (or None)."""
     import numpy as np
 
     from ._core import load_image
 
-    w, h, raw, px, _src, _notes = load_image(os.fspath(path), crop_bottom)
+    w, h, raw, px, _src, _notes = load_image(os.fspath(path), crop_bottom, detect_databar)
     return np.frombuffer(raw, dtype="<f4").reshape(h, w), px
 
 

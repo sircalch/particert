@@ -1,5 +1,6 @@
 //! Image loading with pixel-size metadata: TIFF (FEI/Thermo, Zeiss, ImageJ)
-//! and Gatan DigitalMicrograph .dm3/.dm4.
+//! and Gatan DigitalMicrograph .dm3/.dm4; common formats (PNG, JPEG, BMP,
+//! GIF, WebP) are read without metadata.
 
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
@@ -238,7 +239,32 @@ pub fn is_dm(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Load a TIFF, or a .dm3/.dm4 file (see [`crate::dm`]).
+/// File extensions the loader accepts (lower case).
+pub const IMAGE_EXTENSIONS: &[&str] = &[
+    "tif", "tiff", "dm3", "dm4", "png", "jpg", "jpeg", "bmp", "gif", "webp",
+];
+
+/// A file the loader can read, by extension.
+pub fn is_image(path: &Path) -> bool {
+    path.extension()
+        .map(|e| IMAGE_EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+/// PNG, JPEG, BMP, GIF or WebP, by extension.
+fn is_common(path: &Path) -> bool {
+    path.extension()
+        .map(|e| {
+            matches!(
+                e.to_string_lossy().to_lowercase().as_str(),
+                "png" | "jpg" | "jpeg" | "bmp" | "gif" | "webp"
+            )
+        })
+        .unwrap_or(false)
+}
+
+/// Load a TIFF, a .dm3/.dm4 file (see [`crate::dm`]) or a PNG, JPEG, BMP,
+/// GIF or WebP image.
 pub fn load_tiff(
     path: &Path,
     crop_bottom: usize,
@@ -248,7 +274,95 @@ pub fn load_tiff(
     if is_dm(path) {
         return crate::dm::decode_dm(&bytes, path, crop_bottom);
     }
+    if is_common(path) {
+        return decode_common(&bytes, path, crop_bottom, detect_databar);
+    }
     decode_tiff(&bytes, path, crop_bottom, detect_databar)
+}
+
+/// Decode PNG, JPEG, BMP, GIF or WebP bytes. These formats carry no pixel
+/// size, so it must be given. Colour is mapped to luminance with the same
+/// weights as for TIFF; 16-bit PNG keeps its 16 bits.
+pub fn decode_common(
+    bytes: &[u8],
+    path: &Path,
+    crop_bottom: usize,
+    detect_databar: bool,
+) -> Result<LoadedImage, String> {
+    use image::{ColorType, DynamicImage};
+    let sha256 = format!("{:x}", Sha256::digest(bytes));
+    let img = image::load_from_memory(bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let mut notes = Vec::new();
+    let wide = matches!(
+        img.color(),
+        ColorType::L16 | ColorType::La16 | ColorType::Rgb16 | ColorType::Rgba16
+    );
+    let (raw, ch): (Vec<f32>, usize) = match (&img, img.color().has_color(), wide) {
+        (_, false, false) => (
+            img.to_luma8()
+                .into_raw()
+                .into_iter()
+                .map(f32::from)
+                .collect(),
+            1,
+        ),
+        (_, false, true) => (
+            img.to_luma16()
+                .into_raw()
+                .into_iter()
+                .map(f32::from)
+                .collect(),
+            1,
+        ),
+        (DynamicImage::ImageRgb16(_) | DynamicImage::ImageRgba16(_), true, _) => (
+            img.to_rgb16()
+                .into_raw()
+                .into_iter()
+                .map(f32::from)
+                .collect(),
+            3,
+        ),
+        _ => (
+            img.to_rgb8()
+                .into_raw()
+                .into_iter()
+                .map(f32::from)
+                .collect(),
+            3,
+        ),
+    };
+    // Grey images saved as RGB (common for JPEG exports): keep one channel.
+    let (raw, ch) = if ch == 3
+        && (0..raw.len() / 3).all(|i| raw[3 * i] == raw[3 * i + 1] && raw[3 * i] == raw[3 * i + 2])
+    {
+        (raw.into_iter().step_by(3).collect(), 1)
+    } else {
+        (raw, ch)
+    };
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if ext == "jpg" || ext == "jpeg" {
+        notes.push(
+            "JPEG is lossy: compression artefacts can move particle edges; use TIFF where the microscope can save it".to_string(),
+        );
+    }
+    finish(
+        raw,
+        ch,
+        w,
+        h,
+        h,
+        None,
+        None,
+        notes,
+        sha256,
+        path,
+        crop_bottom,
+        detect_databar,
+    )
 }
 
 /// Decode TIFF bytes; `path` only names the image in messages and results.
@@ -334,6 +448,44 @@ pub fn decode_tiff(
         return Err(format!("{}: unexpected pixel buffer size", path.display()));
     }
     let ch = raw.len() / n;
+    finish(
+        raw,
+        ch,
+        w,
+        h,
+        rows,
+        meta_px,
+        meta_src,
+        notes,
+        sha256,
+        path,
+        crop_bottom,
+        detect_databar,
+    )
+}
+
+/// Shared tail of the decoders: luminance, finiteness check, databar,
+/// cropping. `rows` is the image height without a databar known from
+/// metadata.
+#[allow(clippy::too_many_arguments)]
+fn finish(
+    raw: Vec<f32>,
+    ch: usize,
+    w: usize,
+    h: usize,
+    mut rows: usize,
+    meta_px: Option<f64>,
+    meta_src: Option<String>,
+    mut notes: Vec<String>,
+    sha256: String,
+    path: &Path,
+    crop_bottom: usize,
+    detect_databar: bool,
+) -> Result<LoadedImage, String> {
+    let n = w * h;
+    if n == 0 || raw.len() != n * ch {
+        return Err(format!("{}: unexpected pixel buffer size", path.display()));
+    }
     let gray: Vec<f32> = if ch == 1 {
         raw
     } else if ch >= 3 {

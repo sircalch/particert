@@ -40,14 +40,20 @@ image is uploaded anywhere.
 
 * **Without Python**: download `PartiCert-windows-x64.exe` (or the macOS /
   Linux file) from the [releases page](https://github.com/sircalch/particert/releases)
-  and double-click it. The app opens in your browser; close its window to stop
-  it. (macOS: the first time, right-click the file and choose *Open*.)
+  and double-click it. The app opens in your browser; press **Quit**, or just
+  close the tab (it stops by itself a few minutes later).
+  Windows may say *"Windows protected your PC"*: the program is not yet signed
+  with a code-signing certificate, which Windows asks of every new program.
+  Click *More info* → *Run anyway*. (macOS: the first time, right-click the
+  file and choose *Open*.)
 * **With Python**: `pip install "particert[gui]"`, then run `particert-gui`.
 
-The app reads TIFF images from any SEM, TEM or light microscope and Gatan
-`.dm3` / `.dm4` files, takes the pixel size from the file when the
-microscope stored it, removes SEM data bars, and has presets for SEM/TEM,
-high-resolution TEM and fluorescence images.
+The app reads TIFF, JPEG, PNG (and BMP, GIF, WebP) images from any SEM,
+TEM or light microscope and Gatan `.dm3` / `.dm4` files. It takes the pixel
+size from the file when the microscope stored it; otherwise you draw a line
+along the scale bar in the image and type its length. It removes SEM data
+bars, ignores scale bars and text drawn into the image, and has presets for
+SEM/TEM, high-resolution TEM and fluorescence images.
 
 ## What it does
 
@@ -56,6 +62,13 @@ high-resolution TEM and fluorescence images.
    Gatan DigitalMicrograph `.dm3`/`.dm4` files (image and calibration read directly;
    checked against the rosettasciio reader on 29 test files: identical pixels and
    pixel sizes; complex images, spectra and stacks are refused).
+   PNG, JPEG, BMP, GIF and WebP are read too, but carry no scale: give the pixel
+   size, or in the app draw a line along the scale bar. JPEG compression can
+   move edges, so use TIFF when the microscope can save it. Scale bars, text and
+   label boxes drawn into the image at pure white or black are found and masked
+   (only when that grey value stands apart from the image's own intensities and
+   the region has a drawn shape: a filled rectangle or thin strokes); the
+   certificate notes it.
    It removes the instrument databar automatically (from FEI metadata or by detecting
    the dark band). You can also give the pixel size by hand; if it disagrees with the
    metadata, the calibration uncertainty is enlarged.

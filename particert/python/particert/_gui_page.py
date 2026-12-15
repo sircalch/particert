@@ -82,6 +82,17 @@ ul.warn{margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:12.5px}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#2b2f35;color:#fff;padding:10px 16px;border-radius:8px;max-width:80vw;display:none;z-index:10}
 #toast.on{display:block}
 .pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;background:#eef0f2;color:var(--mute);margin-left:6px;vertical-align:middle}
+.pxrow{display:flex;gap:8px}.pxrow input{flex:1;min-width:0}.pxrow .btn{flex:none;padding:6px 10px;font-weight:600;font-size:13px}
+#sbm{position:fixed;inset:0;background:rgba(20,24,30,.55);display:none;place-items:center;z-index:8}
+#sbm.on{display:grid}
+#sbm .mbox{background:#fff;border-radius:12px;padding:16px 18px;width:min(1200px,94vw);max-height:94vh;display:flex;flex-direction:column;gap:10px}
+#sbm h3{margin:0;font-size:17px}
+#sbwrap{overflow:auto;flex:1;min-height:200px;max-height:66vh;background:#000;border-radius:6px}
+#sbwrap canvas{width:auto;max-width:none;border-radius:0}
+.sbrow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.sbrow input{width:110px}.sbrow select{width:auto}
+.sbrow .zoom button{padding:4px 9px}
+#sbres{font-weight:600}
 @media (max-width:900px){main{grid-template-columns:1fr}#side{border-right:0;border-bottom:1px solid var(--line)}}
 </style></head>
 <body>
@@ -97,9 +108,9 @@ ul.warn{margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:12.5px}
  <h2 data-i="h_images">1 · Images</h2>
  <div class="drop" id="drop" tabindex="0" role="button">
   <div><b data-i="drop1">Drop images or folders here</b></div>
-  <div data-i="drop2">or click to choose files · TIFF, DM3, DM4</div>
+  <div data-i="drop2">or click to choose files · TIFF, JPG, PNG, DM3/DM4…</div>
  </div>
- <input type="file" id="pick" multiple accept=".tif,.tiff,.dm3,.dm4" hidden>
+ <input type="file" id="pick" multiple accept=".tif,.tiff,.dm3,.dm4,.png,.jpg,.jpeg,.bmp,.gif,.webp" hidden>
  <ul id="files"></ul>
  <div class="hint" id="filehint" data-i="filehint">All images should show the same sample.</div>
 
@@ -113,7 +124,7 @@ ul.warn{margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:12.5px}
 
  <h2 data-i="h_scale">3 · Scale and particles</h2>
  <label class="f" for="px" data-i="px">Pixel size (nm per pixel)</label>
- <input type="number" id="px" min="0" step="any" placeholder="">
+ <div class="pxrow"><input type="number" id="px" min="0" step="any" placeholder=""><button class="btn" id="bsb" type="button" disabled data-i="sb_btn">Measure the scale bar</button></div>
  <div class="hint" id="pxhint"></div>
  <label class="f" for="pol" data-i="pol">Particles are</label>
  <select id="pol">
@@ -158,8 +169,8 @@ ul.warn{margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:12.5px}
  <div class="empty" id="empty">
   <h3 data-i="e_title">Measure particle sizes in three steps</h3>
   <ol>
-   <li data-i="e1">Drop your images on the left (TIFF from any SEM, TEM or light microscope, or Gatan DM3/DM4).</li>
-   <li data-i="e2">Check the scale. It is read from the file when the microscope stored it; otherwise type the pixel size.</li>
+   <li data-i="e1">Drop your images on the left: TIFF, JPG or PNG from any SEM, TEM or light microscope, or Gatan DM3/DM4.</li>
+   <li data-i="e2">Check the scale. It is read from the file when the microscope stored it; otherwise press <b>Measure the scale bar</b> and draw a line along the bar in the image.</li>
    <li data-i="e3">Press <b>Preview detection</b> to see what will be measured, then <b>Measure</b> for the result with its uncertainty.</li>
   </ol>
   <p data-i="e4">Everything runs on this computer; no image leaves it.</p>
@@ -169,31 +180,47 @@ ul.warn{margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:12.5px}
 </main>
 <div id="busy"><div class="box"><div class="spin"></div><div id="busymsg"></div><div class="hint" id="busyt"></div></div></div>
 <div id="toast" role="status"></div>
+<div id="sbm" role="dialog" aria-modal="true" aria-labelledby="sbh"><div class="mbox">
+ <h3 id="sbh" data-i="sb_title">Scale from the scale bar</h3>
+ <div class="hint" data-i="sb_help">Drag the mouse along the scale bar, from its left end to its right end. Zoom in to place the ends precisely; the line snaps to horizontal.</div>
+ <div class="sbrow"><span class="seg zoom" id="sbz"><button data-z="0" class="on" data-i="sb_fit">Fit</button><button data-z="1">100 %</button><button data-z="2">200 %</button><button data-z="4">400 %</button></span>
+  <label><span data-i="sb_len">The bar measures</span> <input type="number" id="sbv" min="0" step="any"></label>
+  <select id="sbu"><option value="1">nm</option><option value="1000">µm</option><option value="1000000">mm</option></select>
+  <span id="sbres"></span></div>
+ <div id="sbwrap"><canvas id="sbc"></canvas></div>
+ <div class="sbrow" style="justify-content:flex-end"><button class="btn" id="sbno" style="flex:none" data-i="sb_cancel">Cancel</button><button class="btn pri" id="sbok" style="flex:none" disabled data-i="sb_ok">Use this scale</button></div>
+</div></div>
 <script>
 const TOKEN='__TOKEN__';
 const T={
-en:{tagline:'Particle size from microscope images, with a certified uncertainty',quit:'Quit',h_images:'1 · Images',drop1:'Drop images or folders here',drop2:'or click to choose files · TIFF, DM3, DM4',filehint:'All images should show the same sample.',h_kind:'2 · Kind of images',k_sem:'SEM / TEM',k_hrtem:'High-resolution TEM',k_fluo:'Fluorescence / light',h_scale:'3 · Scale and particles',px:'Pixel size (nm per pixel)',pol:'Particles are',pol_auto:'detected automatically',pol_bright:'brighter than the background',pol_dark:'darker than the background',title:'Sample name (for the certificate)',adv:'Advanced settings',sigma:'Smoothing (px)',minarea:'Smallest object (px)',edge:'Particle edge',edge_std:'50 % of the local contrast (recommended)',edge_man:'as in manual tracing (20 %)',cal:'Scale uncertainty (%)',crop:'Cut from bottom (px)',crophint:'Info bars of SEM images are found and removed automatically; use this only if one is missed.',split:'Separate touching particles',seltest:'Test whether some sizes are missed (spike-in test)',texture:'Reject background texture',boot:'Bootstrap replicates',seed:'Random seed',preview:'Preview detection',run:'Measure',
-e_title:'Measure particle sizes in three steps',e1:'Drop your images on the left (TIFF from any SEM, TEM or light microscope, or Gatan DM3/DM4).',e2:'Check the scale. It is read from the file when the microscope stored it; otherwise type the pixel size.',e3:'Press <b>Preview detection</b> to see what will be measured, then <b>Measure</b> for the result with its uncertainty.',e4:'Everything runs on this computer; no image leaves it.',
+en:{tagline:'Particle size from microscope images, with a certified uncertainty',quit:'Quit',h_images:'1 · Images',drop1:'Drop images or folders here',drop2:'or click to choose files · TIFF, JPG, PNG, DM3/DM4…',filehint:'All images should show the same sample.',h_kind:'2 · Kind of images',k_sem:'SEM / TEM',k_hrtem:'High-resolution TEM',k_fluo:'Fluorescence / light',h_scale:'3 · Scale and particles',px:'Pixel size (nm per pixel)',pol:'Particles are',pol_auto:'detected automatically',pol_bright:'brighter than the background',pol_dark:'darker than the background',title:'Sample name (for the certificate)',adv:'Advanced settings',sigma:'Smoothing (px)',minarea:'Smallest object (px)',edge:'Particle edge',edge_std:'50 % of the local contrast (recommended)',edge_man:'as in manual tracing (20 %)',cal:'Scale uncertainty (%)',crop:'Cut from bottom (px)',crophint:'Info bars of SEM images are found and removed automatically; use this only if one is missed.',split:'Separate touching particles',seltest:'Test whether some sizes are missed (spike-in test)',texture:'Reject background texture',boot:'Bootstrap replicates',seed:'Random seed',preview:'Preview detection',run:'Measure',
+e_title:'Measure particle sizes in three steps',e1:'Drop your images on the left: TIFF, JPG or PNG from any SEM, TEM or light microscope, or Gatan DM3/DM4.',e2:'Check the scale. It is read from the file when the microscope stored it; otherwise press <b>Measure the scale bar</b> and draw a line along the bar in the image.',e3:'Press <b>Preview detection</b> to see what will be measured, then <b>Measure</b> for the result with its uncertainty.',e4:'Everything runs on this computer; no image leaves it.',
 kh_sem:'Standard settings for SEM and conventional TEM.',kh_hrtem:'Stronger smoothing (about 0.8 nm) so that lattice fringes and noise are not taken as particles.',kh_fluo:'Bright objects on a dark background. Without a pixel size, sizes are in pixels.',
-px_file:'Read from the file: {v} nm/px. Leave empty to use it, or type a value to replace it.',px_mixed:'Read from the files where available. Images without a stored scale need a value here.',px_none:'Not stored in the file: type the pixel size (from the scale bar).',px_fluo_none:'Not stored in the file. Leave empty to measure in pixels.',
+px_file:'Read from the file: {v} nm/px. Leave empty to use it, or type a value to replace it.',px_mixed:'Read from the files where available. Images without a stored scale need a value here.',px_none:'Not stored in the file: press <b>Measure the scale bar</b>, or type the pixel size if you know it.',px_fluo_none:'Not stored in the file. Leave empty to measure in pixels.',
 uploading:'Loading {n}…',up_fail:'Could not load {n}: {e}',no_scale:'no scale in file',use_img:'Use this image',
 busy_prev:'Detecting particles in the first image…',busy_run:'Measuring and evaluating the uncertainty…',busy_t:'{s} s · large TEM images can take a minute',
 p_title:'Preview: {n}',p_note:'Fast check on the first selected image only (no uncertainty). Point at an object to see its size.',p_n:'measured particles',p_mean:'mean diameter',p_px:'pixel size',p_scale:'scale from',
 k_inc:'measured',k_agg:'aggregate, not separated',k_bor:'cut by the border',k_fra:'fragment',k_exc:'too small or rejected',outl:'outlines',
 obj:'Object {l} ({s}): diameter {d}',r_cert:'Certified result',r_big:'mean diameter {m} ± {u} {un}',r_k:'expanded uncertainty with coverage factor k = {k} (about 95 % coverage); equivalent circular diameter',full:'full size',r_not:'Not certified',r_n:'{n} particles in {i} image(s) · {s} s',r_range:'The population mean lies between {a} and {b} nm.',
 dl_pdf:'Certificate (PDF)',dl_html:'Report (HTML)',dl_csv:'Particles (CSV)',dl_json:'Certificate (JSON)',dl_zip:'Everything (ZIP)',need_px:'Some images have no stored scale: type the pixel size, or untick those images.',quit_done:'PartiCert has stopped. You can close this tab.',warn:'Remarks',
-nopx_warn:'No pixel size: sizes will be in pixels.',sc_user:'value typed here'},
-es:{tagline:'Tamaño de partícula en imágenes de microscopio, con incertidumbre certificada',quit:'Salir',h_images:'1 · Imágenes',drop1:'Suelta aquí imágenes o carpetas',drop2:'o haz clic para elegir archivos · TIFF, DM3, DM4',filehint:'Todas las imágenes deben ser de la misma muestra.',h_kind:'2 · Tipo de imágenes',k_sem:'MEB / MET',k_hrtem:'MET de alta resolución',k_fluo:'Fluorescencia / luz',h_scale:'3 · Escala y partículas',px:'Tamaño de píxel (nm por píxel)',pol:'Las partículas son',pol_auto:'detectadas automáticamente',pol_bright:'más claras que el fondo',pol_dark:'más oscuras que el fondo',title:'Nombre de la muestra (para el certificado)',adv:'Ajustes avanzados',sigma:'Suavizado (px)',minarea:'Objeto más pequeño (px)',edge:'Borde de la partícula',edge_std:'50 % del contraste local (recomendado)',edge_man:'como en el trazado manual (20 %)',cal:'Incertidumbre de la escala (%)',crop:'Recortar abajo (px)',crophint:'Las barras de datos de las imágenes MEB se detectan y quitan solas; usa esto solo si alguna no se detecta.',split:'Separar partículas que se tocan',seltest:'Probar si se pierden algunos tamaños (prueba de inserción)',texture:'Rechazar la textura del fondo',boot:'Réplicas bootstrap',seed:'Semilla aleatoria',preview:'Ver detección',run:'Medir',
-e_title:'Mide tamaños de partícula en tres pasos',e1:'Suelta tus imágenes a la izquierda (TIFF de cualquier MEB, MET o microscopio óptico, o DM3/DM4 de Gatan).',e2:'Revisa la escala. Se lee del archivo cuando el microscopio la guardó; si no, escribe el tamaño de píxel.',e3:'Pulsa <b>Ver detección</b> para ver qué se va a medir y luego <b>Medir</b> para obtener el resultado con su incertidumbre.',e4:'Todo se ejecuta en esta computadora; ninguna imagen sale de ella.',
+nopx_warn:'No pixel size: sizes will be in pixels.',sc_user:'value typed here',sc_bar:'scale bar',
+formats:'not an image PartiCert reads. Use TIFF, JPG, PNG, BMP, GIF, WebP or Gatan DM3/DM4.',
+sb_btn:'Measure the scale bar',sb_title:'Scale from the scale bar',sb_help:'Drag the mouse along the scale bar, from its left end to its right end. Zoom in to place the ends precisely; the line snaps to horizontal.',sb_fit:'Fit',sb_len:'The bar measures',sb_cancel:'Cancel',sb_ok:'Use this scale',
+sb_res:'{p} px → {v} nm per pixel',sb_draw:'Draw the line first.',sb_hint:'From the scale bar of {f}: {l} = {p} px → {v} nm/px (scale uncertainty set to {u} %).',sb_short:'The line is only {p} px long: zoom in and use the whole bar.'},
+es:{tagline:'Tamaño de partícula en imágenes de microscopio, con incertidumbre certificada',quit:'Salir',h_images:'1 · Imágenes',drop1:'Suelta aquí imágenes o carpetas',drop2:'o haz clic para elegir archivos · TIFF, JPG, PNG, DM3/DM4…',filehint:'Todas las imágenes deben ser de la misma muestra.',h_kind:'2 · Tipo de imágenes',k_sem:'MEB / MET',k_hrtem:'MET de alta resolución',k_fluo:'Fluorescencia / luz',h_scale:'3 · Escala y partículas',px:'Tamaño de píxel (nm por píxel)',pol:'Las partículas son',pol_auto:'detectadas automáticamente',pol_bright:'más claras que el fondo',pol_dark:'más oscuras que el fondo',title:'Nombre de la muestra (para el certificado)',adv:'Ajustes avanzados',sigma:'Suavizado (px)',minarea:'Objeto más pequeño (px)',edge:'Borde de la partícula',edge_std:'50 % del contraste local (recomendado)',edge_man:'como en el trazado manual (20 %)',cal:'Incertidumbre de la escala (%)',crop:'Recortar abajo (px)',crophint:'Las barras de datos de las imágenes MEB se detectan y quitan solas; usa esto solo si alguna no se detecta.',split:'Separar partículas que se tocan',seltest:'Probar si se pierden algunos tamaños (prueba de inserción)',texture:'Rechazar la textura del fondo',boot:'Réplicas bootstrap',seed:'Semilla aleatoria',preview:'Ver detección',run:'Medir',
+e_title:'Mide tamaños de partícula en tres pasos',e1:'Suelta tus imágenes a la izquierda: TIFF, JPG o PNG de cualquier MEB, MET o microscopio óptico, o DM3/DM4 de Gatan.',e2:'Revisa la escala. Se lee del archivo cuando el microscopio la guardó; si no, pulsa <b>Medir la barra de escala</b> y traza una línea sobre la barra de la imagen.',e3:'Pulsa <b>Ver detección</b> para ver qué se va a medir y luego <b>Medir</b> para obtener el resultado con su incertidumbre.',e4:'Todo se ejecuta en esta computadora; ninguna imagen sale de ella.',
 kh_sem:'Ajustes estándar para MEB y MET convencional.',kh_hrtem:'Suavizado mayor (unos 0.8 nm) para que las franjas de red y el ruido no se tomen como partículas.',kh_fluo:'Objetos claros sobre fondo oscuro. Sin tamaño de píxel, los tamaños quedan en píxeles.',
-px_file:'Leído del archivo: {v} nm/px. Déjalo vacío para usarlo o escribe un valor para reemplazarlo.',px_mixed:'Se lee de los archivos que lo tienen. Las imágenes sin escala guardada necesitan un valor aquí.',px_none:'El archivo no la guarda: escribe el tamaño de píxel (según la barra de escala).',px_fluo_none:'El archivo no la guarda. Déjalo vacío para medir en píxeles.',
+px_file:'Leído del archivo: {v} nm/px. Déjalo vacío para usarlo o escribe un valor para reemplazarlo.',px_mixed:'Se lee de los archivos que lo tienen. Las imágenes sin escala guardada necesitan un valor aquí.',px_none:'El archivo no la guarda: pulsa <b>Medir la barra de escala</b> o escribe el tamaño de píxel si lo conoces.',px_fluo_none:'El archivo no la guarda. Déjalo vacío para medir en píxeles.',
 uploading:'Cargando {n}…',up_fail:'No se pudo cargar {n}: {e}',no_scale:'sin escala en el archivo',use_img:'Usar esta imagen',
 busy_prev:'Detectando partículas en la primera imagen…',busy_run:'Midiendo y evaluando la incertidumbre…',busy_t:'{s} s · las imágenes MET grandes pueden tardar un minuto',
 p_title:'Vista previa: {n}',p_note:'Revisión rápida solo de la primera imagen seleccionada (sin incertidumbre). Apunta a un objeto para ver su tamaño.',p_n:'partículas medidas',p_mean:'diámetro medio',p_px:'tamaño de píxel',p_scale:'escala tomada de',
 k_inc:'medida',k_agg:'agregado, sin separar',k_bor:'cortada por el borde',k_fra:'fragmento',k_exc:'muy pequeño o rechazado',outl:'contornos',
 obj:'Objeto {l} ({s}): diámetro {d}',r_cert:'Resultado certificado',r_big:'diámetro medio {m} ± {u} {un}',r_k:'incertidumbre expandida con factor de cobertura k = {k} (cobertura de aprox. 95 %); diámetro circular equivalente',full:'tamaño real',r_not:'No certificado',r_n:'{n} partículas en {i} imagen(es) · {s} s',r_range:'La media de la población está entre {a} y {b} nm.',
 dl_pdf:'Certificado (PDF)',dl_html:'Informe (HTML)',dl_csv:'Partículas (CSV)',dl_json:'Certificado (JSON)',dl_zip:'Todo (ZIP)',need_px:'Algunas imágenes no tienen escala guardada: escribe el tamaño de píxel o desmarca esas imágenes.',quit_done:'PartiCert se detuvo. Puedes cerrar esta pestaña.',warn:'Observaciones',
-nopx_warn:'Sin tamaño de píxel: los tamaños quedarán en píxeles.',sc_user:'valor escrito aquí',
+nopx_warn:'Sin tamaño de píxel: los tamaños quedarán en píxeles.',sc_user:'valor escrito aquí',sc_bar:'barra de escala',
+ formats:'no es una imagen que PartiCert lea. Usa TIFF, JPG, PNG, BMP, GIF, WebP o DM3/DM4 de Gatan.',
+ sb_btn:'Medir la barra de escala',sb_title:'Escala a partir de la barra de escala',sb_help:'Arrastra el ratón sobre la barra de escala, de su extremo izquierdo al derecho. Acerca la imagen para colocar bien los extremos; la línea se ajusta a horizontal.',sb_fit:'Ajustar',sb_len:'La barra mide',sb_cancel:'Cancelar',sb_ok:'Usar esta escala',
+ sb_res:'{p} px → {v} nm por píxel',sb_draw:'Primero traza la línea.',sb_hint:'Según la barra de escala de {f}: {l} = {p} px → {v} nm/px (incertidumbre de la escala fijada en {u} %).',sb_short:'La línea mide solo {p} px: acerca la imagen y usa la barra completa.',
  err_few:'Solo se encontraron {n} partículas medibles: revisa si las partículas son claras u oscuras, el tamaño de píxel o el objeto más pequeño.',err_scale:'{f}: el archivo no guarda el tamaño de píxel; escríbelo.',err_busy:'Ya hay una medición en curso.'}};
 let lang=(localStorage.getItem('pc_lang')||(navigator.language||'en').slice(0,2))==='es'?'es':'en';
 const t=(k,v={})=>(T[lang][k]||T.en[k]||k).replace(/\{(\w+)\}/g,(_,x)=>v[x]??'');
@@ -209,10 +236,11 @@ function trErr(m){if(lang!=='es')return m;let r;
  if(r=/only (\d+) measurable particles found/.exec(m))return t('err_few',{n:r[1]});
  if(r=/^(.*): no pixel size in metadata/.exec(m))return t('err_scale',{f:r[1].split(/[\/]/).pop()});
  if(/already running/.test(m))return t('err_busy');return m}
-const scaleTxt=s=>/^user value/.test(s||'')?t('sc_user'):(s||'');
+const scaleTxt=s=>/^user value/.test(s||'')?(sbInfo&&sbInfo.v===$('px').value?t('sc_bar'):t('sc_user')):(s||'');
 function toast(m,ms=5000){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),ms)}
 
 // ---- files ----
+let sbInfo=null,sb=null;// scale-bar result and dialog state
 const files=[];// {id,name,w,h,px,thumb,use,pending}
 function renderFiles(){
  $('files').innerHTML=files.map((f,i)=>f.pending?`<li><span></span><span></span><span class="up">${esc(t('uploading',{n:f.name}))}</span><span></span></li>`:
@@ -231,8 +259,8 @@ function upload(file){return new Promise((res,rej)=>{const x=new XMLHttpRequest(
  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}x.status===200?res(j):rej(new Error(j.error||x.statusText))};
  x.onerror=()=>rej(new Error('network error'));x.send(file)})}
 async function addFiles(list){
- const ok=[...list].filter(f=>/\.(tiff?|dm[34])$/i.test(f.name));
- if(!ok.length&&list.length){toast(t('up_fail',{n:list[0].name,e:'TIFF / DM3 / DM4'}));return}
+ const ok=[...list].filter(f=>/\.(tiff?|dm[34]|png|jpe?g|bmp|gif|webp)$/i.test(f.name));
+ if(!ok.length&&list.length){toast(t('up_fail',{n:list[0].name,e:t('formats')}),8000);return}
  for(const f of ok){const ph={name:f.name,pending:true};files.push(ph);renderFiles();update();
   try{const j=await upload(f);Object.assign(ph,j,{pending:false,use:true})}
   catch(e){files.splice(files.indexOf(ph),1);toast(t('up_fail',{n:f.name,e:e.message}))}
@@ -266,8 +294,50 @@ function kindHint(){$('kindhint').textContent=t('kh_'+kind);
 function pxHint(){const fp=filePx();let h;
  if(!used().length)h='';else if(fp.all){h=t('px_file',{v:(+fp.v).toPrecision(4)});$('px').placeholder=(+fp.v).toPrecision(4)}
  else if(fp.some)h=t('px_mixed');else h=kind==='fluo'?t('px_fluo_none'):t('px_none');
- if(!fp.all)$('px').placeholder='';$('pxhint').textContent=h}
-$('px').oninput=()=>{if(kind==='hrtem')kindHint()};
+ if(!fp.all)$('px').placeholder='';
+ if(sbInfo&&String(sbInfo.v)===$('px').value)h=sbInfo.txt;
+ $('pxhint').innerHTML=h;$('bsb').disabled=!used().length}
+$('px').oninput=()=>{if(kind==='hrtem')kindHint();pxHint()};
+
+// ---- scale bar ----
+$('bsb').onclick=async()=>{const f=used()[0];if(!f)return;
+ let j;try{const r=await fetch('/api/image?id='+encodeURIComponent(f.id),{headers:{'X-PartiCert-Token':TOKEN}});j=await r.json();if(!r.ok)throw new Error(j.error||r.statusText)}
+ catch(e){toast(trErr(e.message));return}
+ const img=new Image();img.onload=()=>{sb={f,img,w:j.w,h:j.h,z:0,a:null,b:null};$('sbm').classList.add('on');sbZoom(0);sbUpd();$('sbv').focus()};
+ img.src='data:image/png;base64,'+j.png};
+function sbZoom(z){sb.z=z;document.querySelectorAll('#sbz button').forEach(b=>b.classList.toggle('on',+b.dataset.z===z));
+ const c=$('sbc'),im=sb.img;c.width=im.width;c.height=im.height;
+ const box=$('sbwrap');
+ if(z){c.style.width=(sb.w*z)+'px';c.style.maxWidth='none';c.style.maxHeight='none'}
+ else{c.style.width='auto';c.style.maxWidth='100%';c.style.maxHeight='64vh'}
+ if(z&&sb.a){box.scrollLeft=(sb.a.x/im.width)*c.clientWidth-box.clientWidth/3;box.scrollTop=(sb.a.y/im.height)*c.clientHeight-box.clientHeight/2}
+ sbDraw()}
+document.querySelectorAll('#sbz button').forEach(b=>b.onclick=()=>sbZoom(+b.dataset.z));
+function sbDraw(){const c=$('sbc'),g=c.getContext('2d');g.drawImage(sb.img,0,0);if(!sb.a||!sb.b)return;
+ const lw=Math.max(1.5,2*c.width/c.clientWidth);g.lineWidth=lw;g.strokeStyle='#ffd400';g.beginPath();g.moveTo(sb.a.x,sb.a.y);g.lineTo(sb.b.x,sb.b.y);g.stroke();
+ g.lineWidth=lw;for(const p of[sb.a,sb.b]){g.beginPath();g.moveTo(p.x,p.y-8*lw);g.lineTo(p.x,p.y+8*lw);g.stroke()}}
+function sbPt(e){const c=$('sbc'),r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height}}
+let sbDrag=false;
+$('sbc').onpointerdown=e=>{e.preventDefault();sbDrag=true;$('sbc').setPointerCapture(e.pointerId);sb.a=sbPt(e);sb.b=null;sbDraw();sbUpd()};
+$('sbc').onpointermove=e=>{if(!sbDrag)return;let p=sbPt(e);if(Math.abs(p.y-sb.a.y)<0.08*Math.abs(p.x-sb.a.x))p.y=sb.a.y;sb.b=p;sbDraw();sbUpd()};
+$('sbc').onpointerup=()=>{sbDrag=false;sbUpd()};
+const sbLen=()=>sb&&sb.a&&sb.b?Math.hypot(sb.b.x-sb.a.x,sb.b.y-sb.a.y)*sb.w/sb.img.width:0;
+function sbUpd(){const L=sbLen(),v=(+$('sbv').value)*(+$('sbu').value);let m='';
+ if(L&&L<20)m=t('sb_short',{p:L.toFixed(0)});else if(L&&v>0)m=t('sb_res',{p:L.toFixed(1),v:(v/L).toPrecision(4)});else if(!L)m=t('sb_draw');
+ $('sbres').textContent=m;$('sbok').disabled=!(L>=20&&v>0)}
+$('sbv').oninput=sbUpd;$('sbu').onchange=sbUpd;
+function sbClose(){$('sbm').classList.remove('on');sb=null}
+$('sbno').onclick=sbClose;
+$('sbm').onkeydown=e=>{if(e.key==='Escape')sbClose()};
+$('sbok').onclick=()=>{const L=sbLen(),v=(+$('sbv').value)*(+$('sbu').value);if(!(L>=20&&v>0))return;
+ const px=+(v/L).toPrecision(4),u=Math.max(2,Math.round(1000*2/L)/10);
+ const unit=$('sbu').selectedOptions[0].textContent;
+ $('px').value=String(px);$('cal').value=String(Math.max(+$('cal').value||0,u));
+ sbInfo={v:String(px),txt:esc(t('sb_hint',{f:sb.f.name,l:$('sbv').value+' '+unit,p:L.toFixed(1),v:px,u:Math.max(+$('cal').value,u)}))};
+ sbClose();pxHint();if(kind==='hrtem')kindHint()};
+// Tell the app the page is still open (the standalone app stops a few
+// minutes after its last page is closed).
+setInterval(()=>api('/api/ping',{}).catch(()=>{}),20000);
 
 function params(){const p={polarity:$('pol').value,sigma:+$('sigma').value,min_area_px:+$('minarea').value,
  cal_rel_u:(+$('cal').value)/100,crop_bottom:+$('crop').value||0,split_touching:$('split').checked,

@@ -85,7 +85,7 @@ fn analyze(
     Ok((a.certificate.to_string(), a.particles_csv, a.summary))
 }
 
-/// Read an image exactly as the analysis does (TIFF or Gatan .dm3/.dm4,
+/// Read an image exactly as the analysis does (TIFF, Gatan .dm3/.dm4, PNG, JPEG, ...,
 /// bottom crop and data-bar detection included). Returns (width, height,
 /// little-endian float32 pixels, pixel size from metadata in nm or None,
 /// metadata source or None, notes).

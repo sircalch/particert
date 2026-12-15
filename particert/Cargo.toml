@@ -29,6 +29,7 @@ python = ["dep:pyo3"]
 
 [dependencies]
 tiff = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }
 serde_json = "1"
 sha2 = "0.10"
 rayon = "1"

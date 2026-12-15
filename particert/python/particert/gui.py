@@ -29,7 +29,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 MAX_UPLOAD_BYTES = 4 * 1024 ** 3
-IMAGE_EXT = (".tif", ".tiff", ".dm3", ".dm4")
+IDLE_EXIT_S = 240
+IMAGE_EXT = (".tif", ".tiff", ".dm3", ".dm4", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp")
 RUN_FILES = {
     "report.html": "text/html; charset=utf-8",
     "certificate.pdf": "application/pdf",
@@ -76,6 +77,7 @@ class App:
         self.lock = threading.Lock()
         self.busy = False
         self.server: ThreadingHTTPServer | None = None
+        self.last_seen = time.monotonic()
 
     # -- images -----------------------------------------------------------
     def add_image(self, name: str, src) -> dict:
@@ -83,7 +85,7 @@ class App:
 
         name = _safe_name(name)
         if not name.lower().endswith(IMAGE_EXT):
-            raise ValueError(f"{name}: only TIFF (.tif, .tiff) and Gatan (.dm3, .dm4) images are supported")
+            raise ValueError(f"{name}: not an image PartiCert reads (TIFF, DM3, DM4, PNG, JPEG, BMP, GIF, WebP)")
         with self.lock:
             if any(f["name"] == name for f in self.files.values()):
                 raise ValueError(f"{name} is already loaded")
@@ -106,6 +108,24 @@ class App:
         with self.lock:
             self.files[fid] = info
         return {k: v for k, v in info.items() if k != "path"}
+
+    def full_image(self, fid: str) -> dict:
+        """The whole image (data bar included, for the scale-bar tool) as a
+        PNG at most 2400 px wide, with the original size."""
+        from PIL import Image
+
+        from .report import _png_b64, display8, load_gray
+
+        with self.lock:
+            info = self.files.get(fid)
+        if not info:
+            raise ValueError("unknown image")
+        a, _ = load_gray(info["path"], 0, False)
+        h, w = a.shape
+        img = display8(a)
+        if w > 2400:
+            img = img.resize((2400, max(1, round(h * 2400 / w))), Image.LANCZOS)
+        return {"w": w, "h": h, "png": _png_b64(img)}
 
     def remove_image(self, fid: str):
         with self.lock:
@@ -248,6 +268,13 @@ def _handler(app: App):
             if not self._token_ok(q):
                 self._send(403, b"forbidden", "text/plain")
                 return
+            app.last_seen = time.monotonic()
+            if u.path == "/api/image":
+                try:
+                    self._json(200, app.full_image((q.get("id") or [""])[0]))
+                except ValueError as e:
+                    self._json(400, {"error": str(e)})
+                return
             if u.path == "/api/files":
                 with app.lock:
                     lst = [{k: v for k, v in f.items() if k != "path"} for f in app.files.values()]
@@ -278,6 +305,7 @@ def _handler(app: App):
             if not self._token_ok(q):
                 self._send(403, b"forbidden", "text/plain")
                 return
+            app.last_seen = time.monotonic()
             n = int(self.headers.get("Content-Length") or 0)
             if n > MAX_UPLOAD_BYTES:
                 self._json(413, {"error": "file too large"})
@@ -288,7 +316,9 @@ def _handler(app: App):
                     self._json(200, app.add_image(name, _Limited(self.rfile, n)))
                     return
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if u.path == "/api/remove":
+                if u.path == "/api/ping":
+                    self._json(200, {"ok": True})
+                elif u.path == "/api/remove":
                     app.remove_image(str(body.get("id", "")))
                     self._json(200, {"ok": True})
                 elif u.path == "/api/run":
@@ -337,6 +367,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="particert-gui", description="PartiCert app in the web browser.")
     ap.add_argument("--port", type=int, default=0, help="port (default: any free port)")
     ap.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    ap.add_argument("--exit-when-closed", action="store_true",
+                    help="stop when no page has been open for a few minutes (standalone app)")
     a = ap.parse_args(argv)
     try:
         import numpy  # noqa: F401
@@ -350,6 +382,16 @@ def main(argv=None):
     print(f"PartiCert app running at\n  {url}\nClose this window or press Ctrl+C to stop.", flush=True)
     if not a.no_browser:
         threading.Timer(0.3, lambda: webbrowser.open(url)).start()
+    if a.exit_when_closed:
+        def watch():
+            # The page pings every 20 s; background tabs may be throttled to
+            # one ping a minute, so allow a few minutes of silence.
+            while True:
+                time.sleep(10)
+                if not app.busy and time.monotonic() - app.last_seen > IDLE_EXIT_S:
+                    app.server.shutdown()
+                    return
+        threading.Thread(target=watch, daemon=True).start()
     try:
         app.server.serve_forever()
     except KeyboardInterrupt:

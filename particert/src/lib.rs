@@ -7,6 +7,7 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 pub mod analysis;
+mod annotations;
 mod budget;
 pub mod dm;
 #[cfg(test)]

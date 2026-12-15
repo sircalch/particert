@@ -182,7 +182,10 @@ particert analyze my_sample/ --out my_result
 
 * **Scale**: read from FEI/Thermo (`PixelWidth`), Zeiss SmartSEM (`Image Pixel
   Size`), ImageJ-calibrated TIFFs and Gatan `.dm3`/`.dm4` files (no
-  conversion needed; folders are searched for all four extensions). If you also pass `--pixel-size-nm` and it
+  conversion needed). PNG, JPEG, BMP, GIF and WebP are read too but have no
+  scale, so give `--pixel-size-nm` (in the app: draw a line along the scale
+  bar); prefer TIFF over JPEG (lossy). Scale bars and text drawn into the image
+  are masked automatically (see the notes in the certificate). If you also pass `--pixel-size-nm` and it
   disagrees with the metadata, the calibration uncertainty is enlarged.
   The default relative calibration uncertainty is 2 % (`--cal-rel-u`); use your
   instrument's value if you know it.

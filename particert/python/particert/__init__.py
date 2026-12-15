@@ -55,7 +55,7 @@ class Result:
 
 
 def analyze(paths: Union[PathLike, Iterable[PathLike]], out_dir: PathLike | None = None, **kwargs) -> Result:
-    """Analyse TIFF or Gatan .dm3/.dm4 images (files or folders) of one sample.
+    """Analyse images (TIFF, Gatan .dm3/.dm4, PNG, JPEG, BMP, GIF, WebP; files or folders) of one sample.
 
     Keyword arguments mirror the command-line options: pixel_size_nm,
     polarity ("auto" | "bright" | "dark"), sigma, min_area_px, cal_rel_u, segmentation_u,

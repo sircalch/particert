@@ -2,3 +2,8 @@ target/
 *.pyd
 __pycache__/
 *.pdb
+
+# build-time assets of the standalone app (packaging/make_assets.py)
+packaging/particert.ico
+packaging/particert.png
+packaging/version_info.txt

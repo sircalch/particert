@@ -207,16 +207,7 @@ pub fn collect_paths(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
             let mut v: Vec<PathBuf> = std::fs::read_dir(p)
                 .map_err(|e| format!("{}: {e}", p.display()))?
                 .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|q| {
-                    q.extension()
-                        .map(|e| {
-                            matches!(
-                                e.to_string_lossy().to_lowercase().as_str(),
-                                "tif" | "tiff" | "dm3" | "dm4"
-                            )
-                        })
-                        .unwrap_or(false)
-                })
+                .filter(|q| crate::image_io::is_image(q))
                 .collect();
             v.sort();
             out.extend(v);
@@ -240,6 +231,9 @@ pub(crate) fn edge_fractions(level: f64, range: f64) -> Vec<f64> {
 
 pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
     let mut loaded = load_tiff(path, p.crop_bottom, true)?;
+    if let Some(note) = crate::annotations::mask_annotations(&mut loaded.image) {
+        loaded.notes.push(note);
+    }
     let (pixel_size_nm, scale_source, scale_discrepancy) =
         match (p.pixel_size_nm, loaded.metadata_pixel_size_nm) {
             (Some(u), Some(m)) => (

@@ -137,3 +137,41 @@ def test_report_reads_dm_like_analysis(tmp_path):
     disks(p, seed=3)
     a, px = load_gray(p, crop_bottom=6)
     assert a.shape == (250, 256) and px is None and a.dtype == np.float32
+
+
+def test_png_and_jpeg_are_read_and_measured_like_tiff(app, tmp_path):
+    from PIL import Image
+
+    from particert.report import load_gray
+
+    tif = tmp_path / "a.tif"
+    disks(tif, seed=3)
+    a = np.asarray(Image.open(tif))
+    png, jpg = tmp_path / "a.png", tmp_path / "a.jpg"
+    Image.fromarray(a).save(png)
+    Image.fromarray(a).convert("RGB").save(jpg, quality=95)
+    assert np.array_equal(load_gray(png)[0], load_gray(tif)[0])
+    g_jpg = load_gray(jpg)[0]  # grey saved as RGB: read as one channel
+    assert g_jpg.shape == a.shape and np.abs(g_jpg - a).mean() < 3
+
+    means = {}
+    for p in (tif, png, jpg):
+        f = upload(app, p)
+        code, body, _ = call(app, "/api/run", body={"ids": [f["id"]], "params": {"pixel_size_nm": 2.0}, "preview": True})
+        assert code == 200, body
+        means[p.suffix] = json.loads(body)["mean"]
+    assert means[".png"] == means[".tif"]
+    assert abs(means[".jpg"] - means[".tif"]) < 0.03 * means[".tif"]
+
+
+def test_scale_bar_image_and_ping(app, tmp_path):
+    p = tmp_path / "bar.tif"
+    disks(p, seed=4)
+    f = upload(app, p)
+    code, body, _ = call(app, f"/api/image?id={f['id']}")
+    j = json.loads(body)
+    assert code == 200 and (j["w"], j["h"]) == (f["w"], f["h"]) and j["png"]
+    assert call(app, "/api/image?id=nope")[0] == 400
+    assert call(app, "/api/ping", body={})[0] == 200
+    code, body, _ = call(app, "/api/upload?name=notes.txt", data=b"hello")
+    assert code == 400 and b"not an image" in body

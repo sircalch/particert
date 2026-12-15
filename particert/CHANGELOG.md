@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **JPEG, PNG, BMP, GIF and WebP images** are read (command line, Python and
+  app). They carry no pixel size; JPEG gets a note that compression can move
+  edges. Grey images saved as RGB are read as one channel; 16-bit PNG keeps
+  its 16 bits. A PNG gives exactly the result of the same image as TIFF.
+- **Burned-in annotations are masked**: a scale bar, text or label box drawn
+  into the image at pure white or black (typical of exported JPEGs) was taken
+  for particles and could shift the intensity levels of the whole image (one
+  scale bar left 9 of 160 particles). Masked only when that grey value stands
+  apart from the image's own intensities and the region is a filled rectangle
+  or thin strokes; noted in the certificate. No validation image is affected
+  (all real-data results unchanged).
+- **App: scale from the scale bar.** For images without a stored scale, draw a
+  line along the scale bar (with zoom; it snaps to horizontal) and type its
+  length; the pixel size and its uncertainty (at least 2 %, more for short
+  bars) are filled in.
+- **App on Windows: no console window**, an icon and version details; the app
+  stops by itself a few minutes after its browser tab is closed.
+
 ## 0.5.0 (2026-12-15)
 
 ### New

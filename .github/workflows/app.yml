@@ -23,9 +23,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, asset: PartiCert-windows-x64.exe, exe: PartiCert.exe }
-          - { os: macos-latest, asset: PartiCert-macos-arm64, exe: PartiCert }
-          - { os: ubuntu-latest, asset: PartiCert-linux-x64, exe: PartiCert }
+          # Windows: no console window (output goes to a log file in the
+          # temporary folder), with icon and version details.
+          - { os: windows-latest, asset: PartiCert-windows-x64.exe, exe: PartiCert.exe,
+              extra: "--noconsole --icon particert/packaging/particert.ico --version-file particert/packaging/version_info.txt" }
+          - { os: macos-latest, asset: PartiCert-macos-arm64, exe: PartiCert, extra: "" }
+          - { os: ubuntu-latest, asset: PartiCert-linux-x64, exe: PartiCert, extra: "" }
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
@@ -41,16 +44,21 @@ jobs:
           python -m pip install --upgrade pip maturin pyinstaller
           maturin build --release -m particert/Cargo.toml -o wheels
           python -m pip install "$(ls wheels/*.whl)[gui]"
+          python particert/packaging/make_assets.py
           python -m PyInstaller --noconfirm --onefile --name PartiCert \
             --collect-submodules particert --exclude-module tkinter \
-            particert/packaging/particert_app.py
+            ${{ matrix.extra }} particert/packaging/particert_app.py
           mv "dist/${{ matrix.exe }}" "dist/${{ matrix.asset }}"
       - name: Smoke test
         shell: bash
         run: |
+          # Started without a console (Windows double-click) the app writes
+          # its address to particert_app.log in the temporary folder.
+          tmplog="$(python -c 'import tempfile;print(tempfile.gettempdir())')/particert_app.log"
+          rm -f "$tmplog"
           "dist/${{ matrix.asset }}" --no-browser --port 8799 > app.log 2>&1 &
-          for i in $(seq 1 60); do grep -q "t=" app.log && break; sleep 1; done
-          tok=$(grep -o "t=[A-Za-z0-9_-]*" app.log | cut -c3-)
+          for i in $(seq 1 60); do cat app.log "$tmplog" 2>/dev/null | grep -q "t=" && break; sleep 1; done
+          tok=$(cat app.log "$tmplog" 2>/dev/null | grep -o "t=[A-Za-z0-9_-]*" | head -1 | cut -c3-)
           curl -sf "http://127.0.0.1:8799/?t=$tok" | grep -q PartiCert
           curl -sf -X POST -H "X-PartiCert-Token: $tok" -d "{}" http://127.0.0.1:8799/api/quit
       - uses: actions/upload-artifact@v4
