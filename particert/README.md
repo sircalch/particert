@@ -435,8 +435,9 @@ A preprint is in preparation. Until then, please cite the software:
 > https://doi.org/10.5281/zenodo.25140351
 
 The DOI above always resolves to the latest version; version 0.1.0 specifically is
-https://doi.org/10.5281/zenodo.25140352, version 0.2.0 is https://doi.org/10.5281/zenodo.25144013
-and version 0.3.0 is https://doi.org/10.5281/zenodo.25216974.
+https://doi.org/10.5281/zenodo.25140352, version 0.2.0 is https://doi.org/10.5281/zenodo.25144013,
+version 0.3.0 is https://doi.org/10.5281/zenodo.25216974 and version 0.4.0 is
+https://doi.org/10.5281/zenodo.25221065.
 
 ## License
 
