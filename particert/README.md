@@ -30,6 +30,25 @@ Warnings:
   - fewer than 3 images: between-image (field-of-view) variability is not included
 ```
 
+## The app: no command line needed
+
+PartiCert also runs as an app in your web browser (English and Spanish):
+drop the images, check the scale, look at what is detected, and press
+**Measure** to get the result with its uncertainty, the interactive report
+and the printable certificate (PDF). Everything runs on your computer; no
+image is uploaded anywhere.
+
+* **Without Python**: download `PartiCert-windows-x64.exe` (or the macOS /
+  Linux file) from the [releases page](https://github.com/sircalch/particert/releases)
+  and double-click it. The app opens in your browser; close its window to stop
+  it. (macOS: the first time, right-click the file and choose *Open*.)
+* **With Python**: `pip install "particert[gui]"`, then run `particert-gui`.
+
+The app reads TIFF images from any SEM, TEM or light microscope and Gatan
+`.dm3` / `.dm4` files, takes the pixel size from the file when the
+microscope stored it, removes SEM data bars, and has presets for SEM/TEM,
+high-resolution TEM and fluorescence images.
+
 ## What it does
 
 1. **Reads the scale from the file**: FEI/Thermo (`PixelWidth`), Zeiss SmartSEM
@@ -405,6 +424,8 @@ particert analyze img1.tif img2.tif --pixel-size-nm 1.95 --polarity dark   # TEM
 particert analyze images_folder/ --masks my_masks/ --out results         # your own segmentation
 particert analyze images_folder/ --save-masks                             # write label images to check
 ```
+
+App (browser interface): see [The app](#the-app-no-command-line-needed).
 
 Python:
 

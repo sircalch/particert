@@ -20,7 +20,7 @@ from typing import Iterable, Union
 
 PathLike = Union[str, os.PathLike]
 
-_IMAGE_EXT = (".tif", ".tiff")
+_IMAGE_EXT = (".tif", ".tiff", ".dm3", ".dm4")
 
 
 def _find_images(paths: Iterable[PathLike]) -> dict:
@@ -42,23 +42,35 @@ def _png_b64(img) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def _gray_display(path: str, width: int, height: int):
-    """Original image as 8-bit grayscale, cropped to the analysed area."""
+def load_gray(path: str, crop_bottom: int = 0):
+    """Image as the analysis reads it (TIFF or .dm3/.dm4, data bar removed):
+    a float32 array of shape (height, width), plus the metadata pixel size in
+    nm (or None)."""
+    import numpy as np
+
+    from ._core import load_image
+
+    w, h, raw, px, _src, _notes = load_image(os.fspath(path), crop_bottom)
+    return np.frombuffer(raw, dtype="<f4").reshape(h, w), px
+
+
+def display8(a):
+    """8-bit display version of a grayscale array (0.5-99.5 % stretch)."""
     import numpy as np
     from PIL import Image
 
-    im = Image.open(path)
-    if im.mode == "P":
-        im = im.convert("L")
-    a = np.asarray(im, dtype=np.float64)
-    if a.ndim == 3:
-        a = a[..., :3].mean(axis=2)
-    a = a[:height, :width]
+    a = np.asarray(a, dtype=np.float64)
     lo, hi = np.percentile(a, [0.5, 99.5])
     if hi <= lo:
         hi = lo + 1.0
     a = np.clip((a - lo) / (hi - lo) * 255.0, 0, 255).astype(np.uint8)
     return Image.fromarray(a, mode="L")
+
+
+def _gray_display(path: str, width: int, height: int, crop_bottom: int = 0):
+    """Original image as 8-bit grayscale, cropped to the analysed area."""
+    a, _ = load_gray(path, crop_bottom)
+    return display8(a[:height, :width])
 
 
 def _label_png(labels) -> str:
@@ -122,7 +134,8 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
             "name": name, "w": w, "h": h,
             "px": inp.get("pixel_size_nm"), "scale": inp.get("scale_source", ""),
             "notes": inp.get("notes", []),
-            "img": _png_b64(_gray_display(available[name], w, h)),
+            "img": _png_b64(_gray_display(available[name], w, h,
+                                          int(cert.get("parameters", {}).get("crop_bottom_px", 0) or 0))),
             "lab": _label_png(labels),
             "parts": parts,
         })

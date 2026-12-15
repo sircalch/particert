@@ -1,3 +1,4 @@
 target/
 *.pyd
 __pycache__/
+*.pdb

@@ -1,0 +1,139 @@
+"""Tests of the browser app's server (particert.gui): upload, preview,
+measurement, downloads and the access checks."""
+
+import json
+import threading
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import numpy as np
+import pytest
+import tifffile
+
+from particert import gui
+
+from test_particert import disks
+
+
+@pytest.fixture()
+def app(tmp_path):
+    a = gui.App(str(tmp_path / "root"))
+    a.server = ThreadingHTTPServer(("127.0.0.1", 0), gui._handler(a))
+    th = threading.Thread(target=a.server.serve_forever, daemon=True)
+    th.start()
+    a.base = f"http://127.0.0.1:{a.server.server_address[1]}"
+    yield a
+    a.server.shutdown()
+    a.server.server_close()
+
+
+def call(app, path, body=None, data=None, token=True, method=None, host=None):
+    headers = {}
+    if token:
+        headers["X-PartiCert-Token"] = app.token
+    if host:
+        headers["Host"] = host
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(app.base + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, r.read(), r.headers
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), e.headers
+
+
+def upload(app, path):
+    code, body, _ = call(app, f"/api/upload?name={path.name}", data=path.read_bytes())
+    assert code == 200, body
+    return json.loads(body)
+
+
+def test_page_needs_token(app):
+    assert call(app, "/", token=False)[0] == 403
+    code, body, _ = call(app, f"/?t={app.token}", token=False)
+    assert code == 200 and b"PartiCert" in body and app.token.encode() in body
+
+
+def test_foreign_host_and_missing_token_are_refused(app):
+    assert call(app, "/api/files", host="evil.example:80")[0] == 403
+    assert call(app, "/api/run", body={}, token=False)[0] == 403
+
+
+def test_upload_preview_measure_download(app, tmp_path):
+    files = []
+    for i in range(3):
+        p = tmp_path / f"img{i}.tif"
+        disks(p, seed=i)
+        files.append(upload(app, p))
+    assert [f["w"] for f in files] == [256] * 3 and files[0]["px"] is None
+    assert files[0]["thumb"]
+    code, body, _ = call(app, "/api/files")
+    assert code == 200 and len(json.loads(body)) == 3
+    ids = [f["id"] for f in files]
+    params = {"pixel_size_nm": 2.0, "bootstrap": 300, "unknown_option": 5}
+
+    code, body, _ = call(app, "/api/run", body={"ids": ids, "params": params, "preview": True})
+    pv = json.loads(body)
+    assert code == 200, pv
+    assert pv["n"] >= 15 and pv["w"] == 256 and pv["img"] and pv["lab"]
+    assert any(p["s"] == "included" for p in pv["parts"].values())
+
+    code, body, _ = call(app, "/api/run", body={"ids": ids, "params": params, "title": "test sample"})
+    res = json.loads(body)
+    assert code == 200, res
+    assert res["certified"] and abs(res["mean"] - 40.0) <= res["U"] and res["k"] >= 2
+    for name, kind in [("certificate.pdf", b"%PDF"), ("report.html", b"<!DOCTYPE html>"),
+                       ("particles.csv", b"image,"), ("certificate.json", b"{"), ("results.zip", b"PK")]:
+        code, body, _ = call(app, f"/run/{res['run']}/{name}?t={app.token}", token=False)
+        assert code == 200 and body.startswith(kind), name
+    assert call(app, f"/run/{res['run']}/certificate.pdf?t=wrong", token=False)[0] == 403
+    assert call(app, f"/run/{res['run']}/../secret?t={app.token}", token=False)[0] == 404
+
+    assert call(app, "/api/remove", body={"id": ids[0]})[0] == 200
+    assert len(json.loads(call(app, "/api/files")[1])) == 2
+
+
+def test_bad_inputs_give_clear_errors(app, tmp_path):
+    p = tmp_path / "notes.txt"
+    p.write_text("hello")
+    code, body, _ = call(app, "/api/upload?name=notes.txt", data=p.read_bytes())
+    assert code == 400 and b"TIFF" in body
+    q = tmp_path / "broken.tif"
+    q.write_bytes(b"II*\x00garbage")
+    code, body, _ = call(app, "/api/upload?name=broken.tif", data=q.read_bytes())
+    assert code == 400
+    flat = tmp_path / "flat.tif"
+    tifffile.imwrite(flat, np.full((64, 64), 100, np.uint8))
+    f = upload(app, flat)
+    assert call(app, "/api/upload?name=flat.tif", data=flat.read_bytes())[0] == 400  # duplicate name
+    code, body, _ = call(app, "/api/run", body={"ids": [f["id"]], "params": {"pixel_size_nm": 1}, "preview": True})
+    assert code == 400 and b"measurable particles" in body
+    code, body, _ = call(app, "/api/run", body={"ids": [f["id"]], "params": {"polarity": "sideways"}})
+    assert code == 400 and b"polarity" in body
+    code, body, _ = call(app, "/api/run", body={"ids": [], "params": {}})
+    assert code == 400 and b"no images" in body
+
+
+def test_upload_name_is_sanitised(app, tmp_path):
+    p = tmp_path / "a.tif"
+    disks(p, seed=1)
+    code, body, _ = call(app, "/api/upload?name=..%2F..%2Fevil.tif", data=p.read_bytes())
+    assert code == 200
+    info = json.loads(body)
+    assert info["name"] == "evil.tif"
+    stored = app.files[info["id"]]["path"]
+    assert stored.startswith(app.root)
+
+
+def test_report_reads_dm_like_analysis(tmp_path):
+    # load_gray is what the report and the app use to show an image: it
+    # must return the analysed area (data bar and bottom crop removed).
+    from particert.report import load_gray
+
+    p = tmp_path / "x.tif"
+    disks(p, seed=3)
+    a, px = load_gray(p, crop_bottom=6)
+    assert a.shape == (250, 256) and px is None and a.dtype == np.float32

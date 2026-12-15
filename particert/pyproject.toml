@@ -21,8 +21,12 @@ classifiers = [
     "Development Status :: 3 - Alpha",
 ]
 
+[project.scripts]
+particert-gui = "particert.gui:main"
+
 [project.optional-dependencies]
 report = ["numpy>=1.21", "pillow>=9"]
+gui = ["numpy>=1.21", "pillow>=9"]
 table = ["pandas>=1.3"]
 test = ["pytest>=7", "numpy>=1.21", "pillow>=9", "pandas>=1.3", "tifffile>=2021.1", "jsonschema>=4", "pypdf>=3"]
 

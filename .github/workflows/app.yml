@@ -1,0 +1,65 @@
+name: Standalone app
+
+# Builds the PartiCert app as one executable per platform (no Python needed)
+# and attaches it to the GitHub release.
+
+on:
+  release:
+    types: [published]
+  push:
+    paths:
+      - "particert/python/**"
+      - "particert/packaging/**"
+      - "particert/src/**"
+      - ".github/workflows/app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, asset: PartiCert-windows-x64.exe, exe: PartiCert.exe }
+          - { os: macos-latest, asset: PartiCert-macos-arm64, exe: PartiCert }
+          - { os: ubuntu-latest, asset: PartiCert-linux-x64, exe: PartiCert }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip maturin pyinstaller
+          maturin build --release -m particert/Cargo.toml -o wheels
+          python -m pip install "$(ls wheels/*.whl)[gui]"
+          python -m PyInstaller --noconfirm --onefile --name PartiCert \
+            --collect-submodules particert --exclude-module tkinter \
+            particert/packaging/particert_app.py
+          mv "dist/${{ matrix.exe }}" "dist/${{ matrix.asset }}"
+      - name: Smoke test
+        shell: bash
+        run: |
+          "dist/${{ matrix.asset }}" --no-browser --port 8799 > app.log 2>&1 &
+          for i in $(seq 1 60); do grep -q "t=" app.log && break; sleep 1; done
+          tok=$(grep -o "t=[A-Za-z0-9_-]*" app.log | cut -c3-)
+          curl -sf "http://127.0.0.1:8799/?t=$tok" | grep -q PartiCert
+          curl -sf -X POST -H "X-PartiCert-Token: $tok" -d "{}" http://127.0.0.1:8799/api/quit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "dist/${{ matrix.asset }}" --clobber

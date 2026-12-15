@@ -85,9 +85,46 @@ fn analyze(
     Ok((a.certificate.to_string(), a.particles_csv, a.summary))
 }
 
+/// Read an image exactly as the analysis does (TIFF or Gatan .dm3/.dm4,
+/// bottom crop and data-bar detection included). Returns (width, height,
+/// little-endian float32 pixels, pixel size from metadata in nm or None,
+/// metadata source or None, notes).
+#[pyfunction]
+#[pyo3(signature = (path, crop_bottom=0, detect_databar=true))]
+#[allow(clippy::type_complexity)]
+fn load_image(
+    py: Python<'_>,
+    path: String,
+    crop_bottom: usize,
+    detect_databar: bool,
+) -> PyResult<(
+    usize,
+    usize,
+    Py<pyo3::types::PyBytes>,
+    Option<f64>,
+    Option<String>,
+    Vec<String>,
+)> {
+    let l = py
+        .detach(|| {
+            crate::image_io::load_tiff(std::path::Path::new(&path), crop_bottom, detect_databar)
+        })
+        .map_err(PyValueError::new_err)?;
+    let bytes: Vec<u8> = l.image.data.iter().flat_map(|v| v.to_le_bytes()).collect();
+    Ok((
+        l.image.w,
+        l.image.h,
+        pyo3::types::PyBytes::new(py, &bytes).unbind(),
+        l.metadata_pixel_size_nm,
+        l.metadata_source,
+        l.notes,
+    ))
+}
+
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(analyze, m)?)?;
+    m.add_function(wrap_pyfunction!(load_image, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

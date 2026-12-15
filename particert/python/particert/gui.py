@@ -1,0 +1,363 @@
+"""PartiCert app: choose images, check the detection and get the certificate
+from a page in the web browser, without the command line.
+
+Start it with ``particert-gui`` (or ``python -m particert.gui``). Everything
+runs on this computer: the page talks to a small server bound to 127.0.0.1
+on a free port, protected by a random per-session token; images are copied
+to a temporary folder that is deleted when the app stops.
+
+Needs numpy and Pillow (``pip install "particert[gui]"``).
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import webbrowser
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+MAX_UPLOAD_BYTES = 4 * 1024 ** 3
+IMAGE_EXT = (".tif", ".tiff", ".dm3", ".dm4")
+RUN_FILES = {
+    "report.html": "text/html; charset=utf-8",
+    "certificate.pdf": "application/pdf",
+    "certificate.json": "application/json",
+    "particles.csv": "text/csv; charset=utf-8",
+    "summary.txt": "text/plain; charset=utf-8",
+}
+# Settings the page may pass to analyze(); anything else is ignored.
+ALLOWED = {
+    "pixel_size_nm": float, "polarity": str, "sigma": float, "min_area_px": int,
+    "cal_rel_u": float, "segmentation_u": float, "edge_level": float, "edge_level_u": float,
+    "texture_filter": bool, "small_object_check": bool, "crop_bottom": int, "bootstrap": int,
+    "seed": int, "split_touching": bool, "selection_test": bool,
+}
+
+
+def _safe_name(name: str) -> str:
+    name = os.path.basename(name.replace("\\", "/")).strip()
+    name = re.sub(r"[^\w.\- ()]", "_", name)
+    return name[:180] or "image.tif"
+
+
+def _clean_params(raw: dict) -> dict:
+    out = {}
+    for k, v in (raw or {}).items():
+        if k not in ALLOWED or v is None or v == "":
+            continue
+        t = ALLOWED[k]
+        try:
+            out[k] = (v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on")) if t is bool else t(v)
+        except (TypeError, ValueError):
+            raise ValueError(f"invalid value for {k}: {v!r}")
+    if out.get("polarity") not in (None, "auto", "bright", "dark"):
+        raise ValueError("polarity must be auto, bright or dark")
+    return out
+
+
+class App:
+    def __init__(self, root: str):
+        self.root = root
+        self.token = secrets.token_urlsafe(24)
+        self.files: dict[str, dict] = {}
+        self.runs: dict[str, str] = {}
+        self.lock = threading.Lock()
+        self.busy = False
+        self.server: ThreadingHTTPServer | None = None
+
+    # -- images -----------------------------------------------------------
+    def add_image(self, name: str, src) -> dict:
+        from .report import _png_b64, display8, load_gray
+
+        name = _safe_name(name)
+        if not name.lower().endswith(IMAGE_EXT):
+            raise ValueError(f"{name}: only TIFF (.tif, .tiff) and Gatan (.dm3, .dm4) images are supported")
+        with self.lock:
+            if any(f["name"] == name for f in self.files.values()):
+                raise ValueError(f"{name} is already loaded")
+            fid = secrets.token_hex(6)
+        folder = os.path.join(self.root, "in", fid)
+        os.makedirs(folder)
+        path = os.path.join(folder, name)
+        with open(path, "wb") as f:
+            shutil.copyfileobj(src, f, 1 << 20)
+        try:
+            a, px = load_gray(path)
+        except Exception as e:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise ValueError(f"{name}: {e}") from None
+        h, w = a.shape
+        thumb = display8(a)
+        thumb.thumbnail((320, 320))
+        info = {"id": fid, "name": name, "w": w, "h": h, "px": px, "path": path,
+                "thumb": _png_b64(thumb), "bytes": os.path.getsize(path)}
+        with self.lock:
+            self.files[fid] = info
+        return {k: v for k, v in info.items() if k != "path"}
+
+    def remove_image(self, fid: str):
+        with self.lock:
+            info = self.files.pop(fid, None)
+        if info:
+            shutil.rmtree(os.path.dirname(info["path"]), ignore_errors=True)
+
+    # -- analysis ---------------------------------------------------------
+    def run(self, ids: list, params: dict, preview: bool, title: str) -> dict:
+        from . import analyze, certificate_pdf, report
+        from .report import _label_png, _png_b64, display8, load_gray
+
+        with self.lock:
+            if self.busy:
+                raise ValueError("an analysis is already running")
+            paths = [self.files[i]["path"] for i in ids if i in self.files]
+            self.busy = True
+        try:
+            if not paths:
+                raise ValueError("no images selected")
+            p = _clean_params(params)
+            if preview:
+                paths = paths[:1]
+                p.update(selection_test=False, bootstrap=200, small_object_check=False)
+            rid = secrets.token_hex(6)
+            out = os.path.join(self.root, "runs", rid)
+            t0 = time.perf_counter()
+            res = analyze(paths, out_dir=out, save_masks=True, **p)
+            seconds = time.perf_counter() - t0
+            cert = res.certificate
+            r = cert["result"]
+            base = {"statement": r.get("statement", ""), "n": r.get("n_particles"),
+                    "mean": r.get("mean_ecd_nm"), "U": r.get("expanded_uncertainty_nm"),
+                    "certified": r.get("certified", False), "seconds": round(seconds, 1),
+                    "k": r.get("coverage_factor"),
+                    "warnings": cert.get("warnings", [])}
+            if preview:
+                import csv
+
+                inp = cert["inputs"][0]
+                stem = os.path.splitext(inp["file"])[0]
+                from PIL import Image
+                import numpy as np
+
+                labels = np.asarray(Image.open(os.path.join(out, f"{stem}_labels.tif")))
+                h, w = labels.shape
+                a, _ = load_gray(paths[0], p.get("crop_bottom", 0))
+                parts = {}
+                rows = csv.DictReader(io.StringIO(res.particles_csv))
+                for row in rows:
+                    st = ("included" if row["included"] == "true" else
+                          "border" if row["touches_border"] == "true" else
+                          "aggregate" if row["aggregate"] == "true" else
+                          "fragment" if row.get("fragment") == "true" else "excluded")
+                    parts[row["label"]] = {"s": st, "ecd": float(row["ecd_nm"])}
+                shutil.rmtree(out, ignore_errors=True)
+                base.update(img=_png_b64(display8(a[:h, :w])), lab=_label_png(labels), w=w, h=h,
+                            parts=parts, px=inp.get("pixel_size_nm"), scale=inp.get("scale_source", ""),
+                            notes=inp.get("notes", []))
+                return base
+            report(out, paths, title=title or None)
+            certificate_pdf(out, title=title or None)
+            with open(os.path.join(out, "summary.txt"), "w", encoding="utf-8") as f:
+                f.write(res.summary)
+            with self.lock:
+                self.runs[rid] = out
+            base.update(run=rid, summary=res.summary)
+            return base
+        finally:
+            with self.lock:
+                self.busy = False
+
+    def zip_run(self, rid: str) -> bytes:
+        out = self.runs[rid]
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for name in RUN_FILES:
+                fp = os.path.join(out, name)
+                if os.path.exists(fp):
+                    z.write(fp, name)
+        return buf.getvalue()
+
+
+def _handler(app: App):
+    class H(BaseHTTPRequestHandler):
+        server_version = "PartiCert"
+
+        def log_message(self, *a):  # quiet console
+            pass
+
+        # -- helpers ------------------------------------------------------
+        def _host_ok(self) -> bool:
+            port = self.server.server_address[1]
+            return self.headers.get("Host", "") in (f"127.0.0.1:{port}", f"localhost:{port}")
+
+        def _token_ok(self, q) -> bool:
+            tok = self.headers.get("X-PartiCert-Token") or (q.get("t") or [""])[0]
+            return secrets.compare_digest(tok, app.token)
+
+        def _send(self, code: int, body: bytes, ctype: str, extra=None):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, code: int, obj):
+            self._send(code, json.dumps(obj).encode(), "application/json")
+
+        def _guard(self):
+            u = urlparse(self.path)
+            q = parse_qs(u.query)
+            if not self._host_ok():
+                self._send(403, b"forbidden", "text/plain")
+                return None
+            return u, q
+
+        # -- routes ------------------------------------------------------
+        def do_GET(self):
+            g = self._guard()
+            if not g:
+                return
+            u, q = g
+            if u.path == "/":
+                if not self._token_ok(q):
+                    self._send(403, b"Open the address printed by particert-gui.", "text/plain")
+                    return
+                from ._gui_page import PAGE
+                from . import __version__
+
+                page = PAGE.replace("__TOKEN__", app.token).replace("__VERSION__", __version__)
+                self._send(200, page.encode("utf-8"), "text/html; charset=utf-8",
+                           {"Content-Security-Policy": "default-src 'self' 'unsafe-inline' data: blob:; frame-ancestors 'self'"})
+                return
+            if not self._token_ok(q):
+                self._send(403, b"forbidden", "text/plain")
+                return
+            if u.path == "/api/files":
+                with app.lock:
+                    lst = [{k: v for k, v in f.items() if k != "path"} for f in app.files.values()]
+                self._json(200, lst)
+                return
+            m = re.fullmatch(r"/run/([0-9a-f]{12})/([\w.]+)", u.path)
+            if m and m.group(1) in app.runs:
+                rid, name = m.groups()
+                if name == "results.zip":
+                    self._send(200, app.zip_run(rid), "application/zip",
+                               {"Content-Disposition": 'attachment; filename="particert_results.zip"'})
+                    return
+                if name in RUN_FILES:
+                    fp = os.path.join(app.runs[rid], name)
+                    if os.path.exists(fp):
+                        with open(fp, "rb") as f:
+                            body = f.read()
+                        extra = {} if name == "report.html" else {"Content-Disposition": f'attachment; filename="{name}"'}
+                        self._send(200, body, RUN_FILES[name], extra)
+                        return
+            self._send(404, b"not found", "text/plain")
+
+        def do_POST(self):
+            g = self._guard()
+            if not g:
+                return
+            u, q = g
+            if not self._token_ok(q):
+                self._send(403, b"forbidden", "text/plain")
+                return
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_UPLOAD_BYTES:
+                self._json(413, {"error": "file too large"})
+                return
+            try:
+                if u.path == "/api/upload":
+                    name = (q.get("name") or ["image.tif"])[0]
+                    self._json(200, app.add_image(name, _Limited(self.rfile, n)))
+                    return
+                body = json.loads(self.rfile.read(n) or b"{}")
+                if u.path == "/api/remove":
+                    app.remove_image(str(body.get("id", "")))
+                    self._json(200, {"ok": True})
+                elif u.path == "/api/run":
+                    self._json(200, app.run(list(body.get("ids", [])), body.get("params", {}),
+                                            bool(body.get("preview")), str(body.get("title", ""))[:200]))
+                elif u.path == "/api/quit":
+                    self._json(200, {"ok": True})
+                    threading.Thread(target=app.server.shutdown, daemon=True).start()
+                else:
+                    self._json(404, {"error": "not found"})
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+            except Exception as e:  # report, keep serving
+                traceback.print_exc()
+                self._json(500, {"error": f"{type(e).__name__}: {e}"})
+
+    return H
+
+
+class _Limited(io.RawIOBase):
+    """Read at most n bytes from a stream (the request body)."""
+
+    def __init__(self, f, n: int):
+        self.f, self.left = f, n
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        if self.left <= 0:
+            return 0
+        k = self.f.readinto(memoryview(b)[: min(len(b), self.left)])
+        self.left -= k or 0
+        return k or 0
+
+    def read(self, size=-1):
+        if self.left <= 0:
+            return b""
+        size = self.left if size < 0 else min(size, self.left)
+        data = self.f.read(size)
+        self.left -= len(data)
+        return data
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="particert-gui", description="PartiCert app in the web browser.")
+    ap.add_argument("--port", type=int, default=0, help="port (default: any free port)")
+    ap.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    a = ap.parse_args(argv)
+    try:
+        import numpy  # noqa: F401
+        import PIL  # noqa: F401
+    except ImportError:
+        sys.exit('The PartiCert app needs numpy and Pillow: pip install "particert[gui]"')
+    root = tempfile.mkdtemp(prefix="particert_app_")
+    app = App(root)
+    app.server = ThreadingHTTPServer(("127.0.0.1", a.port), _handler(app))
+    url = f"http://127.0.0.1:{app.server.server_address[1]}/?t={app.token}"
+    print(f"PartiCert app running at\n  {url}\nClose this window or press Ctrl+C to stop.", flush=True)
+    if not a.no_browser:
+        threading.Timer(0.3, lambda: webbrowser.open(url)).start()
+    try:
+        app.server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        app.server.server_close()
+        shutil.rmtree(root, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

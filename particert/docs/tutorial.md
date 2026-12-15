@@ -4,6 +4,13 @@ From a folder of SEM or TEM images to a particle-size result with a stated,
 checked uncertainty, in about ten minutes. Every command below runs as written;
 step 1 makes its own test images, so nothing has to be downloaded.
 
+Prefer not to use the command line? The **PartiCert app** does the same from
+a page in your browser: download the executable for your system from the
+[releases page](https://github.com/sircalch/particert/releases) (no Python
+needed) or run `pip install "particert[gui]"` and `particert-gui`. The
+sections below still explain how to read the result and what to do when it
+is not certified.
+
 1. [Install](#1-install)
 2. [Make three test images](#2-make-three-test-images)
 3. [Analyse them from the command line](#3-analyse-from-the-command-line)

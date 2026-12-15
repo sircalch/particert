@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **The PartiCert app**: a page in the web browser for people who do not use
+  the command line (`particert-gui`, or the standalone executables attached
+  to each GitHub release, which need no Python). Drop TIFF or DM images or
+  whole folders, check the scale read from the files, choose a preset (SEM /
+  TEM, high-resolution TEM, fluorescence), preview what is detected with the
+  outlines over the image, then measure: certified result, interactive
+  report, PDF certificate, CSV and JSON, all as downloads. English and
+  Spanish. Runs only on the local computer (server on 127.0.0.1 with a
+  per-session token).
+- `particert.report()` now shows `.dm3` / `.dm4` images and crops exactly as
+  the analysis does (images are read by the analysis's own reader).
+- Python: `particert._core.load_image()` exposes that reader.
+
+### Faster, same results
+
+- About twice as fast on large images (TEM 2048 x 2048 at sigma 10: 16 s ->
+  8 s for five images), with certificates and particle tables identical bit
+  for bit: vectorized blur, cheaper local contours, parallel distance
+  transform, integer-keyed watershed queue, and spike-in contours only near
+  the spikes. `PARTICERT_PROFILE=1` prints the time per stage.
+
 ## 0.4.0 (2026-12-14)
 
 ### New
