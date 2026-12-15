@@ -182,6 +182,7 @@ fn main() {
             spikes_per_image,
         };
         let a = analyze_paths(&inputs, &p)?;
+        particert_core::prof::report();
         a.write(&out)?;
         Ok(a.summary)
     };

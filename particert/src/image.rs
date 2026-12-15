@@ -262,7 +262,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     if !(pixel_size_nm > 0.0) {
         return Err(format!("{}: pixel size must be positive", path.display()));
     }
-    let img = gaussian_blur(&loaded.image, p.sigma);
+    let img = crate::prof::time("main: blur", || gaussian_blur(&loaded.image, p.sigma));
     let t0 = otsu(&img.data);
     let force = match p.polarity {
         Polarity::Auto => None,
@@ -304,7 +304,9 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     } else {
         let (mut bg, mut fg, bright) = levels(&img.data, t0, force);
         let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
-        let (mut lab, mut n) = own_labels(&detect, img.w, img.h, p);
+        let (mut lab, mut n) = crate::prof::time("main: labels+split", || {
+            own_labels(&detect, img.w, img.h, p)
+        });
         // A few extreme objects (a saturated cluster, a charging spot) can
         // pull Otsu's threshold above every ordinary particle, leaving
         // almost nothing to measure. Only then: threshold again within the
@@ -359,7 +361,9 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         .into_par_iter()
         .filter(|&l| pix[l].len() >= min_area)
         .map(|l| {
-            let r = local_sweep(&img, &lab, l as u32, &pix[l], bright, &fracs, bg, clip);
+            let r = crate::prof::time("main: local_sweep", || {
+                local_sweep(&img, &lab, l as u32, &pix[l], bright, &fracs, bg, clip)
+            });
             // Own segmentation: objects that fail the Rose criterion cannot
             // be told apart from background noise or texture.
             if clip.is_none() && r.rose < ROSE_K {
@@ -498,33 +502,66 @@ pub(crate) fn own_labels(detect: &[bool], w: usize, h: usize, p: &Params) -> (Ve
 /// Nominal (local edge at `edge_level`, no blur correction) particles of an in-memory
 /// image with the own segmentation and a fixed polarity. Used by the
 /// spike-in selection test.
+///
+/// `near`: only objects whose local-contour window (bounding box plus the
+/// margin `local_sweep` uses), widened by `tol`, holds one of these points
+/// are measured. The contour, and so the centroid, of every other object
+/// lies farther than `tol` from all of them, so restricting the work to the
+/// objects near the spikes leaves the recovery outcomes unchanged.
 pub(crate) fn nominal_particles(
     raw: &crate::image_io::GrayImage,
     p: &Params,
     bright: bool,
+    near: Option<(&[(f64, f64)], f64)>,
 ) -> Vec<Particle> {
-    let img = gaussian_blur(raw, p.sigma);
-    let t0 = otsu(&img.data);
-    let (bg, fg, bright) = levels(&img.data, t0, Some(bright));
-    let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
-    let (lab, n) = own_labels(&detect, img.w, img.h, p);
+    use crate::prof::time;
+    let img = time("spike: blur", || gaussian_blur(raw, p.sigma));
+    let t0 = time("spike: otsu", || otsu(&img.data));
+    let (bg, fg, bright) = time("spike: levels", || levels(&img.data, t0, Some(bright)));
+    let detect = time("spike: detection_mask", || {
+        detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright)
+    });
+    let (lab, n) = time("spike: labels+split", || {
+        own_labels(&detect, img.w, img.h, p)
+    });
     let pix = pixel_lists(&lab, n);
     let min_area = p.min_area_px.max(1);
-    let rel = rel_sizes(&detect, &pix, img.w, img.h, min_area).0;
+    let rel = time("spike: rel_sizes", || {
+        rel_sizes(&detect, &pix, img.w, img.h, min_area).0
+    });
+    let w = img.w;
+    let is_near = |px: &[usize]| {
+        let Some((pts, tol)) = near else { return true };
+        let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
+        for &i in px {
+            let (x, y) = (i % w, i / w);
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+        // Same margin as local_sweep, plus one pixel of slack.
+        let m = ((px.len() as f64 / std::f64::consts::PI).sqrt().ceil()).max(4.0) + 3.0 + tol;
+        pts.iter().any(|&(sx, sy)| {
+            sx >= x0 as f64 - m && sx <= x1 as f64 + m && sy >= y0 as f64 - m && sy <= y1 as f64 + m
+        })
+    };
     (1..=n)
         .into_par_iter()
-        .filter(|&l| pix[l].len() >= min_area)
+        .filter(|&l| pix[l].len() >= min_area && is_near(&pix[l]))
         .filter_map(|l| {
-            let r = local_sweep(
-                &img,
-                &lab,
-                l as u32,
-                &pix[l],
-                bright,
-                &[p.edge_level],
-                bg,
-                None,
-            );
+            let r = crate::prof::time("spike: local_sweep", || {
+                local_sweep(
+                    &img,
+                    &lab,
+                    l as u32,
+                    &pix[l],
+                    bright,
+                    &[p.edge_level],
+                    bg,
+                    None,
+                )
+            });
             (r.rose >= ROSE_K)
                 .then_some(r)?
                 .per_fraction

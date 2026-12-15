@@ -18,26 +18,29 @@ pub fn gaussian_blur(img: &GrayImage, sigma: f32) -> GrayImage {
     let (w, h) = (img.w, img.h);
     let src = &img.data;
 
+    // Each output value is the same ordered sum (taps j = 0, 1, ...) as a
+    // per-pixel loop with clamped indices; the loops are only arranged so
+    // that the compiler can vectorize across pixels.
+    let ri = r as usize;
     let mut tmp = vec![0f32; w * h];
     tmp.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
-        for x in 0..w {
-            let mut acc = 0.0;
-            for (j, kv) in k.iter().enumerate() {
-                let xx = (x as i64 + j as i64 - r).clamp(0, w as i64 - 1) as usize;
-                acc += kv * src[y * w + xx];
+        let src_row = &src[y * w..(y + 1) * w];
+        let pad: Vec<f32> = (0..w + 2 * ri)
+            .map(|i| src_row[(i as i64 - r).clamp(0, w as i64 - 1) as usize])
+            .collect();
+        for (j, &kv) in k.iter().enumerate() {
+            for (o, &v) in row.iter_mut().zip(&pad[j..j + w]) {
+                *o += kv * v;
             }
-            row[x] = acc;
         }
     });
     let mut out = vec![0f32; w * h];
     out.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
-        for x in 0..w {
-            let mut acc = 0.0;
-            for (j, kv) in k.iter().enumerate() {
-                let yy = (y as i64 + j as i64 - r).clamp(0, h as i64 - 1) as usize;
-                acc += kv * tmp[yy * w + x];
+        for (j, &kv) in k.iter().enumerate() {
+            let yy = (y as i64 + j as i64 - r).clamp(0, h as i64 - 1) as usize;
+            for (o, &v) in row.iter_mut().zip(&tmp[yy * w..(yy + 1) * w]) {
+                *o += kv * v;
             }
-            row[x] = acc;
         }
     });
     GrayImage { w, h, data: out }

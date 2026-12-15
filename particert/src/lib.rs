@@ -16,6 +16,7 @@ pub mod image_io;
 pub mod local;
 pub mod measure;
 pub mod params;
+pub mod prof;
 #[cfg(test)]
 mod props;
 pub mod segment;

@@ -309,7 +309,12 @@ pub(crate) fn run_round(
         d_range_px,
         f_contact,
     );
-    let parts: Vec<_> = nominal_particles(&img, p, bright)
+    let pts: Vec<(f64, f64)> = placed.iter().map(|s| (s.x, s.y)).collect();
+    let tol_max = placed
+        .iter()
+        .map(|s| (0.35 * 0.5 * s.d_px).max(1.5))
+        .fold(0.0, f64::max);
+    let parts: Vec<_> = nominal_particles(&img, p, bright, Some((&pts, tol_max)))
         .into_iter()
         .filter(|q| isolated(q, p.aggregate_solidity, p.fragment_ratio))
         .collect();

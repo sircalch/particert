@@ -12,10 +12,17 @@ use crate::image_io::GrayImage;
 use crate::measure::{measure_region, Particle};
 
 fn quantile(mut v: Vec<f32>, q: f64) -> f32 {
-    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let pos = q * (v.len() - 1) as f64;
     let (lo, hi) = (pos.floor() as usize, pos.ceil() as usize);
-    v[lo] + (v[hi] - v[lo]) * (pos - lo as f64) as f32
+    // The two order statistics a full sort would give, by selection.
+    let cmp = |a: &f32, b: &f32| a.partial_cmp(b).unwrap();
+    let (left, &mut vhi, _) = v.select_nth_unstable_by(hi, cmp);
+    let vlo = if lo == hi {
+        vhi
+    } else {
+        *left.iter().max_by(|a, b| cmp(a, b)).unwrap()
+    };
+    vlo + (vhi - vlo) * (pos - lo as f64) as f32
 }
 
 /// Rose criterion (Rose 1948): an object is detectable when its contrast
@@ -35,28 +42,32 @@ pub const MAX_ZONE_CONTACT: f64 = 0.8;
 fn zones(labels: &[u32], w: usize, bx0: usize, by0: usize, bx1: usize, by1: usize) -> Vec<u32> {
     let (bw, bh) = (bx1 - bx0 + 1, by1 - by0 + 1);
     let mut z = vec![0u32; bw * bh];
-    let mut q = std::collections::VecDeque::new();
+    // Breadth-first growth (a vector with a read cursor is the FIFO queue;
+    // neighbours in the same order as always, so ties resolve identically).
+    let mut q: Vec<u32> = Vec::with_capacity(bw * bh);
     for y in 0..bh {
-        for x in 0..bw {
-            let l = labels[(by0 + y) * w + bx0 + x];
+        let row = &labels[(by0 + y) * w + bx0..(by0 + y) * w + bx0 + bw];
+        for (x, &l) in row.iter().enumerate() {
             if l != 0 {
                 z[y * bw + x] = l;
-                q.push_back(y * bw + x);
+                q.push((y * bw + x) as u32);
             }
         }
     }
-    while let Some(k) = q.pop_front() {
-        let (x, y) = ((k % bw) as i64, (k / bw) as i64);
-        for dy in -1..=1i64 {
-            for dx in -1..=1i64 {
-                let (nx, ny) = (x + dx, y + dy);
-                if nx < 0 || ny < 0 || nx >= bw as i64 || ny >= bh as i64 {
-                    continue;
-                }
-                let nk = ny as usize * bw + nx as usize;
+    let mut head = 0;
+    while head < q.len() {
+        let k = q[head] as usize;
+        head += 1;
+        let (x, y) = (k % bw, k / bw);
+        let zk = z[k];
+        let (ylo, yhi) = (y.saturating_sub(1), (y + 1).min(bh - 1));
+        let (xlo, xhi) = (x.saturating_sub(1), (x + 1).min(bw - 1));
+        for ny in ylo..=yhi {
+            for nx in xlo..=xhi {
+                let nk = ny * bw + nx;
                 if z[nk] == 0 {
-                    z[nk] = z[k];
-                    q.push_back(nk);
+                    z[nk] = zk;
+                    q.push(nk as u32);
                 }
             }
         }
@@ -148,13 +159,15 @@ pub fn local_sweep(
             }
         }
     }
-    let (bg, sigma_bg) = if bgv.len() >= 8 {
-        let med = quantile(bgv.clone(), 0.5);
-        let mad = quantile(bgv.iter().map(|v| (v - med).abs()).collect(), 0.5);
-        (med, 1.4826 * mad as f64)
-    } else {
-        (global_bg, 0.0)
-    };
+    let (bg, sigma_bg) = crate::prof::time("ls: bg quantiles", || {
+        if bgv.len() >= 8 {
+            let med = quantile(bgv.clone(), 0.5);
+            let mad = quantile(bgv.iter().map(|v| (v - med).abs()).collect(), 0.5);
+            (med, 1.4826 * mad as f64)
+        } else {
+            (global_bg, 0.0)
+        }
+    });
     let rose = if sigma_bg > 0.0 {
         (peak - bg).abs() as f64 / sigma_bg * (pix.len() as f64).sqrt()
     } else {
@@ -208,6 +221,44 @@ pub fn local_sweep(
         }
         a
     });
+    // Fraction-independent part of the growth rule on the window plus a
+    // one-pixel ring (padded grid, side pw x ph):
+    // 0 = never entered, 1 = may be entered if bright/dark enough,
+    // 2 = outside the window but enterable: reaching it means the contour
+    // leaked (only without a clip, as before).
+    let bh = by1 - by0 + 1;
+    let (pw, ph) = (bw + 2, bh + 2);
+    let mut base = vec![0u8; pw * ph];
+    for py in 0..ph {
+        let gy = by0 as i64 + py as i64 - 1;
+        if gy < 0 || gy >= h as i64 {
+            continue;
+        }
+        for px in 0..pw {
+            let gx = bx0 as i64 + px as i64 - 1;
+            if gx < 0 || gx >= w as i64 {
+                continue;
+            }
+            let (nx, ny) = (gx as usize, gy as usize);
+            let j = ny * w + nx;
+            if !(labels[j] == 0 || labels[j] == lab) {
+                continue;
+            }
+            let inside = in_box(nx, ny);
+            if inside {
+                let k = (ny - by0) * bw + (nx - bx0);
+                if zone.as_ref().is_some_and(|z| z[k] != lab)
+                    || allowed.as_ref().is_some_and(|a| !a[k])
+                {
+                    continue;
+                }
+                base[py * pw + px] = 1;
+            } else if allowed.is_none() {
+                base[py * pw + px] = 2;
+            }
+        }
+    }
+    let gidx = |pk: usize| (by0 + pk / pw - 1) * w + bx0 + pk % pw - 1;
     let results: Vec<Option<(Particle, Vec<usize>)>> = fracs
         .iter()
         .map(|&f| {
@@ -216,95 +267,111 @@ pub fn local_sweep(
             if !pass(img.data[seed]) || (peak - bg).abs() < f32::EPSILON {
                 return None;
             }
-            let mut mask = vec![false; bw * (by1 - by0 + 1)];
+            // Same depth-first order as a per-neighbour check, so the pixel
+            // list (and every sum over it) is unchanged.
+            let mut st = vec![0u8; pw * ph];
+            for (k, (&b, s)) in base.iter().zip(st.iter_mut()).enumerate() {
+                if b != 0 && pass(img.data[gidx(k)]) {
+                    *s = b;
+                }
+            }
+            let mut mask = vec![false; bw * bh];
             let idx = |x: usize, y: usize| (y - by0) * bw + (x - bx0);
+            let pseed = (seed / w - by0 + 1) * pw + (seed % w - bx0 + 1);
             let mut list = vec![seed];
-            let mut stack = vec![seed];
+            let mut stack = vec![pseed];
+            let mut seen = vec![false; pw * ph];
+            seen[pseed] = true;
             mask[idx(seed % w, seed / w)] = true;
-            while let Some(i) = stack.pop() {
-                let (x, y) = ((i % w) as i64, (i / w) as i64);
-                for dy in -1..=1i64 {
-                    for dx in -1..=1i64 {
-                        let (nx, ny) = (x + dx, y + dy);
-                        if (dx == 0 && dy == 0)
-                            || nx < 0
-                            || ny < 0
-                            || nx >= w as i64
-                            || ny >= h as i64
-                        {
-                            continue;
-                        }
-                        let (nx, ny) = (nx as usize, ny as usize);
-                        let j = ny * w + nx;
-                        if !(labels[j] == 0 || labels[j] == lab) || !pass(img.data[j]) {
-                            continue;
-                        }
-                        if let Some(z) = &zone {
-                            if in_box(nx, ny) && z[(ny - by0) * bw + (nx - bx0)] != lab {
-                                continue;
-                            }
-                        }
-                        if let Some(a) = &allowed {
-                            if !in_box(nx, ny) || !a[(ny - by0) * bw + (nx - bx0)] {
-                                continue;
-                            }
-                        }
-                        if !in_box(nx, ny) {
-                            return None; // leaked beyond the local window
-                        }
-                        let k = idx(nx, ny);
-                        if !mask[k] {
-                            mask[k] = true;
-                            list.push(j);
-                            stack.push(j);
-                        }
+            let offs = [
+                -(pw as isize) - 1,
+                -(pw as isize),
+                -(pw as isize) + 1,
+                -1,
+                1,
+                pw as isize - 1,
+                pw as isize,
+                pw as isize + 1,
+            ];
+            while let Some(pk) = stack.pop() {
+                for &o in &offs {
+                    let nk = (pk as isize + o) as usize;
+                    match st[nk] {
+                        0 => continue,
+                        2 => return None, // leaked beyond the local window
+                        _ => {}
+                    }
+                    if !seen[nk] {
+                        seen[nk] = true;
+                        let (qx, qy) = (nk % pw - 1, nk / pw - 1);
+                        mask[qy * bw + qx] = true;
+                        list.push(gidx(nk));
+                        stack.push(nk);
                     }
                 }
             }
             // Fill holes: background pixels of the window that cannot be
             // reached from the window's border without crossing the
             // particle (shaded or textured interiors). ECD is the projected
-            // area, holes included.
-            let bh = by1 - by0 + 1;
-            let mut outside = vec![false; bw * bh];
-            let mut st: Vec<usize> = (0..bw * bh)
-                .filter(|&k| {
-                    let (x, y) = (k % bw, k / bw);
-                    (x == 0 || y == 0 || x == bw - 1 || y == bh - 1) && !mask[k]
-                })
-                .collect();
-            for &k in &st {
-                outside[k] = true;
+            // area, holes included. Pixels outside the contour's bounding
+            // box always reach the border in a straight line, so the search
+            // runs on that box plus a one-pixel margin.
+            let (mut mx0, mut my0, mut mx1, mut my1) = (usize::MAX, usize::MAX, 0, 0);
+            for &j in &list {
+                let (x, y) = (j % w - bx0, j / w - by0);
+                mx0 = mx0.min(x);
+                my0 = my0.min(y);
+                mx1 = mx1.max(x);
+                my1 = my1.max(y);
             }
-            while let Some(k) = st.pop() {
-                let (x, y) = (k % bw, k / bw);
+            let (sx0, sy0) = (mx0.saturating_sub(1), my0.saturating_sub(1));
+            let (sx1, sy1) = ((mx1 + 1).min(bw - 1), (my1 + 1).min(bh - 1));
+            let sw = sx1 - sx0 + 1;
+            let sh = sy1 - sy0 + 1;
+            let mut outside = vec![false; sw * sh];
+            let mut stk: Vec<usize> = Vec::new();
+            for y in 0..sh {
+                for x in 0..sw {
+                    if (x == 0 || y == 0 || x == sw - 1 || y == sh - 1)
+                        && !mask[(sy0 + y) * bw + sx0 + x]
+                    {
+                        outside[y * sw + x] = true;
+                        stk.push(y * sw + x);
+                    }
+                }
+            }
+            while let Some(k) = stk.pop() {
+                let (x, y) = (k % sw, k / sw);
                 let mut go = |nk: usize| {
-                    if !mask[nk] && !outside[nk] {
+                    if !outside[nk] && !mask[(sy0 + nk / sw) * bw + sx0 + nk % sw] {
                         outside[nk] = true;
-                        st.push(nk);
+                        stk.push(nk);
                     }
                 };
                 if x > 0 {
                     go(k - 1);
                 }
-                if x + 1 < bw {
+                if x + 1 < sw {
                     go(k + 1);
                 }
                 if y > 0 {
-                    go(k - bw);
+                    go(k - sw);
                 }
-                if y + 1 < bh {
-                    go(k + bw);
+                if y + 1 < sh {
+                    go(k + sw);
                 }
             }
-            for k in 0..bw * bh {
-                if !mask[k] && !outside[k] {
-                    let j = (by0 + k / bw) * w + bx0 + k % bw;
-                    if (labels[j] == 0 || labels[j] == lab)
-                        && zone.as_ref().is_none_or(|z| z[k] == lab)
-                    {
-                        mask[k] = true;
-                        list.push(j);
+            for y in 0..sh {
+                for x in 0..sw {
+                    let k = (sy0 + y) * bw + sx0 + x;
+                    if !mask[k] && !outside[y * sw + x] {
+                        let j = (by0 + k / bw) * w + bx0 + k % bw;
+                        if (labels[j] == 0 || labels[j] == lab)
+                            && zone.as_ref().is_none_or(|z| z[k] == lab)
+                        {
+                            mask[k] = true;
+                            list.push(j);
+                        }
                     }
                 }
             }
@@ -317,23 +384,20 @@ pub fn local_sweep(
                         continue;
                     }
                     let (x, y) = (k % bw, k / bw);
-                    let mut nbrs = Vec::with_capacity(4);
-                    if x > 0 {
-                        nbrs.push(k - 1);
-                    }
-                    if x + 1 < bw {
-                        nbrs.push(k + 1);
-                    }
-                    if y > 0 {
-                        nbrs.push(k - bw);
-                    }
-                    if y + 1 < bh {
-                        nbrs.push(k + bw);
-                    }
-                    let outside: Vec<usize> = nbrs.into_iter().filter(|&kk| !mask[kk]).collect();
-                    if !outside.is_empty() {
+                    let nbrs = [
+                        (x > 0).then(|| k - 1),
+                        (x + 1 < bw).then(|| k + 1),
+                        (y > 0).then(|| k - bw),
+                        (y + 1 < bh).then(|| k + bw),
+                    ];
+                    let mut out = nbrs
+                        .into_iter()
+                        .flatten()
+                        .filter(|&kk| !mask[kk])
+                        .peekable();
+                    if out.peek().is_some() {
                         nb += 1;
-                        if outside.iter().any(|&kk| z[kk] != lab) {
+                        if out.any(|kk| z[kk] != lab) {
                             nc += 1;
                         }
                     }
@@ -342,9 +406,11 @@ pub fn local_sweep(
                     return None;
                 }
             }
-            let q = measure_region(&list, w, h, lab, |j| {
-                let (x, y) = (j % w, j / w);
-                in_box(x, y) && mask[idx(x, y)]
+            let q = crate::prof::time("ls: measure", || {
+                measure_region(&list, w, h, lab, |j| {
+                    let (x, y) = (j % w, j / w);
+                    in_box(x, y) && mask[idx(x, y)]
+                })
             });
             Some((q, list))
         })

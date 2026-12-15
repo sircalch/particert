@@ -65,7 +65,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let paths = collect_paths(inputs)?;
     let results: Vec<ImageResult> = paths
         .par_iter()
-        .map(|q| process_image(q, p))
+        .map(|q| crate::prof::time("process_image (total)", || process_image(q, p)))
         .collect::<Result<_, _>>()?;
     let n_img = results.len();
 
@@ -92,21 +92,23 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let (border_delta, u_border) = budget::border(&results, p, m_raw);
     let m = m_raw + border_delta;
 
-    let samp = budget::sampling(&groups, p);
+    let samp = crate::prof::time("budget: sampling", || budget::sampling(&groups, p));
     let cluster = samp.cluster;
-    let edge = budget::edge(&results, p);
+    let edge = crate::prof::time("budget: edge", || budget::edge(&results, p));
     let (u_def, m_feret) = budget::definition(&results, p, m_raw);
     let bl = budget::blur(&results, p);
     let u_touch = budget::touching(&results, p);
-    let u_split = budget::splitting(&results, p);
+    let u_split = crate::prof::time("budget: splitting", || budget::splitting(&results, p));
     let small = if !external && p.small_object_check {
-        budget::small_faint(&results, p)
+        crate::prof::time("budget: small_faint", || budget::small_faint(&results, p))
     } else {
         None
     };
     // Size-selective capture (spike-in recovery), own segmentation only.
     let sel = if p.selection_test && !external && p.spike_rounds > 0 && p.spikes_per_image > 0 {
-        selection_test(&results, p, &flat)
+        crate::prof::time("selection_test (total)", || {
+            selection_test(&results, p, &flat)
+        })
     } else {
         None
     };
