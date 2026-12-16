@@ -26,6 +26,7 @@ pub mod segment;
 mod selection;
 pub mod split;
 pub mod stats;
+pub mod support;
 #[cfg(test)]
 mod testutil;
 pub mod texture;

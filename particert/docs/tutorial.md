@@ -176,6 +176,12 @@ PartiCert never hides a failed check: the statement then starts with
 The HTML report shows which objects were measured and which were left out (and
 why), which is the fastest way to see what went wrong.
 
+**Small particles on a grainy support film** (HRTEM on carbon, noisy SEM):
+if most of the foreground is "unresolved aggregates" on a noisy image,
+PartiCert tries the support-film analysis by itself (the certificate's
+warnings say so). You can force it with `--support` (Python:
+`support=True`) or turn it off with `--no-auto-support`.
+
 ## 8. Your own images
 
 ```bash

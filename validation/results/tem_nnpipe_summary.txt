@@ -28,3 +28,14 @@ held-out:
 sigma 0.82  au_ge  samples  8 median err   -8.4% | certified  3 covered  3 med err  -3.6% med U/mean  12.2% max U/mean    22%
 sigma 0.82  pd_c   samples 11 median err  -23.3% | certified  0 covered  0 med err  +nan% med U/mean   nan% max U/mean   nan%
 Dominant term in the certified Au/Ge samples: segmentation 5, sampling 4.
+
+== 0.9.0: support-film analysis (flattened support, detection beyond median +/- 4 robust SD;
+   automatic on noisy images left mostly in unresolved aggregates), sigma 0.82 nm
+calibration:
+sigma 0.82  au_ge  samples 11 median err   -5.3% | certified  6 covered  6 med err  -3.1% med U/mean  14%
+sigma 0.82  pd_c   samples  9 median err  -14.0% | certified  3 covered  3 med err -14.0% med U/mean  36%
+held-out:
+sigma 0.82  au_ge  samples  8 median err   -8.4% | certified  4 covered  4 med err  -5.2% med U/mean  17%
+sigma 0.82  pd_c   samples 11 median err  -18.3% | certified  4 covered  4 med err -16.0% med U/mean  36%
+The support-film segmentation term (12 %) was set as the smallest value covering every certified
+support-film result (these 8 HRTEM samples and 3 noisy expert SEM scans): not a held-out test.

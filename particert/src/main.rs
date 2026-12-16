@@ -110,6 +110,14 @@ enum Cmd {
         /// (.gwy, .ibw, Nanoscope .spm/.001) are recognised without it.
         #[arg(long)]
         afm: bool,
+        /// Small particles on a textured support film (TEM on carbon, SEM
+        /// on a rough substrate): flatten the background and detect only
+        /// what stands beyond the support's noise.
+        #[arg(long)]
+        support: bool,
+        /// Do not switch to the support-film analysis automatically.
+        #[arg(long)]
+        no_auto_support: bool,
         /// Skip the spike-in test for size-selective capture.
         #[arg(long)]
         no_selection_test: bool,
@@ -157,6 +165,8 @@ fn main() {
         masks,
         regions,
         afm,
+        support,
+        no_auto_support,
         no_selection_test,
         spike_rounds,
         spikes_per_image,
@@ -169,6 +179,9 @@ fn main() {
             sigma: sigma.unwrap_or(1.0),
             auto_sigma: sigma.is_none(),
             afm,
+            support,
+            auto_support: !no_auto_support,
+            support_k: particert_core::support::SUPPORT_K,
             min_area_px,
             cal_rel_u,
             segmentation_u,

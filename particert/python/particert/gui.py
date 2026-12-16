@@ -51,7 +51,7 @@ ALLOWED = {
     "pixel_size_nm": float, "polarity": str, "sigma": float, "min_area_px": int,
     "cal_rel_u": float, "segmentation_u": float, "edge_level": float, "edge_level_u": float,
     "texture_filter": bool, "small_object_check": bool, "crop_bottom": int, "bootstrap": int,
-    "seed": int, "split_touching": bool, "selection_test": bool, "afm": bool,
+    "seed": int, "split_touching": bool, "selection_test": bool, "afm": bool, "support": bool, "auto_support": bool,
 }
 
 

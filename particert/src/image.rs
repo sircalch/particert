@@ -40,6 +40,8 @@ pub(crate) struct ImageResult {
     pub(crate) n_removed: usize,
     /// Smoothing actually used (auto_sigma may raise it).
     pub(crate) sigma_used: f32,
+    /// Contrast / noise of the image at the requested smoothing.
+    pub(crate) snr0: f64,
     /// The user's analysis region for this image, if any.
     pub(crate) region: Option<serde_json::Value>,
     pub(crate) texture_split: Option<(f64, f64)>,
@@ -351,6 +353,20 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             "AFM levelling: sample tilt (plane) and scan-line offsets removed, fitted to the background with the particles masked out".to_string(),
         );
     }
+    // Small particles on a textured support film: flatten the support.
+    let support = p.support && p.masks_dir.is_none() && !afm;
+    let mut support_bright = None;
+    if support {
+        let given = match p.polarity {
+            Polarity::Auto => None,
+            Polarity::Bright => Some(true),
+            Polarity::Dark => Some(false),
+        };
+        support_bright = Some(crate::support::flatten(&mut loaded.image, given));
+        loaded.notes.push(
+            "support film: slowly varying background (support thickness, shading) subtracted, fitted with the particles masked out".to_string(),
+        );
+    }
     let (pixel_size_nm, scale_source, scale_discrepancy) =
         match (own_px.or(p.pixel_size_nm), loaded.metadata_pixel_size_nm) {
             (Some(u), Some(m)) => (
@@ -381,15 +397,16 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     let mut sigma_used = p.sigma;
     #[allow(unused_mut)]
     let mut img = crate::prof::time("main: blur", || gaussian_blur(&loaded.image, p.sigma));
+    let snr_req = crate::segment::class_snr(&img.data);
     if p.auto_sigma && p.masks_dir.is_none() {
         // Noisy for its contrast (grainy support film, JPEG): contours of
         // single particles come out jagged and look like aggregates. Smooth
         // more: up to 4 px, 1/150 of the short side and a quarter of the
         // typical particle radius (so small particles keep their shape).
-        let snr0 = crate::segment::class_snr(&img.data);
+        let snr0 = snr_req;
         if snr0 < AUTO_SIGMA_BELOW {
             let force = match p.polarity {
-                Polarity::Auto => afm.then_some(true),
+                Polarity::Auto => support_bright.or(afm.then_some(true)),
                 Polarity::Bright => Some(true),
                 Polarity::Dark => Some(false),
             };
@@ -426,9 +443,19 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             );
         }
     }
+    // Support film: particles stand beyond the support's own noise.
+    if let Some(b) = support_bright {
+        t0 = crate::support::threshold(&img.data, b, p.support_k);
+        loaded.notes.push(format!(
+            "support film: detection threshold beyond the support's noise (median {} {} robust SD); particles taken as {}",
+            if b { "+" } else { "-" },
+            p.support_k,
+            if b { "bright" } else { "dark" }
+        ));
+    }
     // AFM: particles stand above the substrate (high = bright).
     let force = match p.polarity {
-        Polarity::Auto => afm.then_some(true),
+        Polarity::Auto => support_bright.or(afm.then_some(true)),
         Polarity::Bright => Some(true),
         Polarity::Dark => Some(false),
     };
@@ -610,6 +637,25 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     } else {
         None
     };
+    // Native AFM heights: every object already stands above the substrate's
+    // calibrated roughness. A split that keeps only a handful of the tallest
+    // objects describes a tail of the size distribution, not texture: it is
+    // not applied when fewer than 30 objects would remain.
+    let texture_split = match texture_split {
+        Some((cut, _)) if loaded.afm_height => {
+            let kept = swept.iter().filter(|s| s.2 >= cut).count();
+            if kept < crate::analysis::MIN_CERTIFIED_PARTICLES {
+                loaded.notes.push(format!(
+                    "AFM height data: background-texture split not applied (it would keep only {kept} of {} objects that all stand above the substrate roughness)",
+                    swept.len()
+                ));
+                None
+            } else {
+                texture_split
+            }
+        }
+        t => t,
+    };
     let before = swept.len();
     let (comps, nominal_pix): (Vec<Sweep>, Vec<Option<Vec<usize>>>) = swept
         .into_iter()
@@ -713,6 +759,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         n_ignored,
         n_removed,
         sigma_used,
+        snr0: snr_req,
         region,
         texture_split,
         comps,

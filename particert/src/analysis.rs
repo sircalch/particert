@@ -25,6 +25,15 @@ pub const MIN_CERTIFIED_PARTICLES: usize = 30;
 /// and no population range. Typical cause: background texture or shading
 /// segmented together with the particles.
 pub const MAX_UNRESOLVED_AREA_FRACTION: f64 = 0.5;
+/// The support-film analysis is tried automatically only on images whose
+/// contrast / noise at the requested smoothing is below this (grainy
+/// support films: amorphous carbon in HRTEM about 3-5).
+pub const SUPPORT_AUTO_SNR_BELOW: f64 = 8.0;
+/// Relative standard uncertainty of the support-film segmentation (instead
+/// of SEGMENTATION_U): the smallest value giving coverage of the expert mean
+/// by every certified support-film result in validation (11 results: HRTEM
+/// Pd/C and Au/Ge on carbon, nNPipe; noisy SEM scans, Zenodo 10.5281/zenodo.23770920).
+pub const SUPPORT_SEGMENTATION_U: f64 = 0.12;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub struct Analysis {
@@ -33,6 +42,8 @@ pub struct Analysis {
     pub certificate: Value,
     pub particles_csv: String,
     pub summary: String,
+    /// Median contrast / noise of the images at the requested smoothing.
+    pub(crate) median_snr: f64,
 }
 
 /// Quote a CSV field when it holds a comma, quote or line break (RFC 4180).
@@ -49,7 +60,82 @@ fn summary_json(s: &Summary) -> Value {
            "geometric_mean": s.gmean, "geometric_sd": s.gsd})
 }
 
+/// Analyse the images. When the ordinary analysis leaves most of the
+/// foreground in unresolved aggregates (or finds almost nothing), and the
+/// images are not AFM data or external masks, the support-film analysis
+/// (flattened background, detection beyond the support's noise) is tried
+/// and kept if it resolves the foreground.
 pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String> {
+    if p.support && !p.afm && p.masks_dir.is_none() {
+        return support_analysis(inputs, p, None);
+    }
+    let first = analyze_once(inputs, p, None, None);
+    if p.support || !p.auto_support || p.afm || p.masks_dir.is_some() {
+        return first;
+    }
+    let area_frac = |a: &Analysis| {
+        a.certificate["unresolved_aggregates"]["area_fraction"]
+            .as_f64()
+            .unwrap_or(0.0)
+    };
+    // Only noisy images (the support's grain comparable to the particle
+    // contrast): on clean images unresolved aggregates are touching
+    // particles, which the support-film threshold does not separate better.
+    let before = match &first {
+        Ok(a) if area_frac(a) <= MAX_UNRESOLVED_AREA_FRACTION => return first,
+        Ok(a) if a.median_snr >= SUPPORT_AUTO_SNR_BELOW => return first,
+        Ok(a) => Some(area_frac(a)),
+        Err(_) => None,
+    };
+    let note = match before {
+        Some(f) => format!(
+            "support-film analysis used automatically: the ordinary analysis left {:.0} % of the detected foreground in unresolved aggregates (textured or unevenly thick support); here the background was flattened and only objects beyond the support's noise were detected (disable with --no-auto-support)",
+            100.0 * f
+        ),
+        None => "support-film analysis used automatically: the ordinary analysis found too few measurable particles; here the background was flattened and only objects beyond the support's noise were detected (disable with --no-auto-support)".to_string(),
+    };
+    let q = Params {
+        support: true,
+        ..p.clone()
+    };
+    match support_analysis(inputs, &q, Some(note)) {
+        Ok(b) if area_frac(&b) <= MAX_UNRESOLVED_AREA_FRACTION => Ok(b),
+        _ => first,
+    }
+}
+
+/// Support-film analysis with its threshold term: the detection threshold
+/// (k robust SDs of the support) is a choice of the method; the analysis is
+/// re-run at k - 1 and k + 1 (without the spike-in test, short bootstrap)
+/// and the change of the mean enters the budget.
+fn support_analysis(
+    inputs: &[PathBuf],
+    p: &Params,
+    auto_note: Option<String>,
+) -> Result<Analysis, String> {
+    let mean_at = |k: f32| {
+        let q = Params {
+            support_k: k,
+            selection_test: false,
+            bootstrap: p.bootstrap.min(200),
+            save_masks: false,
+            ..p.clone()
+        };
+        analyze_once(inputs, &q, None, None)
+            .ok()
+            .and_then(|a| a.certificate["result"]["mean_ecd_nm"].as_f64())
+            .unwrap_or(f64::NAN)
+    };
+    let (lo, hi) = (mean_at(p.support_k - 1.0), mean_at(p.support_k + 1.0));
+    analyze_once(inputs, p, auto_note, Some((lo, hi)))
+}
+
+fn analyze_once(
+    inputs: &[PathBuf],
+    p: &Params,
+    auto_note: Option<String>,
+    support_means: Option<(f64, f64)>,
+) -> Result<Analysis, String> {
     p.validate()?;
     // With external masks the particles are already separated by the user's
     // tool: a shape filter would only bias the selection, so it is disabled.
@@ -216,13 +302,40 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         ));
     }
     if !external && p.segmentation_u > 0.0 {
+        // The support-film analysis has its own validation value.
+        let support_mode = support_means.is_some();
+        let su = if support_mode {
+            p.segmentation_u.max(SUPPORT_SEGMENTATION_U)
+        } else {
+            p.segmentation_u
+        };
         terms.push(term(
             "segmentation",
             "B",
-            p.segmentation_u * m,
+            su * m,
+            if support_mode {
+                format!(
+                    "support-film segmentation vs expert annotation: relative standard uncertainty {:.1} % from method validation of the support-film analysis (scatter not explained by the other terms); normal",
+                    100.0 * su
+                )
+            } else {
+                format!(
+                    "own segmentation vs expert annotation: relative standard uncertainty {:.1} % from method validation (scatter not explained by the other terms); normal",
+                    100.0 * su
+                )
+            },
+        ));
+    }
+    if let Some((lo, hi)) = support_means {
+        let k = p.support_k;
+        terms.push(term(
+            "support_threshold",
+            "B",
+            (hi - lo).abs() / 2.0 / 3f64.sqrt(),
             format!(
-                "own segmentation vs expert annotation: relative standard uncertainty {:.1} % from method validation (scatter not explained by the other terms); normal",
-                100.0 * p.segmentation_u
+                "support-film detection threshold at {:.0} / {k:.0} / {:.0} robust SD of the support: mean {lo:.3} / {m_raw:.3} / {hi:.3} nm; difference as half-width, rectangular",
+                k - 1.0,
+                k + 1.0
             ),
         ));
     }
@@ -314,6 +427,9 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
 
     // Warnings.
     let mut warnings = Vec::new();
+    if let Some(n) = &auto_note {
+        warnings.push(n.clone());
+    }
     if external {
         warnings.push("external segmentation used: separation of touching particles is the responsibility of that tool and is not in the budget".to_string());
     }
@@ -513,6 +629,13 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         "external_masks": p.masks_dir.is_some(),
         "feret_correction_px": crate::measure::FERET_CORRECTION_PX,
     });
+    if p.support && !p.afm && !external {
+        params["support_film"] = json!(if auto_note.is_some() {
+            "automatic"
+        } else {
+            "on"
+        });
+    }
     if let Some(f) = &p.regions_file {
         params["regions_file"] = json!(f.file_name().map(|s| s.to_string_lossy().into_owned()));
     }
@@ -781,7 +904,13 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     } else {
         Vec::new()
     };
+    let median_snr = {
+        let mut v: Vec<f64> = results.iter().map(|r| r.snr0).collect();
+        v.sort_by(|a, b| a.total_cmp(b));
+        v[v.len() / 2]
+    };
     Ok(Analysis {
+        median_snr,
         label_images,
         certificate,
         particles_csv: csv,

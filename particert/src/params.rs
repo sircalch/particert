@@ -42,6 +42,17 @@ pub struct Params {
     /// (plane and scan-line offsets) and take particles as the high phase.
     /// Native AFM files (.gwy, .ibw, Nanoscope) are always treated so.
     pub afm: bool,
+    /// Small particles on a textured support film (TEM on carbon, SEM on a
+    /// rough substrate): flatten the slowly varying background and detect
+    /// only what stands beyond the support's noise (median ± 4 robust SD).
+    pub support: bool,
+    /// Use the support-film analysis automatically when the ordinary one
+    /// leaves most of the foreground in unresolved aggregates and the
+    /// support-film analysis does not.
+    pub auto_support: bool,
+    /// Support-film detection threshold in robust SDs of the support (4);
+    /// 3 and 5 are re-run for the `support_threshold` uncertainty term.
+    pub support_k: f32,
     pub min_area_px: usize,
     /// Relative standard uncertainty of the pixel size (magnification calibration).
     pub cal_rel_u: f64,
@@ -114,6 +125,9 @@ impl Default for Params {
             sigma: 1.0,
             auto_sigma: false,
             afm: false,
+            support: false,
+            auto_support: true,
+            support_k: crate::support::SUPPORT_K,
             min_area_px: 20,
             cal_rel_u: 0.02,
             segmentation_u: SEGMENTATION_U,

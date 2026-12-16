@@ -63,7 +63,11 @@ def analyze(paths: Union[PathLike, Iterable[PathLike]], out_dir: PathLike | None
     aggregate_solidity, include_definitional, blur_correction, border_correction, split_touching,
     fragment_ratio, neck_ratio, neck_range, save_masks (needed for report()),
     afm (images are AFM height maps saved as pictures: level them, particles
-    high; native .gwy/.ibw/Nanoscope files need no flag), masks_dir,
+    high; native .gwy/.ibw/Nanoscope files need no flag), support (small
+    particles on a grainy support film: flatten the background and detect
+    beyond the support's noise), auto_support (default True: use the
+    support-film analysis by itself on noisy images left mostly in
+    unresolved aggregates), masks_dir,
     regions_file (JSON with per-image analysis region and ignored
     zones), selection_test, spike_rounds, spikes_per_image.
     """

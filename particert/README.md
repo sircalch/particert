@@ -73,6 +73,14 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
   (which the tip widens). AFM pictures (PNG/JPEG, grey or colour maps such
   as jet, turbo, afmhot, viridis) are levelled with the *AFM* preset
   (`--afm`) and need the pixel size.
+* **Small particles on a grainy support film** (HRTEM on amorphous carbon,
+  noisy SEM): when the ordinary analysis of a noisy image leaves most of the
+  foreground in unresolved aggregates, PartiCert flattens the support
+  (thickness and shading removed with the particles masked out) and detects
+  only what stands beyond the support's own noise (median ± 4 robust SD).
+  The choice of that threshold (3 / 4 / 5 SD) is a term of the budget
+  (`support_threshold`). Force it with `--support`, turn it off with
+  `--no-auto-support`.
 * **Images as people have them**: white page margins and white information
   panels (instrument text boxes, figures cut from papers) are removed;
   densely packed particles that cover most of the image are recognised as
@@ -282,7 +290,7 @@ mean of the expert instances on every scan, with identical, default settings. Sc
 |---|---|
 | scans analysed | 146 of 153 (7 refused with an error: fewer than 2 measurable particles) |
 | certified | 58 (40 %); the rest withheld (reasons overlap: 22 mostly unresolved aggregates, 29 size-selective capture, the others < 30 particles) |
-| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **58 / 60 = 96.7 %** (held-out half 34 / 35; median difference −0.2 %, IQR −4.5 … +3.2 %; 56 / 58 before the automatic smoothing of 0.7.0, which brought two more scans to a certified, covered result); 51 / 58 = 88 % without the `segmentation` term; 53 / 65 = 82 % before the unresolved-aggregate rule |
+| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **61 / 63 = 96.8 %** (median difference −0.2 %, IQR −4.6 … +3.3 %; 58 / 60 before the support-film analysis of 0.9.0, which brought three noisy scans to a certified, covered result; 56 / 58 before the automatic smoothing of 0.7.0); 51 / 58 = 88 % without the `segmentation` term; 53 / 65 = 82 % before the unresolved-aggregate rule |
 | particles per scan, own / expert (certified) | median 0.93 |
 | matched particles (IoU ≥ 0.5) | 8289; own ECD / expert ECD median 0.86 (−2.3 px) |
 
@@ -429,8 +437,8 @@ annotation (`--masks`), as for the SEM sets above.
 | data | sample | certified, expert mean inside mean ± U | median error | median U | not certified |
 |---|---|---|---|---|---|
 | fluorescence, Hoechst-stained nuclei (BBBC039, 200 fields, CC0) | one field | **172 / 173 (99.4 %)** | −3.0 % | 11.3 % | 24 (mostly < 30 nuclei; 3 fields are empty) |
-| HRTEM Au/Ge particles on a thin film (nNPipe, 93 images) | 5 images | **9 / 9** (held-out 3 / 3) | −3.6 % (certified) | 12 % | 10 (mostly the spike-in test finds size-selective capture) |
-| HRTEM Pd/C on a textured carbon support (nNPipe, 96 images) | 5 images | none certified | −24 % | — | 20 (support texture: "mostly unresolved aggregates") |
+| HRTEM Au/Ge particles on a thin film (nNPipe, 93 images) | 5 images | **10 / 10** (held-out 4 / 4) | −3.6 % (certified) | 15 % | 9 (mostly the spike-in test finds size-selective capture) |
+| HRTEM Pd/C on a textured carbon support (nNPipe, 96 images) | 5 images | **7 / 7** (held-out 4 / 4) | −16 % (certified) | 36 % | 13 (mostly "unresolved aggregates": carbon texture finer than the particles) |
 
 * **Fluorescence**: default settings. The one miss is −15 % with 31 nuclei.
 * **HRTEM**: only the smoothing was chosen, on a calibration half of the
@@ -439,13 +447,27 @@ annotation (`--masks`), as for the SEM sets above.
   was certified with U = 203 % of the mean. (Up to 0.4.0 the intervals were
   about 31 % of the mean: the `particle_splitting` term then counted objects
   that the texture filter had rejected; fixed in 0.5.0.) On the carbon support
-  PartiCert undersizes by about a quarter (median −24 %) but never issues a certificate.
+  PartiCert undersized by about a quarter (median −24 %) and never issued a
+  certificate up to 0.8.0. The support-film analysis (0.9.0) brings the
+  median error to −16 % and certifies 7 of 20 samples, all covered; its
+  segmentation term (12 % instead of 4 %) is the smallest value that covers
+  every certified support-film result in this validation (the 7 Pd/C, one
+  Au/Ge and three noisy SEM samples), so it is not yet tested on held-out
+  data. The particles still come out small: the carbon grain is detected
+  around them and lowers the edge.
 * **AFM**: on simulated height maps (40-nm spheres imaged with an 8-nm tip,
   tilted substrate with line offsets) the mean height is 39.99 nm; the
   lateral ECD (51.6 nm) is widened by the tip, as in real AFM. The same
   data saved as grey, jet, turbo, afmhot or viridis pictures give the same
-  ECD within 1 %. Not yet tested on a set of real AFM files with reference
-  sizes.
+  ECD within 1 %. Real files (public data, Zenodo): a Bruker Nanoscope file
+  of gold nanoparticles on DNA origami (10.5281/zenodo.24320765) is read
+  with the same orientation and heights as the authors' own export (slope
+  1.011, r = 0.98); PartiCert finds the 56 gold particles (11.7 nm high)
+  and leaves the 2-nm origami as substrate. An Asylum `.ibw` file of DNA
+  origami (10.5281/zenodo.22933749, 2-nm height) is read correctly and not
+  certified (no particles); a Gwyddion `.gwy` file of extracellular
+  vesicles (10.5281/zenodo.6452344) gives 683 vesicles, 14 nm high. No set
+  of real AFM files with reference sizes was available.
 * **DigitalMicrograph**: `.dm3`/`.dm4` are read directly (image and pixel size);
   on the 40 test files of the rosettasciio reader the 29 real-valued images
   agree pixel for pixel and in calibration; complex images, spectra and stacks

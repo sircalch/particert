@@ -9,7 +9,7 @@ use std::path::PathBuf;
                     bootstrap=2000, seed=42, target_rel=0.01, aggregate_solidity=0.95, fragment_ratio=0.15,
                     include_definitional=true, blur_correction=true, border_correction=true,
                     split_touching=true, neck_ratio=0.85, neck_range=0.10, save_masks=false,
-                    masks_dir=None, regions_file=None, afm=false, selection_test=true, spike_rounds=4, spikes_per_image=12))]
+                    masks_dir=None, regions_file=None, afm=false, support=false, auto_support=true, selection_test=true, spike_rounds=4, spikes_per_image=12))]
 #[allow(clippy::too_many_arguments)]
 fn analyze(
     py: Python<'_>,
@@ -42,6 +42,8 @@ fn analyze(
     masks_dir: Option<String>,
     regions_file: Option<String>,
     afm: bool,
+    support: bool,
+    auto_support: bool,
     selection_test: bool,
     spike_rounds: usize,
     spikes_per_image: usize,
@@ -52,6 +54,9 @@ fn analyze(
         sigma: sigma.unwrap_or(1.0),
         auto_sigma: sigma.is_none(),
         afm,
+        support,
+        auto_support,
+        support_k: crate::support::SUPPORT_K,
         min_area_px,
         cal_rel_u,
         segmentation_u,

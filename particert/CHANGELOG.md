@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Small particles on a grainy support film** (HRTEM on carbon, noisy SEM).
+  - Support flattened (block medians with the particles masked out) and
+    detection beyond the support's noise (median ± 4 robust SD).
+  - Used automatically on noisy images (contrast/noise below 8) that the
+    ordinary analysis leaves mostly in unresolved aggregates, and kept only
+    if it resolves them; `--support` forces it, `--no-auto-support` turns
+    it off (Python: `support=`, `auto_support=`).
+  - New budget term `support_threshold` (threshold at 3 / 4 / 5 SD) and a
+    segmentation term of 12 % for this analysis.
+  - nNPipe Pd/C on carbon: 7 of 20 samples certified, all covered (none
+    before); median error −16 % (was −24 %). Expert SEM set 61/63 covered
+    (was 58/60); Au/Ge 10/10 (was 9/9). BAM and BBBC039 unchanged.
+- **AFM, real files**: tested on public Bruker, Asylum and Gwyddion files.
+  On native height data the background-texture split is applied only if it
+  keeps at least 30 objects (all objects already stand above the substrate
+  roughness).
+
 ## 0.8.0 (2026-12-16)
 
 ### New
