@@ -152,6 +152,75 @@ pub fn levels(data: &[f32], t0: f32, force: Option<bool>) -> (f32, f32, bool) {
     }
 }
 
+/// Particle contrast over the noise left in the two Otsu classes of a
+/// (smoothed) image: |median difference| / robust SD of the class cores.
+pub fn class_snr(data: &[f32]) -> f64 {
+    let t = otsu(data);
+    let hi: Vec<f32> = data.iter().copied().filter(|&v| v > t).collect();
+    let lo: Vec<f32> = data.iter().copied().filter(|&v| v <= t).collect();
+    if hi.len() < 100 || lo.len() < 100 {
+        return f64::INFINITY;
+    }
+    let (mh, ml) = (median(hi.clone()), median(lo.clone()));
+    let c = (mh - ml).abs();
+    let mad = |v: Vec<f32>| {
+        if v.len() < 100 {
+            return f32::INFINITY;
+        }
+        let m = median(v.clone());
+        1.4826 * median(v.iter().map(|x| (x - m).abs()).collect())
+    };
+    let sh = mad(hi.into_iter().filter(|&v| v > t + 0.25 * c).collect());
+    let sl = mad(lo.into_iter().filter(|&v| v < t - 0.25 * c).collect());
+    let s = sh.min(sl);
+    if s > 0.0 {
+        (c / s) as f64
+    } else {
+        f64::INFINITY
+    }
+}
+
+/// Densely packed particles cover most of the image, so the minority rule
+/// picks the background between them. Topology tells them apart: the
+/// background between packed particles is one connected network spanning
+/// the image, while the particles form many separate objects. Returns true
+/// when the chosen side is such a network and the other side is broken
+/// into many objects (then the polarity should be flipped).
+pub fn chosen_side_is_network(data: &[f32], w: usize, h: usize, t: f32, bright: bool) -> bool {
+    let side: Vec<bool> = data.iter().map(|&v| (v > t) == bright).collect();
+    let other: Vec<bool> = side.iter().map(|&b| !b).collect();
+    let stats = |m: &[bool]| {
+        let (lab, n) = label(m, w, h);
+        let total = m.iter().filter(|&&b| b).count().max(1);
+        let mut size = vec![0usize; n + 1];
+        for &l in &lab {
+            size[l as usize] += 1;
+        }
+        let (big, bl) = (1..=n).map(|l| (size[l], l)).max().unwrap_or((0, 0));
+        // Sides of the image the largest object touches.
+        let touches = |pred: &dyn Fn(usize) -> bool| {
+            (0..w * h).any(|i| lab[i] as usize == bl && bl > 0 && pred(i))
+        };
+        let sides = [
+            touches(&|i| i % w == 0),
+            touches(&|i| i % w == w - 1),
+            touches(&|i| i / w == 0),
+            touches(&|i| i / w == h - 1),
+        ]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+        let many = (1..=n).filter(|&l| size[l] >= 16).count();
+        (big as f64 / total as f64, sides, many)
+    };
+    let (f_side, sides, _) = stats(&side);
+    if f_side < 0.6 || sides < 4 {
+        return false;
+    }
+    let (f_other, _, many_other) = stats(&other);
+    f_other <= 0.2 && many_other >= 15
+}
+
 /// Detection mask: threshold and hole filling (closed interior regions,
 /// e.g. dark cores of shaded particles, belong to the particle).
 ///

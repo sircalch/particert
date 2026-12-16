@@ -29,9 +29,10 @@ enum Cmd {
         /// Particle polarity: auto, bright (SEM) or dark (TEM bright field).
         #[arg(long, default_value = "auto")]
         polarity: String,
-        /// Gaussian smoothing before thresholding (pixels).
-        #[arg(long, default_value_t = 1.0)]
-        sigma: f32,
+        /// Gaussian smoothing before thresholding (pixels). Default 1, raised
+        /// automatically (up to 4) on images that are noisy for their contrast.
+        #[arg(long)]
+        sigma: Option<f32>,
         #[arg(long, default_value_t = 20)]
         min_area_px: usize,
         /// Relative standard uncertainty of the pixel size.
@@ -159,7 +160,8 @@ fn main() {
         let p = Params {
             pixel_size_nm,
             polarity: Polarity::parse(&polarity)?,
-            sigma,
+            sigma: sigma.unwrap_or(1.0),
+            auto_sigma: sigma.is_none(),
             min_area_px,
             cal_rel_u,
             segmentation_u,

@@ -222,7 +222,7 @@ k_inc:'measured',k_agg:'aggregate, not separated',k_bor:'cut by the border',k_fr
 obj:'Object {l} ({s}): diameter {d}',r_cert:'Certified result',r_big:'mean diameter {m} ± {u} {un}',r_k:'expanded uncertainty with coverage factor k = {k} (about 95 % coverage); equivalent circular diameter',full:'full size',r_not:'Not certified',r_n:'{n} particles in {i} image(s) · {s} s',r_range:'The population mean lies between {a} and {b} nm.',
 dl_pdf:'Certificate (PDF)',dl_html:'Report (HTML)',dl_csv:'Particles (CSV)',dl_json:'Certificate (JSON)',dl_zip:'Everything (ZIP)',need_px:'Some images have no stored scale: type the pixel size, or untick those images.',quit_done:'PartiCert has stopped. You can close this tab.',warn:'Remarks',
 nopx_warn:'No pixel size: sizes will be in pixels.',sc_user:'value typed here',sc_bar:'scale bar',
-ed_look:'Inspect',ed_remove:'Remove',ed_cut:'Cut',ed_join:'Join',ed_undo:'Undo',ed_h_look:'Point at an object to see its size. To correct the detection, choose Remove, Cut or Join.',ed_h_remove:'Click an object to leave it out (dust, a label, a wrong detection).',ed_h_cut:'Drag a line across touching particles to separate them.',ed_h_join:'Drag a line across the pieces of one particle to make it one.',ed_n:'{n} correction(s) so far; they are recorded in the certificate.',
+ed_look:'Inspect',ed_add:'Add',ed_h_add:'Drag from the centre of a missed particle to just past its edge; PartiCert finds the exact outline.',ed_remove:'Remove',ed_cut:'Cut',ed_join:'Join',ed_undo:'Undo',ed_h_look:'Point at an object to see its size. To correct the detection, choose Add, Remove, Cut or Join.',ed_h_remove:'Click an object to leave it out (dust, a label, a wrong detection).',ed_h_cut:'Drag a line across touching particles to separate them.',ed_h_join:'Drag a line across the pieces of one particle to make it one.',ed_n:'{n} correction(s) so far; they are recorded in the certificate.',
 s_btn:'Scale…',pn_btn:'Split {n} panels',pn_size:'panel {w} × {h} px',pn_busy:'Finding the panels…',pn_done:'{n} panels: each is now its own image. Untick the ones that are not the same sample, and press Scale… on each to measure its scale bar.',
 z_btn:'Zones…',z_set:'zones set',z_title:'Zones to measure and to ignore',z_help:'Drag a rectangle on the image. <b>Measure only here</b>: one rectangle, the rest of the image is left out (use it for one panel of a figure). <b>Ignore</b>: as many as you need (scale bars, labels, a support film); particles touching them are dropped. Click a rectangle to delete it.',z_crop:'Measure only here',z_ex:'Ignore',z_clear:'Clear all',z_ok:'Save zones',z_info:'{c} · {n} zone(s) ignored',z_whole:'whole image',z_region:'region {w} × {h} px',
 formats:'not an image PartiCert reads. Use TIFF, JPG, PNG, BMP, GIF, WebP or Gatan DM3/DM4.',
@@ -239,7 +239,7 @@ k_inc:'medida',k_agg:'agregado, sin separar',k_bor:'cortada por el borde',k_fra:
 obj:'Objeto {l} ({s}): diámetro {d}',r_cert:'Resultado certificado',r_big:'diámetro medio {m} ± {u} {un}',r_k:'incertidumbre expandida con factor de cobertura k = {k} (cobertura de aprox. 95 %); diámetro circular equivalente',full:'tamaño real',r_not:'No certificado',r_n:'{n} partículas en {i} imagen(es) · {s} s',r_range:'La media de la población está entre {a} y {b} nm.',
 dl_pdf:'Certificado (PDF)',dl_html:'Informe (HTML)',dl_csv:'Partículas (CSV)',dl_json:'Certificado (JSON)',dl_zip:'Todo (ZIP)',need_px:'Algunas imágenes no tienen escala guardada: escribe el tamaño de píxel o desmarca esas imágenes.',quit_done:'PartiCert se detuvo. Puedes cerrar esta pestaña.',warn:'Observaciones',
 nopx_warn:'Sin tamaño de píxel: los tamaños quedarán en píxeles.',sc_user:'valor escrito aquí',sc_bar:'barra de escala',
- ed_look:'Ver',ed_remove:'Quitar',ed_cut:'Cortar',ed_join:'Unir',ed_undo:'Deshacer',ed_h_look:'Apunta a un objeto para ver su tamaño. Para corregir la detección elige Quitar, Cortar o Unir.',ed_h_remove:'Haz clic en un objeto para dejarlo fuera (polvo, un letrero, una detección equivocada).',ed_h_cut:'Arrastra una línea entre partículas pegadas para separarlas.',ed_h_join:'Arrastra una línea sobre los trozos de una misma partícula para unirlos.',ed_n:'{n} corrección(es) hasta ahora; quedan registradas en el certificado.',
+ ed_look:'Ver',ed_add:'Añadir',ed_h_add:'Arrastra desde el centro de una partícula no detectada hasta un poco más allá de su borde; PartiCert encuentra el contorno exacto.',ed_remove:'Quitar',ed_cut:'Cortar',ed_join:'Unir',ed_undo:'Deshacer',ed_h_look:'Apunta a un objeto para ver su tamaño. Para corregir la detección elige Añadir, Quitar, Cortar o Unir.',ed_h_remove:'Haz clic en un objeto para dejarlo fuera (polvo, un letrero, una detección equivocada).',ed_h_cut:'Arrastra una línea entre partículas pegadas para separarlas.',ed_h_join:'Arrastra una línea sobre los trozos de una misma partícula para unirlos.',ed_n:'{n} corrección(es) hasta ahora; quedan registradas en el certificado.',
 s_btn:'Escala…',pn_btn:'Separar {n} paneles',pn_size:'panel de {w} × {h} px',pn_busy:'Buscando los paneles…',pn_done:'{n} paneles: cada uno es ahora una imagen. Desmarca los que no sean la misma muestra y pulsa Escala… en cada uno para medir su barra de escala.',
 z_btn:'Zonas…',z_set:'con zonas',z_title:'Zonas a medir y a ignorar',z_help:'Arrastra un rectángulo sobre la imagen. <b>Medir solo aquí</b>: un rectángulo; el resto de la imagen no se mide (útil para un panel de una figura). <b>Ignorar</b>: los que necesites (barras de escala, letreros, película de soporte); las partículas que los tocan se descartan. Haz clic en un rectángulo para borrarlo.',z_crop:'Medir solo aquí',z_ex:'Ignorar',z_clear:'Borrar todo',z_ok:'Guardar zonas',z_info:'{c} · {n} zona(s) ignorada(s)',z_whole:'imagen completa',z_region:'zona de {w} × {h} px',
  formats:'no es una imagen que PartiCert lea. Usa TIFF, JPG, PNG, BMP, GIF, WebP o DM3/DM4 de Gatan.',
@@ -437,7 +437,8 @@ let last=null;
 const unit=()=>{const fp=filePx();return (+$('px').value>0||fp.all)?'nm':'px'};
 // ---- manual corrections (on the preview) ----
 let edMode='look';
-const edOf=f=>{const r=f.region||{};return{remove:r.remove||[],cut:r.cut||[],join:r.join||[]}};
+const edOf=f=>{const r=f.region||{};return{add:r.add||[],remove:r.remove||[],cut:r.cut||[],join:r.join||[]}};
+const edN=e=>e.add.length+e.remove.length+e.cut.length+e.join.length;
 async function edSave(f,ed){try{const j=await api('/api/region',{id:f.id,...ed});f.region=j.region}
  catch(e){toast(trErr(e.message));return}renderFiles();go(true)}
 async function showPreview(j,f){const name=f.name,off=j.off||[0,0];
@@ -449,9 +450,9 @@ async function showPreview(j,f){const name=f.name,off=j.off||[0,0];
   $('out').innerHTML=`<div class="card"><h3 style="margin:0 0 4px">${esc(t('p_title',{n:name}))}</h3><div class="hint" style="margin-bottom:10px">${esc(t('p_note'))}</div>
   <div class="stats"><div><span>${esc(t('p_n'))}</span><b>${n}</b></div><div><span>${esc(t('p_mean'))}</span><b>${j.mean!=null?(+j.mean).toFixed(1)+' '+u:'–'}</b></div>
   <div><span>${esc(t('p_px'))}</span><b>${j.px?(+j.px).toPrecision(4)+' nm':'–'}</b></div><div><span>${esc(t('p_scale'))}</span><b style="font-size:14px">${esc(scaleTxt(j.scale))}</b></div></div>
-  <div class="sbrow edbar"><span class="seg" id="edm">${['look','remove','cut','join'].map(m=>`<button data-m="${m}" class="${m===edMode?'on':''}">${esc(t('ed_'+m))}</button>`).join('')}</span>
-   <button class="btn" id="edundo" style="flex:none;padding:4px 12px" ${(()=>{const e=edOf(f);return e.remove.length+e.cut.length+e.join.length?'':'disabled'})()}>${esc(t('ed_undo'))}</button>
-   <span class="hint" id="edinfo">${esc(t('ed_h_'+edMode))}${(()=>{const e=edOf(f),n=e.remove.length+e.cut.length+e.join.length;return n?' '+esc(t('ed_n',{n})):''})()}</span></div>
+  <div class="sbrow edbar"><span class="seg" id="edm">${['look','add','remove','cut','join'].map(m=>`<button data-m="${m}" class="${m===edMode?'on':''}">${esc(t('ed_'+m))}</button>`).join('')}</span>
+   <button class="btn" id="edundo" style="flex:none;padding:4px 12px" ${edN(edOf(f))?'':'disabled'}>${esc(t('ed_undo'))}</button>
+   <span class="hint" id="edinfo">${esc(t('ed_h_'+edMode))}${(()=>{const n=edN(edOf(f));return n?' '+esc(t('ed_n',{n})):''})()}</span></div>
   <div id="cvbox"><canvas id="cv"></canvas></div><div class="key">${Object.keys(COL).map(s=>`<span><i style="--c:var(${COL[s]})"></i>${esc(t(KEYN[s]))}</span>`).join('')}<label><input type="checkbox" id="ov" checked> ${esc(t('outl'))}</label><label><input type="checkbox" id="full"> ${esc(t('full'))}</label></div>
   <div id="pinfo">&nbsp;</div>${j.warnings&&j.warnings.length?`<ul class="warn">${j.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}</div>`;
   const cv=$('cv'),ctx=cv.getContext('2d');cv.width=j.w;cv.height=j.h;let hov=0;
@@ -475,17 +476,22 @@ async function showPreview(j,f){const name=f.name,off=j.off||[0,0];
    const seg=(s,c,dash)=>{ctx.setLineDash(dash?[3*lw,2*lw]:[]);ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(s[0]-off[0],s[1]-off[1]);ctx.lineTo(s[2]-off[0],s[3]-off[1]);ctx.stroke()};
    e.cut.forEach(s=>seg(s,'#ff3b30',true));e.join.forEach(s=>seg(s,'#34c759',false));
    const r=4*lw;e.remove.forEach(([x,y])=>{x-=off[0];y-=off[1];seg([x-r+off[0],y-r+off[1],x+r+off[0],y+r+off[1]],'#ff3b30');seg([x-r+off[0],y+r+off[1],x+r+off[0],y-r+off[1]],'#ff3b30')});
-   if(drag&&drag.b)seg([drag.a[0]+off[0],drag.a[1]+off[1],drag.b[0]+off[0],drag.b[1]+off[1]],edMode==='join'?'#34c759':'#ff3b30',edMode==='cut');
+   const circ=([x,y,r],c,dash)=>{ctx.setLineDash(dash?[3*lw,2*lw]:[]);ctx.strokeStyle=c;ctx.beginPath();ctx.arc(x-off[0],y-off[1],r,0,2*Math.PI);ctx.stroke()};
+   e.add.forEach(a=>circ(a,'#00c7ff',true));
+   if(drag&&drag.b&&edMode==='add')circ([drag.a[0]+off[0],drag.a[1]+off[1],Math.hypot(drag.b[0]-drag.a[0],drag.b[1]-drag.a[1])],'#00c7ff',false);
+   else if(drag&&drag.b)seg([drag.a[0]+off[0],drag.a[1]+off[1],drag.b[0]+off[0],drag.b[1]+off[1]],edMode==='join'?'#34c759':'#ff3b30',edMode==='cut');
    ctx.setLineDash([])}
   let drag=null;
   const pt=ev=>{const r=cv.getBoundingClientRect();return[(ev.clientX-r.left)*j.w/r.width,(ev.clientY-r.top)*j.h/r.height]};
   cv.style.cursor=edMode==='look'?'':'crosshair';
   document.querySelectorAll('#edm button').forEach(b=>b.onclick=()=>{edMode=b.dataset.m;last.render()});
   $('edundo').onclick=()=>{const e=edOf(f),h=f.edHist||[];let k=h.pop();
-   if(!k||!e[k].length)k=['join','cut','remove'].find(q=>e[q].length);if(!k)return;e[k]=e[k].slice(0,-1);edSave(f,e)};
+   if(!k||!e[k].length)k=['join','cut','remove','add'].find(q=>e[q].length);if(!k)return;e[k]=e[k].slice(0,-1);edSave(f,e)};
   cv.onpointerdown=ev=>{if(edMode==='look')return;ev.preventDefault();cv.setPointerCapture(ev.pointerId);drag={a:pt(ev),b:null}};
   cv.onpointerup=ev=>{if(!drag)return;const a=drag.a,b=pt(ev);drag=null;const e=edOf(f),R=v=>Math.round(v*10)/10;
    if(edMode==='remove')e.remove=[...e.remove,[R(a[0]+off[0]),R(a[1]+off[1])]];
+   else if(edMode==='add'){const r=Math.hypot(b[0]-a[0],b[1]-a[1]);if(r<2){draw();return}
+    e.add=[...e.add,[R(a[0]+off[0]),R(a[1]+off[1]),R(r)]]}
    else{if(Math.hypot(b[0]-a[0],b[1]-a[1])<3){draw();return}
     e[edMode]=[...e[edMode],[R(a[0]+off[0]),R(a[1]+off[1]),R(b[0]+off[0]),R(b[1]+off[1])]]}
    (f.edHist=f.edHist||[]).push(edMode);edSave(f,e)};

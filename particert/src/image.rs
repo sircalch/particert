@@ -38,6 +38,8 @@ pub(crate) struct ImageResult {
     pub(crate) n_ignored: usize,
     /// Objects the user removed by hand.
     pub(crate) n_removed: usize,
+    /// Smoothing actually used (auto_sigma may raise it).
+    pub(crate) sigma_used: f32,
     /// The user's analysis region for this image, if any.
     pub(crate) region: Option<serde_json::Value>,
     pub(crate) texture_split: Option<(f64, f64)>,
@@ -235,14 +237,74 @@ pub(crate) fn edge_fractions(level: f64, range: f64) -> Vec<f64> {
         .collect()
 }
 
+/// Automatic smoothing: raised when contrast/noise after the default
+/// smoothing is below AUTO_SIGMA_BELOW, until it reaches AUTO_SIGMA_TARGET.
+/// Real SEM, BAM, BBBC039 and expert-set images measure >= 16.
+const AUTO_SIGMA_BELOW: f64 = 6.0;
+const AUTO_SIGMA_TARGET: f64 = 8.0;
+
+/// Median equivalent radius (px) of the objects of a first segmentation
+/// (smoothed by 2 px, so that noise specks do not count as objects), with
+/// the polarity the analysis would choose.
+fn typical_radius_px(raw: &crate::image_io::GrayImage, p: &Params, force: Option<bool>) -> f32 {
+    let img = gaussian_blur(raw, 2.0);
+    let t = otsu(&img.data);
+    let (bg, fg, mut bright) = levels(&img.data, t, force);
+    if force.is_none()
+        && crate::segment::chosen_side_is_network(
+            &img.data,
+            img.w,
+            img.h,
+            bg + 0.5 * (fg - bg),
+            bright,
+        )
+    {
+        bright = !bright;
+    }
+    let (bg, fg, _) = levels(&img.data, t, Some(bright));
+    let m = crate::segment::mask(&img.data, bg + 0.5 * (fg - bg), bright);
+    let (lab, n) = crate::segment::label(&m, img.w, img.h);
+    let mut size = vec![0usize; n + 1];
+    for &l in &lab {
+        size[l as usize] += 1;
+    }
+    let mut a: Vec<usize> = size[1..]
+        .iter()
+        .copied()
+        .filter(|&s| s >= p.min_area_px.max(20))
+        .collect();
+    if a.is_empty() {
+        return 0.0;
+    }
+    let k = a.len() / 2;
+    let med = *a.select_nth_unstable(k).1;
+    (med as f32 / std::f32::consts::PI).sqrt()
+}
+
 pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
     let mut loaded = load_tiff(path, p.crop_bottom, true)?;
     let mut ignored: Option<Vec<bool>> = None;
     let mut region = None;
     let mut own_px = None;
     let mut edits_region: Option<crate::regions::Region> = None;
-    if let Some(f) = &p.regions_file {
-        if let Some(r) = crate::regions::load(f)?.get(&loaded.file_name) {
+    let user = match &p.regions_file {
+        Some(f) => crate::regions::load(f)?.remove(&loaded.file_name),
+        None => None,
+    };
+    // Uniform margins around the micrograph (a figure cut from a page):
+    // analysed as if the user had cropped them.
+    let mut eff = user.clone();
+    let mut auto_margins = false;
+    if p.masks_dir.is_none() && eff.as_ref().is_none_or(|r| r.crop.is_none()) {
+        if let Some(c) = crate::regions::auto_margins(&loaded.image) {
+            let mut r = eff.unwrap_or_default();
+            r.crop = Some(c);
+            eff = Some(r);
+            auto_margins = true;
+        }
+    }
+    if let Some(r) = &eff {
+        {
             if p.masks_dir.is_some() && r.crop.is_some() {
                 return Err(format!(
                     "{}: an analysis region cannot be combined with external masks",
@@ -251,6 +313,15 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             }
             let (m, note) = crate::regions::apply(&mut loaded.image, r)
                 .map_err(|e| format!("{}: {e}", loaded.file_name))?;
+            let note = if auto_margins {
+                note.replacen(
+                    "analysis region",
+                    "uniform figure margins trimmed: analysis region",
+                    1,
+                )
+            } else {
+                note
+            };
             if !note.is_empty() {
                 loaded.notes.push(note);
             }
@@ -259,7 +330,11 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             if r.has_edits() {
                 edits_region = Some(r.clone());
             }
-            region = Some(r.to_json());
+            let mut j = r.to_json();
+            if auto_margins {
+                j["auto_margins"] = serde_json::json!(true);
+            }
+            region = Some(j);
         }
     }
     if let Some(note) = crate::annotations::mask_annotations(&mut loaded.image) {
@@ -292,8 +367,42 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     } else {
         scale_source
     };
+    let mut sigma_used = p.sigma;
     #[allow(unused_mut)]
     let mut img = crate::prof::time("main: blur", || gaussian_blur(&loaded.image, p.sigma));
+    if p.auto_sigma && p.masks_dir.is_none() {
+        // Noisy for its contrast (grainy support film, JPEG): contours of
+        // single particles come out jagged and look like aggregates. Smooth
+        // more: up to 4 px, 1/150 of the short side and a quarter of the
+        // typical particle radius (so small particles keep their shape).
+        let snr0 = crate::segment::class_snr(&img.data);
+        if snr0 < AUTO_SIGMA_BELOW {
+            let force = match p.polarity {
+                Polarity::Auto => None,
+                Polarity::Bright => Some(true),
+                Polarity::Dark => Some(false),
+            };
+            let r = typical_radius_px(&loaded.image, p, force);
+            let cap = (loaded.image.w.min(loaded.image.h) as f32 / 150.0)
+                .min(4.0)
+                .min(r / 4.0);
+            for s in [2.0f32, 3.0, 4.0] {
+                if s > cap || s <= sigma_used {
+                    break;
+                }
+                img = gaussian_blur(&loaded.image, s);
+                sigma_used = s;
+                if crate::segment::class_snr(&img.data) >= AUTO_SIGMA_TARGET {
+                    break;
+                }
+            }
+            if sigma_used > p.sigma {
+                loaded.notes.push(format!(
+                    "noisy image (contrast/noise {snr0:.1} after the default smoothing): smoothing raised to {sigma_used} px"
+                ));
+            }
+        }
+    }
     let t0 = otsu(&img.data);
     let force = match p.polarity {
         Polarity::Auto => None,
@@ -333,7 +442,22 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         };
         (bo, fi, bright, lab, n, format!("external labels: {src}"))
     } else {
-        let (mut bg, mut fg, bright) = levels(&img.data, t0, force);
+        let (mut bg, mut fg, mut bright) = levels(&img.data, t0, force);
+        if force.is_none()
+            && crate::segment::chosen_side_is_network(
+                &img.data,
+                img.w,
+                img.h,
+                bg + 0.5 * (fg - bg),
+                bright,
+            )
+        {
+            (bg, fg, bright) = levels(&img.data, t0, Some(!bright));
+            loaded.notes.push(format!(
+                "polarity: particles taken as {} — the other phase forms one connected network between densely packed particles",
+                if bright { "bright" } else { "dark" }
+            ));
+        }
         let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
         let (mut lab, mut n) = crate::prof::time("main: labels+split", || {
             own_labels(&detect, img.w, img.h, p)
@@ -387,7 +511,8 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         n = n2;
         n_removed = e.n_removed;
         loaded.notes.push(format!(
-            "manual corrections: {} object(s) removed, {} cut(s) made, {} join(s) made",
+            "manual corrections: {} object(s) added, {} removed, {} cut(s) made, {} join(s) made",
+            e.n_added,
             e.n_removed,
             r.cut.len(),
             e.n_joined
@@ -553,6 +678,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         n_texture,
         n_ignored,
         n_removed,
+        sigma_used,
         region,
         texture_split,
         comps,

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.7.0 (2026-12-16)
+
+### New
+
+- **Add a particle by hand** (app tool *Add*, regions file `"add": [[x, y, r]]`):
+  a rough circle around a missed particle; its edge is found by the usual
+  local edge search.
+- **Images as found in papers and from any instrument**:
+  - white information panels with text and frame lines at the bottom are
+    removed (dark data bars were already);
+  - uniform white or black page margins around the micrograph are trimmed
+    (recorded as an automatic analysis region);
+  - densely packed particles covering most of the image: when the phase
+    chosen as particles forms one connected network across the image and
+    the other phase is many separate objects, the polarity is flipped;
+  - automatic smoothing: when contrast/noise after the default smoothing
+    is below 6 (grainy support film, JPEG), sigma is raised to 2–4 px until
+    it reaches 8, capped at a quarter of the typical particle radius. An
+    explicit `--sigma` turns this off.
+  BBBC039, BAM TiO2 and nNPipe HRTEM results are unchanged; on the expert
+  SEM set two more scans become certified and covered (58/60, was 56/58)
+  and one scan that failed now gives a result.
+
 ## 0.6.0 (2026-12-16)
 
 ### New

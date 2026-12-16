@@ -4,7 +4,7 @@ use pyo3::prelude::*;
 use std::path::PathBuf;
 
 #[pyfunction]
-#[pyo3(signature = (paths, out_dir=None, pixel_size_nm=None, polarity="auto", sigma=1.0,
+#[pyo3(signature = (paths, out_dir=None, pixel_size_nm=None, polarity="auto", sigma=None,
                     min_area_px=20, cal_rel_u=0.02, segmentation_u=0.04, edge_level=0.5, edge_range=0.15, edge_level_u=0.0, texture_filter=true, small_object_check=true, crop_bottom=0,
                     bootstrap=2000, seed=42, target_rel=0.01, aggregate_solidity=0.95, fragment_ratio=0.15,
                     include_definitional=true, blur_correction=true, border_correction=true,
@@ -17,7 +17,7 @@ fn analyze(
     out_dir: Option<String>,
     pixel_size_nm: Option<f64>,
     polarity: &str,
-    sigma: f32,
+    sigma: Option<f32>,
     min_area_px: usize,
     cal_rel_u: f64,
     segmentation_u: f64,
@@ -48,7 +48,8 @@ fn analyze(
     let p = Params {
         pixel_size_nm,
         polarity: Polarity::parse(polarity).map_err(PyValueError::new_err)?,
-        sigma,
+        sigma: sigma.unwrap_or(1.0),
+        auto_sigma: sigma.is_none(),
         min_area_px,
         cal_rel_u,
         segmentation_u,

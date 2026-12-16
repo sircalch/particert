@@ -35,6 +35,9 @@ pub struct Params {
     pub polarity: Polarity,
     /// Gaussian smoothing before thresholding, in pixels.
     pub sigma: f32,
+    /// Raise the smoothing per image when its noise after `sigma` is high
+    /// compared with the particle contrast (set when the user gave no sigma).
+    pub auto_sigma: bool,
     pub min_area_px: usize,
     /// Relative standard uncertainty of the pixel size (magnification calibration).
     pub cal_rel_u: f64,
@@ -105,6 +108,7 @@ impl Default for Params {
             pixel_size_nm: None,
             polarity: Polarity::Auto,
             sigma: 1.0,
+            auto_sigma: false,
             min_area_px: 20,
             cal_rel_u: 0.02,
             segmentation_u: SEGMENTATION_U,

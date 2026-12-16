@@ -510,10 +510,27 @@ fn finish(
     // did not already give the scanned height.
     if detect_databar && rows == h && crop_bottom == 0 {
         let mn = gray.iter().copied().fold(f32::INFINITY, f32::min);
-        let dark_row = |y: usize| {
+        let mx = gray.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        // Dark bars (most instruments): rows mostly within 2 grey levels of
+        // the minimum. White bars (Zeiss exports, figures from papers): the
+        // same at the maximum, used only if the bottom rows are not dark.
+        let at = |y: usize, v0: f32| {
             let r = &gray[y * w..(y + 1) * w];
-            r.iter().filter(|&&v| v <= mn + 2.0).count() as f64 >= 0.6 * w as f64
+            let tol = if v0 == mn {
+                2.0
+            } else {
+                2.0f32.max(0.01 * (mx - mn))
+            };
+            r.iter().filter(|&&v| (v - v0).abs() <= tol).count() as f64 >= 0.6 * w as f64
         };
+        let v0 = if (h.saturating_sub(4)..h).all(|y| !at(y, mx))
+            || (h.saturating_sub(4)..h).any(|y| at(y, mn))
+        {
+            mn
+        } else {
+            mx
+        };
+        let dark_row = |y: usize| at(y, v0);
         // Allow a few non-dark rows below the bar (some instruments add them).
         let skip = (0..h).rev().take(4).take_while(|&y| !dark_row(y)).count();
         if skip < 4 {
@@ -521,10 +538,44 @@ fn finish(
             if k >= 8 && k + skip <= h / 4 {
                 rows = h - skip - k;
                 notes.push(format!(
-                    "databar detected and removed: {} rows at the bottom",
-                    k + skip
+                    "databar detected and removed: {} rows at the bottom{}",
+                    k + skip,
+                    if v0 == mn { "" } else { " (white)" }
                 ));
             }
+        }
+    }
+    // White information panel with dark text and frame lines (Zeiss and
+    // others, and figures from papers): rows almost entirely at the two
+    // extremes, mostly white; a few other rows (text, lines) may interrupt.
+    if detect_databar && rows == h && crop_bottom == 0 {
+        let mn = gray.iter().copied().fold(f32::INFINITY, f32::min);
+        let mx = gray.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let tol = 2.0f32.max(0.02 * (mx - mn));
+        let panel_row = |y: usize| {
+            let r = &gray[y * w..(y + 1) * w];
+            let white = r.iter().filter(|&&v| v >= mx - tol).count();
+            let black = r.iter().filter(|&&v| v <= mn + tol).count();
+            white as f64 >= 0.3 * w as f64 && (white + black) as f64 >= 0.75 * w as f64
+        };
+        let (mut top, mut gap) = (h, 0usize);
+        for y in (0..h).rev() {
+            if panel_row(y) {
+                top = y;
+                gap = 0;
+            } else {
+                gap += 1;
+                if gap > 3 {
+                    break;
+                }
+            }
+        }
+        let k = h - top;
+        if (12..=h / 4).contains(&k) {
+            rows = top;
+            notes.push(format!(
+                "information panel detected and removed: {k} rows at the bottom (white panel with text)"
+            ));
         }
     }
     if crop_bottom > 0 {

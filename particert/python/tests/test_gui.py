@@ -252,3 +252,70 @@ def test_manual_corrections(tmp_path):
     assert c["excluded"]["removed_by_hand"] == 1
     assert c["inputs"][0]["region"]["join"] == [[190, 240, 210, 240]]
     assert abs(c["result"]["mean_ecd_nm"] - 29.8) < 0.5
+
+
+def _discs(shape, centres, r, lo, hi, noise, seed=1):
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[: shape[0], : shape[1]]
+    a = np.full(shape, float(lo))
+    for cy, cx in centres:
+        a[(yy - cy) ** 2 + (xx - cx) ** 2 < r * r] = hi
+    return a + rng.normal(0, noise, shape)
+
+
+def test_figure_frame_and_info_panel_are_removed(tmp_path):
+    """A micrograph inside white page margins with a white text panel below
+    gives the same result as the bare micrograph."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    from particert import analyze
+
+    cs = [(40 + 70 * j, 40 + 70 * i) for i in range(6) for j in range(4)]
+    a = _discs((300, 440), cs, 14, 50, 200, 5).clip(0, 255).astype(np.uint8)
+    Image.fromarray(a).save(tmp_path / "bare.png")
+    fig = Image.new("L", (440 + 40, 300 + 100), 255)
+    fig.paste(Image.fromarray(a), (25, 12))
+    d = ImageDraw.Draw(fig)
+    d.rectangle([25, 314, 465, 395], outline=0, width=2)
+    d.text((40, 330), "Mag = 65.44 K X    EHT = 5.00 kV    WD = 5 mm", fill=0)
+    d.line([60, 370, 120, 370], fill=0, width=3)
+    fig.save(tmp_path / "fig.png")
+    kw = dict(pixel_size_nm=1, selection_test=False, bootstrap=50)
+    r0 = analyze(tmp_path / "bare.png", **kw).certificate
+    r1 = analyze(tmp_path / "fig.png", **kw).certificate
+    assert r1["result"]["n_particles"] == r0["result"]["n_particles"]
+    assert abs(r1["result"]["mean_ecd_nm"] - r0["result"]["mean_ecd_nm"]) < 1e-6
+    assert any("information panel" in n for n in r1["inputs"][0]["notes"])
+    assert r1["inputs"][0]["region"]["auto_margins"] is True
+
+
+def test_dense_packing_polarity_and_added_particle(tmp_path):
+    """Dark discs covering most of the image are taken as the particles;
+    a faint particle the threshold misses is measured once added by hand."""
+    import json
+
+    import numpy as np
+    from PIL import Image
+
+    from particert import analyze
+
+    cs = [(20 + 36 * j + (18 if i % 2 else 0), 20 + 31 * i) for i in range(12) for j in range(9)]
+    a = _discs((340, 400), [(y, x) for x, y in cs], 16, 200, 60, 6)
+    Image.fromarray(a.clip(0, 255).astype(np.uint8)).save(tmp_path / "packed.png")
+    c = analyze(tmp_path / "packed.png", pixel_size_nm=1, selection_test=False, bootstrap=50).certificate
+    assert c["inputs"][0]["particles_bright"] is False
+    assert abs(c["result"]["mean_ecd_nm"] - 32) < 2
+
+    b = _discs((300, 400), [(60, 60), (60, 160), (60, 260), (150, 60), (150, 160), (150, 260)], 15, 60, 200, 4)
+    yy, xx = np.mgrid[:300, :400]
+    b[(yy - 240) ** 2 + (xx - 330) ** 2 < 225] += 15  # faint
+    Image.fromarray(b.clip(0, 255).astype(np.uint8)).save(tmp_path / "faint.png")
+    reg = tmp_path / "r.json"
+    reg.write_text(json.dumps({"faint.png": {"add": [[330, 240, 22]]}}))
+    kw = dict(pixel_size_nm=1, polarity="bright", selection_test=False, bootstrap=50)
+    n0 = analyze(tmp_path / "faint.png", **kw).certificate["result"]["n_particles"]
+    n1 = analyze(tmp_path / "faint.png", regions_file=str(reg), **kw).certificate["result"]["n_particles"]
+    assert n1 == n0 + 1

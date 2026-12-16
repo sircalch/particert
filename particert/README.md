@@ -60,9 +60,15 @@ SEM/TEM, high-resolution TEM and fluorescence images.
   zone are left out and counted.
 * **Figures with several panels** (as in journal figures) are split into
   one image per panel, each with its own scale bar.
-* **Corrections by hand** on the detection preview: *Remove* an object,
-  *Cut* touching particles apart, *Join* the pieces of one particle. Every
-  correction is recorded in the certificate.
+* **Corrections by hand** on the detection preview: *Add* a particle the
+  detection missed (draw a rough circle; PartiCert finds its exact edge),
+  *Remove* an object, *Cut* touching particles apart, *Join* the pieces of
+  one particle. Every correction is recorded in the certificate.
+* **Images as people have them**: white page margins and white information
+  panels (instrument text boxes, figures cut from papers) are removed;
+  densely packed particles that cover most of the image are recognised as
+  the particles (not the gaps between them); grainy or JPEG images get more
+  smoothing automatically, never more than a quarter of the particle radius.
 * **Shape**: the report classifies particles as round, square/cube,
   triangle, hexagon, rod or irregular, gives the edge length of faceted
   particles, the aspect ratio and the roundness, and its histogram can show
@@ -267,7 +273,7 @@ mean of the expert instances on every scan, with identical, default settings. Sc
 |---|---|
 | scans analysed | 146 of 153 (7 refused with an error: fewer than 2 measurable particles) |
 | certified | 58 (40 %); the rest withheld (reasons overlap: 22 mostly unresolved aggregates, 29 size-selective capture, the others < 30 particles) |
-| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **56 / 58 = 96.6 %** (held-out half 34 / 35; median difference −0.1 %, IQR −4.6 … +3.3 %); 51 / 58 = 88 % without the `segmentation` term; 53 / 65 = 82 % before the unresolved-aggregate rule |
+| expert mean inside mean ± U, certified scans (expert masks measured with the same 50 % edge; against the traced outlines see *Edge definition* below) | **58 / 60 = 96.7 %** (held-out half 34 / 35; median difference −0.2 %, IQR −4.5 … +3.2 %; 56 / 58 before the automatic smoothing of 0.7.0, which brought two more scans to a certified, covered result); 51 / 58 = 88 % without the `segmentation` term; 53 / 65 = 82 % before the unresolved-aggregate rule |
 | particles per scan, own / expert (certified) | median 0.93 |
 | matched particles (IoU ≥ 0.5) | 8289; own ECD / expert ECD median 0.86 (−2.3 px) |
 
@@ -478,7 +484,7 @@ particert.certificate_pdf("results")            # results/certificate.pdf: print
 A preprint is in preparation. Until then, please cite the software:
 
 > Monreal Hernández, A. (2026). *PartiCert: SEM/TEM nanoparticle sizing with an
-> automatic uncertainty budget* (v0.6.0) [Computer software]. Zenodo.
+> automatic uncertainty budget* (v0.7.0) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.25140351
 
 The DOI above always resolves to the latest version; version 0.1.0 specifically is

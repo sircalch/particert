@@ -188,12 +188,12 @@ class App:
                 if not (0 < px < 1e9):
                     raise ValueError("pixel size must be positive")
                 reg["pixel_size_nm"] = px
-        for key, k in (("remove", 2), ("cut", 4), ("join", 4)):
+        for key, k in (("add", 3), ("remove", 2), ("cut", 4), ("join", 4)):
             if key in body:
                 reg[key] = [nums(v, k) for v in (body[key] or [])][:500]
         reg.setdefault("crop", None)
         reg.setdefault("exclude", [])
-        used = reg["crop"] or reg["exclude"] or reg.get("pixel_size_nm") or any(reg.get(k) for k in ("remove", "cut", "join"))
+        used = reg["crop"] or reg["exclude"] or reg.get("pixel_size_nm") or any(reg.get(k) for k in ("add", "remove", "cut", "join"))
         reg = reg if used else None
         with self.lock:
             info["region"] = reg

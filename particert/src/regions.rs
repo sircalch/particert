@@ -16,7 +16,9 @@
 //!                    "pixel_size_nm": 1.95}}
 //! ```
 //!
-//! Manual corrections (optional, same coordinates): `"remove": [[x, y]]`
+//! Manual corrections (optional, same coordinates): `"add": [[x, y, r]]`
+//! marks a particle the detection missed (a circle drawn roughly around it;
+//! its edge is then found as for any other particle); `"remove": [[x, y]]`
 //! drops the object under each point; `"cut": [[x0, y0, x1, y1]]` separates
 //! touching particles along each line; `"join": [[x0, y0, x1, y1]]` makes
 //! the objects a line connects one particle (fragments of one particle).
@@ -37,6 +39,7 @@ pub struct Region {
     pub crop: Option<Rect>,
     pub exclude: Vec<Rect>,
     pub pixel_size_nm: Option<f64>,
+    pub add: Vec<[f64; 3]>,
     pub remove: Vec<[f64; 2]>,
     pub cut: Vec<[f64; 4]>,
     pub join: Vec<[f64; 4]>,
@@ -44,7 +47,10 @@ pub struct Region {
 
 impl Region {
     pub fn has_edits(&self) -> bool {
-        !(self.remove.is_empty() && self.cut.is_empty() && self.join.is_empty())
+        !(self.add.is_empty()
+            && self.remove.is_empty()
+            && self.cut.is_empty()
+            && self.join.is_empty())
     }
     /// Top-left corner of the analysed area in the stored image.
     pub fn offset(&self) -> (f64, f64) {
@@ -56,6 +62,7 @@ impl Region {
             v["pixel_size_nm"] = json!(px);
         }
         if self.has_edits() {
+            v["add"] = json!(self.add);
             v["remove"] = json!(self.remove);
             v["cut"] = json!(self.cut);
             v["join"] = json!(self.join);
@@ -126,6 +133,10 @@ pub fn parse(text: &str) -> Result<HashMap<String, Region>, String> {
                 Some(_) => Err(ctx(format!("\"{key}\" must be a list"))),
             }
         };
+        let add: Vec<[f64; 3]> = nums("add", 3)?
+            .into_iter()
+            .map(|v| [v[0], v[1], v[2].abs()])
+            .collect();
         let remove = nums("remove", 2)?
             .into_iter()
             .map(|v| [v[0], v[1]])
@@ -144,6 +155,7 @@ pub fn parse(text: &str) -> Result<HashMap<String, Region>, String> {
                 crop,
                 exclude,
                 pixel_size_nm,
+                add,
                 remove,
                 cut,
                 join,
@@ -251,6 +263,66 @@ pub fn apply(img: &mut GrayImage, r: &Region) -> Result<(Option<Vec<bool>>, Stri
     Ok((Some(mask), parts.join("; ")))
 }
 
+/// Uniform white margins (rows/columns at one grey value, the page
+/// around a figure) along the image edges: the rectangle inside them, if
+/// at least 2 px are trimmed on some side and most of the image remains.
+pub fn auto_margins(img: &GrayImage) -> Option<Rect> {
+    let (w, h) = (img.w, img.h);
+    if w < 32 || h < 32 {
+        return None;
+    }
+    let (mn, mx) = img
+        .data
+        .iter()
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| {
+            (a.min(v), b.max(v))
+        });
+    let range = mx - mn;
+    if range <= 0.0 {
+        return None;
+    }
+    let tol = 0.02 * range;
+    // A margin is at the white or black extreme of the image, uniformly.
+    let uniform = |vals: &mut dyn Iterator<Item = f32>| {
+        let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+        for v in vals {
+            lo = lo.min(v);
+            hi = hi.max(v);
+        }
+        // White only: the page around a figure. (Black uniform edges are
+        // common in fluorescence and dark-field images and are left alone.)
+        hi - lo <= tol && lo >= mx - 0.05 * range
+    };
+    let row = |y: usize, x0: usize, x1: usize| {
+        uniform(&mut img.data[y * w + x0..y * w + x1].iter().copied())
+    };
+    let col = |x: usize, y0: usize, y1: usize| uniform(&mut (y0..y1).map(|y| img.data[y * w + x]));
+    let (mut x0, mut y0, mut x1, mut y1) = (0, 0, w, h);
+    // Peel sides until none changes (a margin row may hold a column of the
+    // image only once the side margins are gone).
+    loop {
+        let before = (x0, y0, x1, y1);
+        while y1 - y0 > h / 4 && row(y0, x0, x1) {
+            y0 += 1;
+        }
+        while y1 - y0 > h / 4 && row(y1 - 1, x0, x1) {
+            y1 -= 1;
+        }
+        while x1 - x0 > w / 4 && col(x0, y0, y1) {
+            x0 += 1;
+        }
+        while x1 - x0 > w / 4 && col(x1 - 1, y0, y1) {
+            x1 -= 1;
+        }
+        if (x0, y0, x1, y1) == before {
+            break;
+        }
+    }
+    let trimmed = x0.max(y0).max(w - x1).max(h - y1);
+    let kept = (x1 - x0) * (y1 - y0);
+    (trimmed >= 2 && kept * 2 >= w * h).then_some([x0, y0, x1, y1])
+}
+
 /// Pixels within `rad` of the segment (in analysed-image coordinates).
 fn line_pixels(s: [f64; 4], off: (f64, f64), rad: f64, w: usize, h: usize) -> Vec<usize> {
     let (x0, y0, x1, y1) = (s[0] - off.0, s[1] - off.1, s[2] - off.0, s[3] - off.1);
@@ -339,6 +411,7 @@ fn label_at(lab: &[u32], w: usize, h: usize, x: f64, y: f64) -> u32 {
 
 /// Outcome of the manual corrections on the label image.
 pub struct Edits {
+    pub n_added: usize,
     /// Labels (index 1..=n) the user removed.
     pub removed: Vec<bool>,
     pub n_removed: usize,
@@ -359,7 +432,33 @@ pub fn edit_labels(
     let (w, h) = (img.w, img.h);
     let off = r.offset();
     let mut n = n;
-    let (mut n_cut, mut n_joined) = (0, 0);
+    let (mut n_cut, mut n_joined, mut n_added) = (0, 0, 0);
+    // Added particles: the drawn disc becomes a new object (replacing what
+    // was there); the local edge search then finds its outline.
+    for &[cx, cy, r] in &r.add {
+        let (cx, cy) = (cx - off.0, cy - off.1);
+        if r < 1.0 {
+            continue;
+        }
+        let x0 = (cx - r).floor().max(0.0) as usize;
+        let y0 = (cy - r).floor().max(0.0) as usize;
+        let x1 = ((cx + r).ceil().max(0.0) as usize).min(w - 1);
+        let y1 = ((cy + r).ceil().max(0.0) as usize).min(h - 1);
+        let new = (n + 1) as u32;
+        let mut any = false;
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                if (x as f64 - cx).hypot(y as f64 - cy) <= r {
+                    lab[y * w + x] = new;
+                    any = true;
+                }
+            }
+        }
+        if any {
+            n += 1;
+            n_added += 1;
+        }
+    }
     // Joins: all labels the line meets become one; the line joins them.
     for &s in &r.join {
         let line = line_pixels(s, off, 1.0, w, h);
@@ -468,6 +567,7 @@ pub fn edit_labels(
     (
         n,
         Edits {
+            n_added,
             removed,
             n_removed,
             n_cut,

@@ -256,6 +256,7 @@ and manual corrections. All coordinates are pixels of the stored image
 {"sample_01.tif": {"crop": [0, 0, 1024, 700],
                    "exclude": [[800, 600, 1000, 690]],
                    "pixel_size_nm": 1.95,
+                   "add": [[640, 410, 25]],
                    "remove": [[312, 140]],
                    "cut": [[500, 220, 512, 260]],
                    "join": [[90, 400, 110, 404]]}}
@@ -269,6 +270,8 @@ particert analyze my_sample/ --regions regions.json --out my_result
   border, with the usual border correction).
 * `exclude`: rectangles filled with the surrounding background; objects
   touching them are dropped and counted in `excluded.touching_ignored_zones`.
+* `add`: `[x, y, r]`, a particle the detection missed, marked by a rough
+  circle; its outline is then found at the local edge like any other.
 * `remove`: the object under each point is dropped (`excluded.removed_by_hand`).
 * `cut`: a line that separates touching particles.
 * `join`: a line across the pieces of one particle; they are measured as

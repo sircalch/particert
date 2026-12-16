@@ -495,6 +495,9 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
             if let Some(reg) = &r.region {
                 v["region"] = reg.clone();
             }
+            if r.sigma_used != p.sigma {
+                v["gaussian_sigma_px"] = json!(r.sigma_used);
+            }
             v
         })
         .collect();

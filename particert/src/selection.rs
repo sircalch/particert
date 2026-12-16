@@ -533,11 +533,15 @@ pub(crate) fn selection_test(
                 range_nm.1 / r.pixel_size_nm,
             );
             let seed = p.seed ^ (0x5851_F42D_4C95_7F2D_u64.wrapping_mul((i * 1009 + k + 1) as u64));
+            let pi = Params {
+                sigma: r.sigma_used,
+                ..p.clone()
+            };
             sl::run_round(
                 &r.loaded.image,
                 &r.detect,
                 &donors,
-                p,
+                &pi,
                 r.bright,
                 r.pixel_size_nm,
                 rng_px,
