@@ -89,6 +89,9 @@ pub struct Params {
     /// Use particle masks/labels from this folder instead of PartiCert's
     /// own segmentation (e.g. manual, Cellpose, SAM, ImageJ).
     pub masks_dir: Option<PathBuf>,
+    /// JSON file with per-image analysis regions and ignored zones (see
+    /// regions.rs).
+    pub regions_file: Option<PathBuf>,
     /// Spike-in recovery test for size-selective capture by the own
     /// segmentation (skipped with external masks).
     pub selection_test: bool,
@@ -124,6 +127,7 @@ impl Default for Params {
             neck_range: 0.10,
             save_masks: false,
             masks_dir: None,
+            regions_file: None,
             selection_test: true,
             spike_rounds: 4,
             spikes_per_image: 12,

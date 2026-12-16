@@ -93,6 +93,15 @@ ul.warn{margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:12.5px}
 .sbrow input{width:110px}.sbrow select{width:auto}
 .sbrow .zoom button{padding:4px 9px}
 #sbres{font-weight:600}
+.zb{margin-top:3px;border:1px solid #c5ccd3;background:#fff;border-radius:5px;font:inherit;font-size:12px;padding:1px 8px;cursor:pointer;color:var(--acc)}
+.zt{color:var(--acc);font-weight:600}
+#zm{position:fixed;inset:0;background:rgba(20,24,30,.55);display:none;place-items:center;z-index:8}
+#zm.on{display:grid}
+#zm .mbox{background:#fff;border-radius:12px;padding:16px 18px;width:min(1200px,94vw);max-height:94vh;display:flex;flex-direction:column;gap:10px}
+#zm h3{margin:0;font-size:17px}
+#zwrap{overflow:auto;flex:1;min-height:200px;max-height:68vh;background:#000;border-radius:6px;text-align:center}
+#zc{width:auto;max-width:100%;max-height:66vh;border-radius:0;display:inline-block}
+#zmode button.on.ex{background:#b42318}
 @media (max-width:900px){main{grid-template-columns:1fr}#side{border-right:0;border-bottom:1px solid var(--line)}}
 </style></head>
 <body>
@@ -180,6 +189,14 @@ ul.warn{margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:12.5px}
 </main>
 <div id="busy"><div class="box"><div class="spin"></div><div id="busymsg"></div><div class="hint" id="busyt"></div></div></div>
 <div id="toast" role="status"></div>
+<div id="zm" role="dialog" aria-modal="true" aria-labelledby="zh"><div class="mbox">
+ <h3 id="zh" data-i="z_title">Zones to measure and to ignore</h3>
+ <div class="hint" data-i="z_help">Drag a rectangle on the image. <b>Measure only here</b>: one rectangle, the rest of the image is left out (use it for one panel of a figure). <b>Ignore</b>: as many as you need (scale bars, labels, a support film); particles touching them are dropped. Click a rectangle to delete it.</div>
+ <div class="sbrow"><span class="seg" id="zmode"><button data-m="crop" class="on" data-i="z_crop">Measure only here</button><button data-m="ex" class="ex" data-i="z_ex">Ignore</button></span>
+  <button class="btn" id="zclr" style="flex:none;padding:5px 12px" data-i="z_clear">Clear all</button><span class="hint" id="zinfo"></span></div>
+ <div id="zwrap"><canvas id="zc"></canvas></div>
+ <div class="sbrow" style="justify-content:flex-end"><button class="btn" id="zno" style="flex:none" data-i="sb_cancel">Cancel</button><button class="btn pri" id="zok" style="flex:none" data-i="z_ok">Save zones</button></div>
+</div></div>
 <div id="sbm" role="dialog" aria-modal="true" aria-labelledby="sbh"><div class="mbox">
  <h3 id="sbh" data-i="sb_title">Scale from the scale bar</h3>
  <div class="hint" data-i="sb_help">Drag the mouse along the scale bar, from its left end to its right end. Zoom in to place the ends precisely; the line snaps to horizontal.</div>
@@ -204,6 +221,8 @@ k_inc:'measured',k_agg:'aggregate, not separated',k_bor:'cut by the border',k_fr
 obj:'Object {l} ({s}): diameter {d}',r_cert:'Certified result',r_big:'mean diameter {m} ± {u} {un}',r_k:'expanded uncertainty with coverage factor k = {k} (about 95 % coverage); equivalent circular diameter',full:'full size',r_not:'Not certified',r_n:'{n} particles in {i} image(s) · {s} s',r_range:'The population mean lies between {a} and {b} nm.',
 dl_pdf:'Certificate (PDF)',dl_html:'Report (HTML)',dl_csv:'Particles (CSV)',dl_json:'Certificate (JSON)',dl_zip:'Everything (ZIP)',need_px:'Some images have no stored scale: type the pixel size, or untick those images.',quit_done:'PartiCert has stopped. You can close this tab.',warn:'Remarks',
 nopx_warn:'No pixel size: sizes will be in pixels.',sc_user:'value typed here',sc_bar:'scale bar',
+s_btn:'Scale…',pn_btn:'Split {n} panels',pn_size:'panel {w} × {h} px',pn_busy:'Finding the panels…',pn_done:'{n} panels: each is now its own image. Untick the ones that are not the same sample, and press Scale… on each to measure its scale bar.',
+z_btn:'Zones…',z_set:'zones set',z_title:'Zones to measure and to ignore',z_help:'Drag a rectangle on the image. <b>Measure only here</b>: one rectangle, the rest of the image is left out (use it for one panel of a figure). <b>Ignore</b>: as many as you need (scale bars, labels, a support film); particles touching them are dropped. Click a rectangle to delete it.',z_crop:'Measure only here',z_ex:'Ignore',z_clear:'Clear all',z_ok:'Save zones',z_info:'{c} · {n} zone(s) ignored',z_whole:'whole image',z_region:'region {w} × {h} px',
 formats:'not an image PartiCert reads. Use TIFF, JPG, PNG, BMP, GIF, WebP or Gatan DM3/DM4.',
 sb_btn:'Measure the scale bar',sb_title:'Scale from the scale bar',sb_help:'Drag the mouse along the scale bar, from its left end to its right end. Zoom in to place the ends precisely; the line snaps to horizontal.',sb_fit:'Fit',sb_len:'The bar measures',sb_cancel:'Cancel',sb_ok:'Use this scale',
 sb_res:'{p} px → {v} nm per pixel',sb_draw:'Draw the line first.',sb_hint:'From the scale bar of {f}: {l} = {p} px → {v} nm/px (scale uncertainty set to {u} %).',sb_short:'The line is only {p} px long: zoom in and use the whole bar.'},
@@ -218,6 +237,8 @@ k_inc:'medida',k_agg:'agregado, sin separar',k_bor:'cortada por el borde',k_fra:
 obj:'Objeto {l} ({s}): diámetro {d}',r_cert:'Resultado certificado',r_big:'diámetro medio {m} ± {u} {un}',r_k:'incertidumbre expandida con factor de cobertura k = {k} (cobertura de aprox. 95 %); diámetro circular equivalente',full:'tamaño real',r_not:'No certificado',r_n:'{n} partículas en {i} imagen(es) · {s} s',r_range:'La media de la población está entre {a} y {b} nm.',
 dl_pdf:'Certificado (PDF)',dl_html:'Informe (HTML)',dl_csv:'Partículas (CSV)',dl_json:'Certificado (JSON)',dl_zip:'Todo (ZIP)',need_px:'Algunas imágenes no tienen escala guardada: escribe el tamaño de píxel o desmarca esas imágenes.',quit_done:'PartiCert se detuvo. Puedes cerrar esta pestaña.',warn:'Observaciones',
 nopx_warn:'Sin tamaño de píxel: los tamaños quedarán en píxeles.',sc_user:'valor escrito aquí',sc_bar:'barra de escala',
+ s_btn:'Escala…',pn_btn:'Separar {n} paneles',pn_size:'panel de {w} × {h} px',pn_busy:'Buscando los paneles…',pn_done:'{n} paneles: cada uno es ahora una imagen. Desmarca los que no sean la misma muestra y pulsa Escala… en cada uno para medir su barra de escala.',
+z_btn:'Zonas…',z_set:'con zonas',z_title:'Zonas a medir y a ignorar',z_help:'Arrastra un rectángulo sobre la imagen. <b>Medir solo aquí</b>: un rectángulo; el resto de la imagen no se mide (útil para un panel de una figura). <b>Ignorar</b>: los que necesites (barras de escala, letreros, película de soporte); las partículas que los tocan se descartan. Haz clic en un rectángulo para borrarlo.',z_crop:'Medir solo aquí',z_ex:'Ignorar',z_clear:'Borrar todo',z_ok:'Guardar zonas',z_info:'{c} · {n} zona(s) ignorada(s)',z_whole:'imagen completa',z_region:'zona de {w} × {h} px',
  formats:'no es una imagen que PartiCert lea. Usa TIFF, JPG, PNG, BMP, GIF, WebP o DM3/DM4 de Gatan.',
  sb_btn:'Medir la barra de escala',sb_title:'Escala a partir de la barra de escala',sb_help:'Arrastra el ratón sobre la barra de escala, de su extremo izquierdo al derecho. Acerca la imagen para colocar bien los extremos; la línea se ajusta a horizontal.',sb_fit:'Ajustar',sb_len:'La barra mide',sb_cancel:'Cancelar',sb_ok:'Usar esta escala',
  sb_res:'{p} px → {v} nm por píxel',sb_draw:'Primero traza la línea.',sb_hint:'Según la barra de escala de {f}: {l} = {p} px → {v} nm/px (incertidumbre de la escala fijada en {u} %).',sb_short:'La línea mide solo {p} px: acerca la imagen y usa la barra completa.',
@@ -244,7 +265,10 @@ let sbInfo=null,sb=null;// scale-bar result and dialog state
 const files=[];// {id,name,w,h,px,thumb,use,pending}
 function renderFiles(){
  $('files').innerHTML=files.map((f,i)=>f.pending?`<li><span></span><span></span><span class="up">${esc(t('uploading',{n:f.name}))}</span><span></span></li>`:
- `<li><input type="checkbox" ${f.use?'checked':''} data-u="${i}" title="${esc(t('use_img'))}" aria-label="${esc(t('use_img'))}"><img src="data:image/png;base64,${f.thumb}" alt=""><span><div class="nm">${esc(f.name)}</div><div class="mt">${f.w} × ${f.h} px · ${f.px?(+f.px).toPrecision(4)+' nm/px':esc(t('no_scale'))}</div></span><button class="rm" data-r="${i}" aria-label="remove">×</button></li>`).join('');
+ `<li><input type="checkbox" ${f.use?'checked':''} data-u="${i}" title="${esc(t('use_img'))}" aria-label="${esc(t('use_img'))}"><img src="data:image/png;base64,${f.thumb}" alt=""><span><div class="nm">${esc(f.name)}</div><div class="mt">${f.panel?esc(t('pn_size',{w:f.panel[0],h:f.panel[1]})):f.w+' × '+f.h+' px'} · ${ownPx(f)?(+ownPx(f)).toPrecision(4)+' nm/px'+(f.px?'':' ('+esc(t('sc_bar'))+')'):esc(t('no_scale'))}${f.region&&(f.region.exclude.length||(f.region.crop&&!f.panel))?' · <b class="zt">'+esc(t('z_set'))+'</b>':''}</div><button class="zb" data-z="${i}">${esc(t('z_btn'))}</button> <button class="zb" data-s="${i}">${esc(t('s_btn'))}</button>${(f.n_panels||1)>1&&!f.panel?` <button class="zb pn" data-p="${i}">${esc(t('pn_btn',{n:f.n_panels}))}</button>`:''}</span><button class="rm" data-r="${i}" aria-label="remove">×</button></li>`).join('');
+ document.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>openZones(files[+b.dataset.z]));
+ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>openScale(files[+b.dataset.s]));
+ document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>splitPanels(files[+b.dataset.p]));
  document.querySelectorAll('[data-u]').forEach(c=>c.onchange=()=>{files[+c.dataset.u].use=c.checked;update()});
  document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{const f=files[+b.dataset.r];files.splice(+b.dataset.r,1);renderFiles();update();
   await api('/api/remove',{id:f.id})});
@@ -287,7 +311,8 @@ document.querySelectorAll('#kinds button').forEach(b=>b.onclick=()=>{kind=b.data
  if(kind==='hrtem'){$('minarea').value=150}else{$('minarea').value=20;$('sigma').value=1}
  if(kind==='fluo')$('pol').value='bright';else $('pol').value='auto';
  kindHint();pxHint()});
-function filePx(){const u=used();const v=u.map(f=>f.px).filter(x=>x);return {all:u.length&&v.length===u.length,some:v.length>0,v:v[0]}}
+const ownPx=f=>f.px||(f.region&&f.region.pixel_size_nm)||null;
+function filePx(){const u=used();const v=u.map(ownPx).filter(x=>x);return {all:u.length&&v.length===u.length,some:v.length>0,v:v[0]}}
 function hrtemSigma(){const px=+$('px').value||filePx().v;return px?Math.max(1,Math.round(0.8/px*10)/10):null}
 function kindHint(){$('kindhint').textContent=t('kh_'+kind);
  if(kind==='hrtem'){const s=hrtemSigma();if(s)$('sigma').value=s}}
@@ -300,11 +325,17 @@ function pxHint(){const fp=filePx();let h;
 $('px').oninput=()=>{if(kind==='hrtem')kindHint();pxHint()};
 
 // ---- scale bar ----
-$('bsb').onclick=async()=>{const f=used()[0];if(!f)return;
- let j;try{const r=await fetch('/api/image?id='+encodeURIComponent(f.id),{headers:{'X-PartiCert-Token':TOKEN}});j=await r.json();if(!r.ok)throw new Error(j.error||r.statusText)}
+$('bsb').onclick=()=>openScale(used()[0],false);
+// own=true: the scale belongs to this image only (e.g. one panel of a figure)
+async function openScale(f,own=true){if(!f||f.pending)return;
+ let j;try{const r=await fetch('/api/image?crop=1&id='+encodeURIComponent(f.id),{headers:{'X-PartiCert-Token':TOKEN}});j=await r.json();if(!r.ok)throw new Error(j.error||r.statusText)}
  catch(e){toast(trErr(e.message));return}
- const img=new Image();img.onload=()=>{sb={f,img,w:j.w,h:j.h,z:0,a:null,b:null};$('sbm').classList.add('on');sbZoom(0);sbUpd();$('sbv').focus()};
- img.src='data:image/png;base64,'+j.png};
+ const img=new Image();img.onload=()=>{sb={f,own,img,w:j.w,h:j.h,z:0,a:null,b:null};$('sbm').classList.add('on');sbZoom(0);sbUpd();$('sbv').focus()};
+ img.src='data:image/png;base64,'+j.png}
+async function splitPanels(f){busy(true,t('pn_busy'));
+ try{const j=await api('/api/panels',{id:f.id});const k=files.indexOf(f);
+  if(j.panels.length){files.splice(k,1,...j.panels.map(e=>Object.assign(e,{use:true})));toast(t('pn_done',{n:j.panels.length}),9000)}}
+ catch(e){toast(trErr(e.message))}finally{busy(false)}renderFiles();update()}
 function sbZoom(z){sb.z=z;document.querySelectorAll('#sbz button').forEach(b=>b.classList.toggle('on',+b.dataset.z===z));
  const c=$('sbc'),im=sb.img;c.width=im.width;c.height=im.height;
  const box=$('sbwrap');
@@ -329,12 +360,52 @@ $('sbv').oninput=sbUpd;$('sbu').onchange=sbUpd;
 function sbClose(){$('sbm').classList.remove('on');sb=null}
 $('sbno').onclick=sbClose;
 $('sbm').onkeydown=e=>{if(e.key==='Escape')sbClose()};
-$('sbok').onclick=()=>{const L=sbLen(),v=(+$('sbv').value)*(+$('sbu').value);if(!(L>=20&&v>0))return;
+$('sbok').onclick=async()=>{const L=sbLen(),v=(+$('sbv').value)*(+$('sbu').value);if(!(L>=20&&v>0))return;
  const px=+(v/L).toPrecision(4),u=Math.max(2,Math.round(1000*2/L)/10);
  const unit=$('sbu').selectedOptions[0].textContent;
+ $('cal').value=String(Math.max(+$('cal').value||0,u));
+ if(sb.own){const f=sb.f,rg=f.region||{};
+  try{const j=await api('/api/region',{id:f.id,crop:rg.crop||null,exclude:rg.exclude||[],pixel_size_nm:px});f.region=j.region}
+  catch(e){toast(trErr(e.message));return}
+  sbClose();renderFiles();update();return}
  $('px').value=String(px);$('cal').value=String(Math.max(+$('cal').value||0,u));
  sbInfo={v:String(px),txt:esc(t('sb_hint',{f:sb.f.name,l:$('sbv').value+' '+unit,p:L.toFixed(1),v:px,u:Math.max(+$('cal').value,u)}))};
  sbClose();pxHint();if(kind==='hrtem')kindHint()};
+// ---- zones ----
+let zs=null;
+async function openZones(f){if(!f||f.pending)return;
+ let j;try{const r=await fetch('/api/image?id='+encodeURIComponent(f.id),{headers:{'X-PartiCert-Token':TOKEN}});j=await r.json();if(!r.ok)throw new Error(j.error||r.statusText)}
+ catch(e){toast(trErr(e.message));return}
+ const img=new Image();img.onload=()=>{const rg=f.region||{};
+  zs={f,img,w:j.w,h:j.h,k:j.w/img.width,mode:'crop',crop:rg.crop?[...rg.crop]:null,ex:(rg.exclude||[]).map(r=>[...r]),a:null,b:null};
+  const c=$('zc');c.width=img.width;c.height=img.height;$('zm').classList.add('on');zMode('crop');zDraw()};
+ img.src='data:image/png;base64,'+j.png}
+function zMode(m){zs.mode=m;document.querySelectorAll('#zmode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m))}
+document.querySelectorAll('#zmode button').forEach(b=>b.onclick=()=>zMode(b.dataset.m));
+function zDraw(){const c=$('zc'),g=c.getContext('2d'),k=zs.k,lw=Math.max(2,2*c.width/(c.clientWidth||c.width));
+ g.drawImage(zs.img,0,0);
+ if(zs.crop){const [x0,y0,x1,y1]=zs.crop.map(v=>v/k);g.fillStyle='rgba(0,0,0,.55)';
+  g.fillRect(0,0,c.width,y0);g.fillRect(0,y1,c.width,c.height-y1);g.fillRect(0,y0,x0,y1-y0);g.fillRect(x1,y0,c.width-x1,y1-y0);
+  g.strokeStyle='#4ea1ff';g.lineWidth=lw;g.strokeRect(x0,y0,x1-x0,y1-y0)}
+ for(const r of zs.ex){const [x0,y0,x1,y1]=r.map(v=>v/k);g.fillStyle='rgba(220,40,40,.35)';g.fillRect(x0,y0,x1-x0,y1-y0);g.strokeStyle='#ff4d4d';g.lineWidth=lw;g.strokeRect(x0,y0,x1-x0,y1-y0)}
+ if(zs.a&&zs.b){g.setLineDash([6,4]);g.strokeStyle=zs.mode==='crop'?'#4ea1ff':'#ff4d4d';g.lineWidth=lw;g.strokeRect(zs.a.x,zs.a.y,zs.b.x-zs.a.x,zs.b.y-zs.a.y);g.setLineDash([])}
+ const c0=zs.crop?t('z_region',{w:zs.crop[2]-zs.crop[0],h:zs.crop[3]-zs.crop[1]}):t('z_whole');
+ $('zinfo').textContent=t('z_info',{c:c0,n:zs.ex.length})}
+function zPt(e){const c=$('zc'),r=c.getBoundingClientRect();return{x:Math.max(0,Math.min(c.width,(e.clientX-r.left)*c.width/r.width)),y:Math.max(0,Math.min(c.height,(e.clientY-r.top)*c.height/r.height))}}
+$('zc').onpointerdown=e=>{e.preventDefault();$('zc').setPointerCapture(e.pointerId);zs.a=zPt(e);zs.b=null};
+$('zc').onpointermove=e=>{if(!zs||!zs.a)return;zs.b=zPt(e);zDraw()};
+$('zc').onpointerup=e=>{if(!zs.a)return;const a=zs.a,b=zPt(e),k=zs.k;zs.a=zs.b=null;
+ const r=[Math.min(a.x,b.x),Math.min(a.y,b.y),Math.max(a.x,b.x),Math.max(a.y,b.y)].map(v=>Math.round(v*k));
+ if(r[2]-r[0]<4&&r[3]-r[1]<4){// a click: delete the rectangle under it (ignored zones first)
+  const x=a.x*k,y=a.y*k,inR=q=>q&&x>=q[0]&&x<=q[2]&&y>=q[1]&&y<=q[3];
+  const i=zs.ex.findIndex(inR);if(i>=0)zs.ex.splice(i,1);else if(inR(zs.crop))zs.crop=null;zDraw();return}
+ if(zs.mode==='crop')zs.crop=r;else zs.ex.push(r);zDraw()};
+$('zclr').onclick=()=>{zs.crop=null;zs.ex=[];zDraw()};
+function zClose(){$('zm').classList.remove('on');zs=null}
+$('zno').onclick=zClose;$('zm').onkeydown=e=>{if(e.key==='Escape')zClose()};
+$('zok').onclick=async()=>{const f=zs.f;try{const j=await api('/api/region',{id:f.id,crop:zs.crop,exclude:zs.ex});f.region=j.region}
+ catch(e){toast(trErr(e.message));return}zClose();renderFiles()};
+
 // Tell the app the page is still open (the standalone app stops a few
 // minutes after its last page is closed).
 setInterval(()=>api('/api/ping',{}).catch(()=>{}),20000);

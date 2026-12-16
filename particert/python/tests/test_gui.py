@@ -175,3 +175,33 @@ def test_scale_bar_image_and_ping(app, tmp_path):
     assert call(app, "/api/ping", body={})[0] == 200
     code, body, _ = call(app, "/api/upload?name=notes.txt", data=b"hello")
     assert code == 400 and b"not an image" in body
+
+
+def test_regions_and_panels(tmp_path):
+    """Zones crop/ignore; a composite figure splits into panels, each with its own scale."""
+    import numpy as np
+    from PIL import Image
+
+    from particert import analyze
+    from particert.panels import find_panels
+
+    rng = np.random.default_rng(3)
+    tile = rng.normal(60, 8, (200, 220)).clip(0, 255).astype(np.uint8)  # micrographs are noisy
+    yy, xx = np.mgrid[:200, :220]
+    for _ in range(25):
+        cy, cx = rng.integers(15, 185), rng.integers(15, 205)
+        tile[(yy - cy) ** 2 + (xx - cx) ** 2 < 36] = 200
+    fig = np.zeros((420, 470), np.uint8)
+    fig[5:205, 5:225] = tile
+    fig[215:415, 240:460] = tile
+    assert find_panels(fig) == [[5, 5, 225, 205], [240, 215, 460, 415]]
+    assert find_panels(tile) == [[0, 0, 220, 200]]
+    p = tmp_path / "fig.png"
+    Image.fromarray(fig).save(p)
+    reg = tmp_path / "reg.json"
+    reg.write_text('{"fig.png": {"crop": [5, 5, 225, 205], "exclude": [[150, 150, 225, 205]], "pixel_size_nm": 3}}')
+    c = analyze(p, regions_file=str(reg), selection_test=False, bootstrap=50).certificate
+    inp = c["inputs"][0]
+    assert (inp["width_px"], inp["height_px_analyzed"], inp["pixel_size_nm"]) == (220, 200, 3.0)
+    assert "regions file" in inp["scale_source"]
+    assert "touching_ignored_zones" in c["excluded"]

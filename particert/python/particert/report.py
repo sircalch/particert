@@ -67,10 +67,12 @@ def display8(a):
     return Image.fromarray(a, mode="L")
 
 
-def _gray_display(path: str, width: int, height: int, crop_bottom: int = 0):
-    """Original image as 8-bit grayscale, cropped to the analysed area."""
+def _gray_display(path: str, width: int, height: int, crop_bottom: int = 0, region=None):
+    """Original image as 8-bit grayscale, cropped to the analysed area
+    (including the user's analysis region, if any)."""
     a, _ = load_gray(path, crop_bottom)
-    return display8(a[:height, :width])
+    x0, y0 = ((region or {}).get("crop") or [0, 0])[:2]
+    return display8(a[y0:y0 + height, x0:x0 + width])
 
 
 def _label_png(labels) -> str:
@@ -135,7 +137,8 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
             "px": inp.get("pixel_size_nm"), "scale": inp.get("scale_source", ""),
             "notes": inp.get("notes", []),
             "img": _png_b64(_gray_display(available[name], w, h,
-                                          int(cert.get("parameters", {}).get("crop_bottom_px", 0) or 0))),
+                                          int(cert.get("parameters", {}).get("crop_bottom_px", 0) or 0),
+                                          inp.get("region"))),
             "lab": _label_png(labels),
             "parts": parts,
         })

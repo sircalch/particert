@@ -359,6 +359,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     }
     let n_undet: usize = results.iter().map(|r| r.n_undetectable).sum();
     let n_texture: usize = results.iter().map(|r| r.n_texture).sum();
+    let n_ignored: usize = results.iter().map(|r| r.n_ignored).sum();
     if n_texture > 0 {
         let (cut, d) = results
             .iter()
@@ -483,16 +484,21 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let inputs: Vec<Value> = results
         .iter()
         .map(|r| {
-            json!({"file": r.loaded.file_name, "sha256": r.loaded.sha256,
+            let mut v = json!({"file": r.loaded.file_name, "sha256": r.loaded.sha256,
                    "width_px": r.loaded.image.w, "height_px_analyzed": r.loaded.image.h,
                    "pixel_size_nm": r.pixel_size_nm, "scale_source": r.scale_source, "segmentation": r.segmentation,
                    "particles_bright": r.bright, "otsu_threshold": r.otsu, "unclosed_contours": r.n_leaked,
                    "background_level": r.level_bg, "particle_level": r.level_fg,
                    "particles_included": r.nominal().filter(|q| included(q, p)).count(),
-                   "notes": r.loaded.notes})
+                   "notes": r.loaded.notes});
+            // Only with user regions, so that other certificates keep their form.
+            if let Some(reg) = &r.region {
+                v["region"] = reg.clone();
+            }
+            v
         })
         .collect();
-    let params = json!({
+    let mut params = json!({
         "pixel_size_nm_override": p.pixel_size_nm, "polarity": format!("{:?}", p.polarity),
         "gaussian_sigma_px": p.sigma, "min_area_px": p.min_area_px,
         "calibration_relative_u": p.cal_rel_u, "segmentation_u": p.segmentation_u, "edge_level": p.edge_level, "edge_level_u": p.edge_level_u, "texture_filter": p.texture_filter, "small_object_check": p.small_object_check, "edge_fraction_range": p.edge_range,
@@ -504,6 +510,9 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         "external_masks": p.masks_dir.is_some(),
         "feret_correction_px": crate::measure::FERET_CORRECTION_PX,
     });
+    if let Some(f) = &p.regions_file {
+        params["regions_file"] = json!(f.file_name().map(|s| s.to_string_lossy().into_owned()));
+    }
     let too_few = n < MIN_CERTIFIED_PARTICLES;
     let unresolved = agg_area_frac > MAX_UNRESOLVED_AREA_FRACTION;
     let selective = !unresolved && sel.as_ref().map(|s| s.selective).unwrap_or(false);
@@ -547,7 +556,7 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         )
     };
     let certified = !unresolved && !selective && !too_few && incomplete.is_empty();
-    let core = json!({
+    let mut core = json!({
         "tool": "PartiCert", "version": VERSION, "schema_version": CERTIFICATE_SCHEMA_VERSION,
         "measurand": format!(
             "{}; particle edge at {:.0} % of the local contrast",
@@ -596,6 +605,9 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
                        "particles_not_blur_corrected": bl.n_uncorrected},
         "warnings": warnings,
     });
+    if p.regions_file.is_some() {
+        core["excluded"]["touching_ignored_zones"] = json!(n_ignored);
+    }
     let canonical = serde_json::to_string(&core).map_err(|e| e.to_string())?;
     let result_hash = format!("{:x}", Sha256::digest(canonical.as_bytes()));
     let mut certificate = core;

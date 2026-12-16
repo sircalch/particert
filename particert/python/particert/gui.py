@@ -34,6 +34,7 @@ IMAGE_EXT = (".tif", ".tiff", ".dm3", ".dm4", ".png", ".jpg", ".jpeg", ".bmp", "
 RUN_FILES = {
     "report.html": "text/html; charset=utf-8",
     "certificate.pdf": "application/pdf",
+    "regions.json": "application/json",
     "certificate.json": "application/json",
     "particles.csv": "text/csv; charset=utf-8",
     "summary.txt": "text/plain; charset=utf-8",
@@ -103,13 +104,21 @@ class App:
         h, w = a.shape
         thumb = display8(a)
         thumb.thumbnail((320, 320))
-        info = {"id": fid, "name": name, "w": w, "h": h, "px": px, "path": path,
+        full = load_gray(path, 0, False)[0]
+        h_full = full.shape[0]
+        try:
+            from .panels import find_panels
+
+            n_panels = len(find_panels(full))
+        except Exception:
+            n_panels = 1
+        info = {"n_panels": n_panels,"id": fid, "name": name, "w": w, "h": h, "h_full": h_full, "px": px, "path": path, "region": None,
                 "thumb": _png_b64(thumb), "bytes": os.path.getsize(path)}
         with self.lock:
             self.files[fid] = info
         return {k: v for k, v in info.items() if k != "path"}
 
-    def full_image(self, fid: str) -> dict:
+    def full_image(self, fid: str, in_region: bool = False) -> dict:
         """The whole image (data bar included, for the scale-bar tool) as a
         PNG at most 2400 px wide, with the original size."""
         from PIL import Image
@@ -121,11 +130,86 @@ class App:
         if not info:
             raise ValueError("unknown image")
         a, _ = load_gray(info["path"], 0, False)
+        crop = (info.get("region") or {}).get("crop")
+        if in_region and crop:
+            x0, y0, x1, y1 = crop
+            a = a[y0:y1, x0:x1]
         h, w = a.shape
         img = display8(a)
         if w > 2400:
             img = img.resize((2400, max(1, round(h * 2400 / w))), Image.LANCZOS)
         return {"w": w, "h": h, "png": _png_b64(img)}
+
+    def set_region(self, fid: str, crop, exclude, pixel_size_nm=None) -> dict:
+        """Store the analysis region (rectangle or None), ignored zones (list
+        of rectangles; [x0, y0, x1, y1] in pixels) and the image's own pixel
+        size (e.g. from its scale bar) of an image."""
+        with self.lock:
+            info = self.files.get(fid)
+        if not info:
+            raise ValueError("unknown image")
+
+        def rect(r):
+            if not (isinstance(r, (list, tuple)) and len(r) == 4):
+                raise ValueError("a rectangle is [x0, y0, x1, y1]")
+            x0, y0, x1, y1 = (int(round(float(v))) for v in r)
+            x0, x1 = sorted((max(0, x0), min(info["w"], x1)))
+            y0, y1 = sorted((max(0, y0), min(info["h_full"], y1)))
+            if x1 - x0 < 3 or y1 - y0 < 3:
+                raise ValueError("rectangle too small")
+            return [x0, y0, x1, y1]
+
+        c = rect(crop) if crop else None
+        if c and (c[2] - c[0] < 16 or c[3] - c[1] < 16):
+            raise ValueError("the analysis region must be at least 16 x 16 pixels")
+        ex = [rect(r) for r in (exclude or [])][:50]
+        px = None
+        if pixel_size_nm not in (None, ""):
+            px = float(pixel_size_nm)
+            if not (px > 0 and px < 1e9):
+                raise ValueError("pixel size must be positive")
+        reg = {"crop": c, "exclude": ex} if (c or ex or px) else None
+        if reg and px:
+            reg["pixel_size_nm"] = px
+        with self.lock:
+            info["region"] = reg
+        return {"id": fid, "region": reg}
+
+    def split_panels(self, fid: str) -> dict:
+        """Split a composite figure into one entry per panel (each its own
+        file copy with the panel as analysis region). Returns the new
+        entries, or none if the image has a single panel."""
+        from .panels import find_panels
+        from .report import _png_b64, display8, load_gray
+
+        with self.lock:
+            info = self.files.get(fid)
+        if not info:
+            raise ValueError("unknown image")
+        a, _ = load_gray(info["path"], 0, False)
+        rects = find_panels(a)
+        if len(rects) < 2:
+            return {"panels": []}
+        stem, ext = os.path.splitext(info["name"])
+        new = []
+        for k, r in enumerate(rects, 1):
+            pid = secrets.token_hex(6)
+            name = _safe_name(f"{stem}_panel{k}{ext}")
+            folder = os.path.join(self.root, "in", pid)
+            os.makedirs(folder)
+            path = os.path.join(folder, name)
+            shutil.copyfile(info["path"], path)
+            x0, y0, x1, y1 = r
+            thumb = display8(a[y0:y1, x0:x1])
+            thumb.thumbnail((320, 320))
+            e = dict(info, id=pid, name=name, path=path, thumb=_png_b64(thumb),
+                     region={"crop": r, "exclude": []}, panel=[x1 - x0, y1 - y0])
+            new.append(e)
+        with self.lock:
+            for e in new:
+                self.files[e["id"]] = e
+        self.remove_image(fid)
+        return {"panels": [{k: v for k, v in e.items() if k != "path"} for e in new]}
 
     def remove_image(self, fid: str):
         with self.lock:
@@ -141,7 +225,9 @@ class App:
         with self.lock:
             if self.busy:
                 raise ValueError("an analysis is already running")
-            paths = [self.files[i]["path"] for i in ids if i in self.files]
+            chosen = [self.files[i] for i in ids if i in self.files]
+            paths = [f["path"] for f in chosen]
+            regions = {f["name"]: f["region"] for f in chosen if f.get("region")}
             self.busy = True
         try:
             if not paths:
@@ -152,6 +238,11 @@ class App:
                 p.update(selection_test=False, bootstrap=200, small_object_check=False)
             rid = secrets.token_hex(6)
             out = os.path.join(self.root, "runs", rid)
+            if regions:
+                os.makedirs(out, exist_ok=True)
+                p["regions_file"] = os.path.join(out, "regions.json")
+                with open(p["regions_file"], "w", encoding="utf-8") as f:
+                    json.dump(regions, f, indent=1)
             t0 = time.perf_counter()
             res = analyze(paths, out_dir=out, save_masks=True, **p)
             seconds = time.perf_counter() - t0
@@ -173,6 +264,8 @@ class App:
                 labels = np.asarray(Image.open(os.path.join(out, f"{stem}_labels.tif")))
                 h, w = labels.shape
                 a, _ = load_gray(paths[0], p.get("crop_bottom", 0))
+                x0, y0 = ((inp.get("region") or {}).get("crop") or [0, 0])[:2]
+                a = a[y0:, x0:]
                 parts = {}
                 rows = csv.DictReader(io.StringIO(res.particles_csv))
                 for row in rows:
@@ -271,7 +364,7 @@ def _handler(app: App):
             app.last_seen = time.monotonic()
             if u.path == "/api/image":
                 try:
-                    self._json(200, app.full_image((q.get("id") or [""])[0]))
+                    self._json(200, app.full_image((q.get("id") or [""])[0], (q.get("crop") or ["0"])[0] == "1"))
                 except ValueError as e:
                     self._json(400, {"error": str(e)})
                 return
@@ -316,7 +409,12 @@ def _handler(app: App):
                     self._json(200, app.add_image(name, _Limited(self.rfile, n)))
                     return
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if u.path == "/api/ping":
+                if u.path == "/api/region":
+                    self._json(200, app.set_region(str(body.get("id", "")), body.get("crop"), body.get("exclude"),
+                                                   body.get("pixel_size_nm")))
+                elif u.path == "/api/panels":
+                    self._json(200, app.split_panels(str(body.get("id", ""))))
+                elif u.path == "/api/ping":
                     self._json(200, {"ok": True})
                 elif u.path == "/api/remove":
                     app.remove_image(str(body.get("id", "")))

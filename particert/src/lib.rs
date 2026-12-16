@@ -8,6 +8,7 @@
 
 pub mod analysis;
 mod annotations;
+pub mod regions;
 mod budget;
 pub mod dm;
 #[cfg(test)]

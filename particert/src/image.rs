@@ -34,6 +34,10 @@ pub(crate) struct ImageResult {
     /// Own-segmentation objects rejected as background texture, and the
     /// (contrast threshold, d') of the split when one was found.
     pub(crate) n_texture: usize,
+    /// Objects dropped because they touch a zone the user chose to ignore.
+    pub(crate) n_ignored: usize,
+    /// The user's analysis region for this image, if any.
+    pub(crate) region: Option<serde_json::Value>,
     pub(crate) texture_split: Option<(f64, f64)>,
     /// Per detected particle, one measurement per edge fraction.
     pub(crate) comps: Vec<Vec<Option<Particle>>>,
@@ -231,11 +235,32 @@ pub(crate) fn edge_fractions(level: f64, range: f64) -> Vec<f64> {
 
 pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
     let mut loaded = load_tiff(path, p.crop_bottom, true)?;
+    let mut ignored: Option<Vec<bool>> = None;
+    let mut region = None;
+    let mut own_px = None;
+    if let Some(f) = &p.regions_file {
+        if let Some(r) = crate::regions::load(f)?.get(&loaded.file_name) {
+            if p.masks_dir.is_some() && r.crop.is_some() {
+                return Err(format!(
+                    "{}: an analysis region cannot be combined with external masks",
+                    loaded.file_name
+                ));
+            }
+            let (m, note) = crate::regions::apply(&mut loaded.image, r)
+                .map_err(|e| format!("{}: {e}", loaded.file_name))?;
+            if !note.is_empty() {
+                loaded.notes.push(note);
+            }
+            ignored = m;
+            own_px = r.pixel_size_nm;
+            region = Some(r.to_json());
+        }
+    }
     if let Some(note) = crate::annotations::mask_annotations(&mut loaded.image) {
         loaded.notes.push(note);
     }
     let (pixel_size_nm, scale_source, scale_discrepancy) =
-        match (p.pixel_size_nm, loaded.metadata_pixel_size_nm) {
+        match (own_px.or(p.pixel_size_nm), loaded.metadata_pixel_size_nm) {
             (Some(u), Some(m)) => (
                 u,
                 format!(
@@ -256,6 +281,11 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     if !(pixel_size_nm > 0.0) {
         return Err(format!("{}: pixel size must be positive", path.display()));
     }
+    let scale_source = if own_px.is_some() {
+        scale_source.replacen("user value", "user value for this image (regions file)", 1)
+    } else {
+        scale_source
+    };
     let img = crate::prof::time("main: blur", || gaussian_blur(&loaded.image, p.sigma));
     let t0 = otsu(&img.data);
     let force = match p.polarity {
@@ -343,6 +373,14 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     };
     let pix = pixel_lists(&lab, n);
     let min_area = p.min_area_px.max(1);
+    // Objects touching an ignored zone are dropped before measurement.
+    let dropped = ignored
+        .as_ref()
+        .map(|m| crate::regions::touching(m, &pix, img.w, img.h));
+    let is_dropped = |l: usize| dropped.as_ref().is_some_and(|d| d[l]);
+    let n_ignored = (1..=n)
+        .filter(|&l| pix[l].len() >= min_area && is_dropped(l))
+        .count();
     let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
     let (rel, f_contact) = if clip.is_none() {
         rel_sizes(&detect, &pix, img.w, img.h, min_area)
@@ -353,7 +391,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     #[allow(clippy::type_complexity)]
     let swept: Vec<Option<(Sweep, Option<Vec<usize>>, f64)>> = (1..=n)
         .into_par_iter()
-        .filter(|&l| pix[l].len() >= min_area)
+        .filter(|&l| pix[l].len() >= min_area && !is_dropped(l))
         .map(|l| {
             let r = crate::prof::time("main: local_sweep", || {
                 local_sweep(&img, &lab, l as u32, &pix[l], bright, &fracs, bg, clip)
@@ -423,9 +461,12 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
                 let (lab2, n2) = crate::split::split(&detect, img.w, img.h, nr, 2.0);
                 let pix2 = pixel_lists(&lab2, n2);
                 let rel2 = rel_sizes(&detect, &pix2, img.w, img.h, min_area).0;
+                let drop2 = ignored
+                    .as_ref()
+                    .map(|m| crate::regions::touching(m, &pix2, img.w, img.h));
                 (1..=n2)
                     .into_par_iter()
-                    .filter(|&l| pix2[l].len() >= min_area)
+                    .filter(|&l| pix2[l].len() >= min_area && !drop2.as_ref().is_some_and(|d| d[l]))
                     .filter_map(|l| {
                         let r = local_sweep(
                             &img,
@@ -475,6 +516,8 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         n_leaked,
         n_undetectable,
         n_texture,
+        n_ignored,
+        region,
         texture_split,
         comps,
         blur,

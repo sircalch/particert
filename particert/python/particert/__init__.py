@@ -62,7 +62,8 @@ def analyze(paths: Union[PathLike, Iterable[PathLike]], out_dir: PathLike | None
     edge_level, edge_range, edge_level_u, texture_filter, small_object_check, crop_bottom, bootstrap, seed, target_rel,
     aggregate_solidity, include_definitional, blur_correction, border_correction, split_touching,
     fragment_ratio, neck_ratio, neck_range, save_masks (needed for report()),
-    masks_dir, selection_test, spike_rounds, spikes_per_image.
+    masks_dir, regions_file (JSON with per-image analysis region and ignored
+    zones), selection_test, spike_rounds, spikes_per_image.
     """
     if isinstance(paths, (str, os.PathLike)):
         paths = [paths]
