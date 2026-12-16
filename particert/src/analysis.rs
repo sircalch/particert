@@ -613,6 +613,35 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
         core["excluded"]["removed_by_hand"] =
             json!(results.iter().map(|r| r.n_removed).sum::<usize>());
     }
+    // AFM: particle heights above the substrate (calibrated height data).
+    let afm_any = results.iter().any(|r| r.loaded.afm_height);
+    let heights: Vec<f64> = results
+        .iter()
+        .filter(|r| r.loaded.afm_height)
+        .flat_map(|r| r.nominal().filter(|q| included(q, p)).map(|q| q.height_nm))
+        .filter(|v| v.is_finite())
+        .collect();
+    if afm_any {
+        let nh = heights.len();
+        let mh = heights.iter().sum::<f64>() / nh.max(1) as f64;
+        let sd = if nh > 1 {
+            (heights.iter().map(|v| (v - mh).powi(2)).sum::<f64>() / (nh - 1) as f64).sqrt()
+        } else {
+            f64::NAN
+        };
+        let mut s = heights.clone();
+        s.sort_by(|a, b| a.total_cmp(b));
+        let med = if nh > 0 { s[nh / 2] } else { f64::NAN };
+        core["afm_height"] = json!({
+            "n_particles": nh,
+            "mean_height_nm": mh,
+            "sd_height_nm": sd,
+            "median_height_nm": med,
+            "u_mean_sampling_nm": sd / (nh.max(1) as f64).sqrt(),
+            "definition": "maximum height of each included particle above the median of the levelled background around it (ring of 4 px)",
+            "note": "AFM lateral sizes (ECD, Feret) are widened by the tip radius; for round particles the height is usually the better diameter. The z calibration uncertainty of the scanner is not included."
+        });
+    }
     let canonical = serde_json::to_string(&core).map_err(|e| e.to_string())?;
     let result_hash = format!("{:x}", Sha256::digest(canonical.as_bytes()));
     let mut certificate = core;
@@ -624,15 +653,16 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
 
     // Particle table (nominal edge criterion).
     let mut csv = String::from(
-        "image,label,x_px,y_px,area_px,ecd_nm,feret_max_nm,feret_min_nm,aspect_ratio,solidity,rel_size,touches_border,aggregate,fragment,included\n",
+        "image,label,x_px,y_px,area_px,ecd_nm,feret_max_nm,feret_min_nm,aspect_ratio,solidity,rel_size,touches_border,aggregate,fragment,included",
     );
+    csv.push_str(if afm_any { ",height_nm\n" } else { "\n" });
     for r in &results {
         let s = r.pixel_size_nm;
         let fname = csv_field(&r.loaded.file_name);
         for q in r.nominal() {
             let _ = writeln!(
                 csv,
-                "{},{},{:.2},{:.2},{},{:.4},{:.4},{:.4},{:.4},{:.4},{:.3},{},{},{},{}",
+                "{},{},{:.2},{:.2},{},{:.4},{:.4},{:.4},{:.4},{:.4},{:.3},{},{},{},{}{}",
                 fname,
                 q.label,
                 q.cx,
@@ -653,7 +683,16 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
                 !q.touches_edge
                     && q.solidity >= p.aggregate_solidity
                     && q.rel_size < p.fragment_ratio,
-                included(&q, p)
+                included(&q, p),
+                if afm_any {
+                    if q.height_nm.is_finite() {
+                        format!(",{:.3}", q.height_nm)
+                    } else {
+                        ",".to_string()
+                    }
+                } else {
+                    String::new()
+                }
             );
         }
     }
@@ -662,6 +701,16 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     let mut sum = String::new();
     let _ = writeln!(sum, "PartiCert {VERSION} — measurement certificate\n");
     let _ = writeln!(sum, "{statement}");
+    if let Some(a) = certificate.get("afm_height") {
+        let _ = writeln!(
+            sum,
+            "AFM particle height: mean {:.2} nm (SD {:.2} nm, median {:.2} nm, n = {}); lateral sizes are widened by the AFM tip.",
+            a["mean_height_nm"].as_f64().unwrap_or(f64::NAN),
+            a["sd_height_nm"].as_f64().unwrap_or(f64::NAN),
+            a["median_height_nm"].as_f64().unwrap_or(f64::NAN),
+            a["n_particles"]
+        );
+    }
     let _ = writeln!(
         sum,
         "Relative expanded uncertainty: {:.1} %\n",

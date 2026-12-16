@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **AFM support.**
+  - Native height files read directly, with scan size and calibrated
+    heights: Gwyddion `.gwy`, Igor binary wave `.ibw` (Asylum/Oxford
+    Instruments), Bruker/Veeco Nanoscope `.spm`, `.000`, `.001`, …
+  - Levelling: plane and scan-line offsets fitted to the substrate with the
+    particles masked out (three passes).
+  - Detection above the substrate roughness (median + 4 robust SD).
+  - Particle height (maximum above the local substrate) in
+    `particles.csv` (`height_nm`), the certificate (`afm_height`), the
+    summary and the report.
+  - AFM pictures: app preset *AFM* / `--afm` / `afm=True`; colour maps
+    (jet, turbo, afmhot, viridis) are converted to their colour-scale
+    position.
+  Results for SEM/TEM/light images are unchanged.
+
 ## 0.7.0 (2026-12-16)
 
 ### New

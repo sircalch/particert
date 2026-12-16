@@ -20,7 +20,9 @@ is not certified.
 7. [When the result is NOT CERTIFIED](#7-when-the-result-is-not-certified)
 8. [Your own images](#8-your-own-images)
 9. [Using a segmentation from another tool](#9-using-a-segmentation-from-another-tool)
-10. [Reproducibility](#10-reproducibility)
+10. [Zones, panels and corrections by hand](#10-zones-panels-and-corrections-by-hand)
+11. [AFM height images](#11-afm-height-images)
+12. [Reproducibility](#12-reproducibility)
 
 ## 1. Install
 
@@ -281,7 +283,37 @@ The app writes this file for you (*Zones…*, *Scale…*, *Split panels* and the
 Remove / Cut / Join tools of the detection preview). The certificate records
 the region of every image. Without a regions file the results are unchanged.
 
-## 11. Reproducibility
+## 11. AFM height images
+
+Open the native file of the instrument, or the Gwyddion `.gwy` saved from
+it: Asylum/Oxford `.ibw` and Bruker Nanoscope `.spm`, `.000`, `.001`, …
+are read directly. PartiCert picks the height channel (Height, HeightRetrace,
+ZSensor), reads the scan size (no scale bar needed), and
+
+* levels the image: a plane and the offset of every scan line are fitted to
+  the substrate only, with the particles masked out;
+* detects particles as the parts standing above the substrate by more than
+  4 robust standard deviations of its roughness (ripples, terraces and
+  grains stay background);
+* measures each particle's height: its maximum minus the median of the
+  substrate around it. `particles.csv` gets a `height_nm` column and the
+  certificate an `afm_height` block (mean, SD, median, n).
+
+```
+particert analyze sample.gwy --out afm_result
+```
+
+The lateral size (ECD, Feret) of an AFM image is the particle convolved
+with the tip: for round particles smaller than about ten tip radii the
+height is the better diameter.
+
+For an AFM image saved as a picture (PNG, JPEG; grey or a colour map such as
+jet, turbo, afmhot or viridis) choose the *AFM* preset in the app or pass
+`--afm` and the pixel size. Colour maps are converted back to their
+colour-scale position, so the 50 % edge is in height, not in brightness.
+Heights are not reported for pictures (their z scale is not stored).
+
+## 12. Reproducibility
 
 `certificate.json` records the SHA-256 of every input image, every parameter,
 the PartiCert version and a `result_hash` over all of them. Running the same

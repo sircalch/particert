@@ -319,3 +319,88 @@ def test_dense_packing_polarity_and_added_particle(tmp_path):
     n0 = analyze(tmp_path / "faint.png", **kw).certificate["result"]["n_particles"]
     n1 = analyze(tmp_path / "faint.png", regions_file=str(reg), **kw).certificate["result"]["n_particles"]
     assert n1 == n0 + 1
+
+
+def _write_gwy(path, z_m, xreal_m, title="Height"):
+    import struct
+
+    def obj(name, body):
+        return name.encode() + b"\0" + struct.pack("<I", len(body)) + body
+
+    def key(k, t):
+        return k.encode() + b"\0" + t
+
+    def unit(u):
+        return obj("GwySIUnit", key("unitstr", b"s") + u.encode() + b"\0")
+
+    h, w = z_m.shape
+    f = (key("xres", b"i") + struct.pack("<i", w) + key("yres", b"i") + struct.pack("<i", h)
+         + key("xreal", b"d") + struct.pack("<d", xreal_m) + key("yreal", b"d")
+         + struct.pack("<d", xreal_m * h / w) + key("si_unit_xy", b"o") + unit("m")
+         + key("si_unit_z", b"o") + unit("m") + key("data", b"D")
+         + struct.pack("<I", z_m.size) + z_m.astype("<f8").tobytes())
+    c = (key("/0/data/title", b"s") + title.encode() + b"\0"
+         + key("/0/data", b"o") + obj("GwyDataField", f))
+    open(path, "wb").write(b"GWYP" + obj("GwyContainer", c))
+
+
+def _afm_spheres(seed=3):
+    """30-nm spheres on a tilted, line-offset substrate (heights in nm),
+    4 nm pixels, imaged with a 6 nm tip."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    h = w = 320
+    px = 4.0
+    yy, xx = np.mgrid[:h, :w] * px
+    z = 0.003 * xx + 0.001 * yy + rng.normal(0, 0.5, h)[:, None]
+    R, tip = 15.0, 6.0
+    top = np.zeros((h, w))
+    for i in range(5):
+        for j in range(5):
+            cx, cy = 120 + 240 * i, 120 + 240 * j
+            r2 = (xx - cx) ** 2 + (yy - cy) ** 2
+            Rt = R + tip
+            top = np.maximum(top, np.where(r2 < Rt * Rt, R + np.sqrt(np.clip(Rt * Rt - r2, 0, None)) - tip, 0))
+    return z + top + rng.normal(0, 0.1, (h, w)), px
+
+
+def test_afm_native_file_heights(tmp_path):
+    """A Gwyddion file gives the scale by itself, is levelled, and the
+    particle heights are measured (true height 30 nm)."""
+    import csv
+
+    from particert import analyze
+
+    z, px = _afm_spheres()
+    _write_gwy(tmp_path / "s.gwy", z * 1e-9, z.shape[1] * px * 1e-9)
+    r = analyze(tmp_path / "s.gwy", selection_test=False, bootstrap=50, out_dir=str(tmp_path / "o"))
+    c = r.certificate
+    assert c["inputs"][0]["pixel_size_nm"] == 4.0
+    a = c["afm_height"]
+    assert a["n_particles"] == 25
+    assert abs(a["mean_height_nm"] - 30) < 0.5
+    rows = list(csv.DictReader(open(tmp_path / "o" / "particles.csv")))
+    assert all(abs(float(q["height_nm"]) - 30) < 1 for q in rows if q["included"] == "true")
+
+
+def test_afm_colour_map_picture(tmp_path):
+    """The same data saved as a jet-coloured picture with --afm give the
+    same lateral size as the native file."""
+    import numpy as np
+    from PIL import Image
+
+    from particert import analyze
+
+    z, px = _afm_spheres()
+    _write_gwy(tmp_path / "s.gwy", z * 1e-9, z.shape[1] * px * 1e-9)
+    t = (z - z.min()) / (z.max() - z.min())
+    jet = np.stack([np.clip(1.5 - np.abs(4 * t - k), 0, 1) for k in (3, 2, 1)], -1)
+    Image.fromarray((jet * 255).round().astype(np.uint8)).save(tmp_path / "s.png")
+    kw = dict(selection_test=False, bootstrap=50)
+    c0 = analyze(tmp_path / "s.gwy", **kw).certificate
+    c1 = analyze(tmp_path / "s.png", pixel_size_nm=px, afm=True, **kw).certificate
+    assert any("'jet' colour map" in n for n in c1["inputs"][0]["notes"])
+    assert c1["result"]["n_particles"] == c0["result"]["n_particles"]
+    assert abs(c1["result"]["mean_ecd_nm"] / c0["result"]["mean_ecd_nm"] - 1) < 0.02
+    assert "afm_height" not in c1

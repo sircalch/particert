@@ -163,6 +163,7 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
         "dominant": cert.get("dominant_source", ""),
         "warnings": cert.get("warnings", []),
         "selection": cert.get("selection_test"),
+        "afm_height": cert.get("afm_height"),
         "distribution": cert.get("distribution_nm", {}).get("nominal", {}),
         "measurand": cert.get("measurand", ""),
         "version": cert.get("version", ""),
@@ -237,13 +238,14 @@ svg text{fill:#333;font:11px Arial,Helvetica,sans-serif}
 @media (max-width:700px){.page{padding:24px 18px}.two{grid-template-columns:1fr}}
 </style></head><body><div class="page">
 <div class="tb"><h1>Particle size measurement report</h1><span id="rid"></span></div>
-<div class="tb sub"><span>Mean equivalent circular diameter from electron micrographs</span><span id="date"></span></div>
+<div class="tb sub"><span id="subtitle">Mean equivalent circular diameter from electron micrographs</span><span id="date"></span></div>
 <hr>
 <table class="info" id="info0"></table>
 <hr>
 
 <h2>1&nbsp; Result</h2>
 <div id="result"></div>
+<div id="afmh"></div>
 
 <h2>2&nbsp; Images and measured particles</h2>
 <figure>
@@ -320,6 +322,12 @@ else if(Array.isArray(R.population_mean_range_nm)){const [lo,hi]=R.population_me
 <p>No uncertainty statement is issued because ${REASON[reason]||esc(reason)}. The range above is bounded by the raw and the capture-weighted means, each ± its expanded uncertainty without the selection term. Mean ECD of the ${R.n_particles} measured particles: ${f2(R.mean_ecd_nm)} nm.</p>`}
 else $('result').innerHTML=`<div class="res">mean ECD of the measured particles = ${f2(R.mean_ecd_nm)} nm</div>
 <p>No uncertainty statement is issued because ${REASON[reason]||esc(reason)}. The value above describes the ${R.n_particles} measured particles only and is not a result for the sample.</p>`;
+
+// AFM heights.
+if(D.afm_height){const A=D.afm_height;
+ $('subtitle').textContent='Particle size from AFM height images: equivalent circular diameter and height';
+ $('afmh').innerHTML=A.n_particles?`<div class="res">mean particle height = ${f2(A.mean_height_nm)} nm <span style="font-weight:normal;font-size:.8em">(SD ${f2(A.sd_height_nm)} nm, median ${f2(A.median_height_nm)} nm, ${A.n_particles} particles; standard uncertainty of the mean from sampling ${f2(A.u_mean_sampling_nm)} nm)</span></div>
+<p>Height: ${esc(A.definition)}. ${esc(A.note)}</p>`:'<p>No particle heights could be measured.</p>'}
 
 // Budget.
 if(!cert)document.querySelector('h2:nth-of-type(3)').innerHTML='3&nbsp; Uncertainty budget (for information only)';

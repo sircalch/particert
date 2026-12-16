@@ -38,6 +38,10 @@ pub struct Params {
     /// Raise the smoothing per image when its noise after `sigma` is high
     /// compared with the particle contrast (set when the user gave no sigma).
     pub auto_sigma: bool,
+    /// The images are AFM height maps (exported as pictures): level them
+    /// (plane and scan-line offsets) and take particles as the high phase.
+    /// Native AFM files (.gwy, .ibw, Nanoscope) are always treated so.
+    pub afm: bool,
     pub min_area_px: usize,
     /// Relative standard uncertainty of the pixel size (magnification calibration).
     pub cal_rel_u: f64,
@@ -109,6 +113,7 @@ impl Default for Params {
             polarity: Polarity::Auto,
             sigma: 1.0,
             auto_sigma: false,
+            afm: false,
             min_area_px: 20,
             cal_rel_u: 0.02,
             segmentation_u: SEGMENTATION_U,

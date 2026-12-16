@@ -371,6 +371,7 @@ pub fn decode_dm(bytes: &[u8], path: &Path, crop_bottom: usize) -> Result<Loaded
         metadata_pixel_size_nm: meta_px,
         metadata_source: meta_src,
         notes,
+        afm_height: false,
     })
 }
 

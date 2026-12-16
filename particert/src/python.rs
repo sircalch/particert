@@ -9,7 +9,7 @@ use std::path::PathBuf;
                     bootstrap=2000, seed=42, target_rel=0.01, aggregate_solidity=0.95, fragment_ratio=0.15,
                     include_definitional=true, blur_correction=true, border_correction=true,
                     split_touching=true, neck_ratio=0.85, neck_range=0.10, save_masks=false,
-                    masks_dir=None, regions_file=None, selection_test=true, spike_rounds=4, spikes_per_image=12))]
+                    masks_dir=None, regions_file=None, afm=false, selection_test=true, spike_rounds=4, spikes_per_image=12))]
 #[allow(clippy::too_many_arguments)]
 fn analyze(
     py: Python<'_>,
@@ -41,6 +41,7 @@ fn analyze(
     save_masks: bool,
     masks_dir: Option<String>,
     regions_file: Option<String>,
+    afm: bool,
     selection_test: bool,
     spike_rounds: usize,
     spikes_per_image: usize,
@@ -50,6 +51,7 @@ fn analyze(
         polarity: Polarity::parse(polarity).map_err(PyValueError::new_err)?,
         sigma: sigma.unwrap_or(1.0),
         auto_sigma: sigma.is_none(),
+        afm,
         min_area_px,
         cal_rel_u,
         segmentation_u,
@@ -113,6 +115,11 @@ fn load_image(
             crate::image_io::load_tiff(std::path::Path::new(&path), crop_bottom, detect_databar)
         })
         .map_err(PyValueError::new_err)?;
+    // AFM heights are shown levelled, as the analysis sees them.
+    let mut l = l;
+    if l.afm_height {
+        crate::afm::level(&mut l.image);
+    }
     let bytes: Vec<u8> = l.image.data.iter().flat_map(|v| v.to_le_bytes()).collect();
     Ok((
         l.image.w,

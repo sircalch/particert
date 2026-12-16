@@ -30,6 +30,9 @@ pub struct Particle {
     /// Local contrast |plateau - background| of the object in grey levels
     /// (NaN when not measured).
     pub contrast: f64,
+    /// Height above the local background (nm) on calibrated AFM height
+    /// images; NaN otherwise.
+    pub height_nm: f64,
 }
 
 type P = (i64, i64);
@@ -162,6 +165,7 @@ pub fn measure_region(
         bbox_h_px: y1 + 1 - y0.min(y1 + 1),
         rel_size: f64::INFINITY,
         contrast: f64::NAN,
+        height_nm: f64::NAN,
     }
 }
 

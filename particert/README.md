@@ -49,11 +49,12 @@ image is uploaded anywhere.
 * **With Python**: `pip install "particert[gui]"`, then run `particert-gui`.
 
 The app reads TIFF, JPEG, PNG (and BMP, GIF, WebP) images from any SEM,
-TEM or light microscope and Gatan `.dm3` / `.dm4` files. It takes the pixel
+TEM or light microscope, Gatan `.dm3` / `.dm4` files and AFM height data
+(Gwyddion `.gwy`, Asylum `.ibw`, Bruker Nanoscope `.spm`/`.001`). It takes the pixel
 size from the file when the microscope stored it; otherwise you draw a line
 along the scale bar in the image and type its length. It removes SEM data
 bars, ignores scale bars and text drawn into the image, and has presets for
-SEM/TEM, high-resolution TEM and fluorescence images.
+SEM/TEM, high-resolution TEM, fluorescence and AFM images.
 
 * **Zones**: draw the part of the image to measure and the zones to ignore
   (a label, a support film, a damaged area); particles touching an ignored
@@ -64,6 +65,14 @@ SEM/TEM, high-resolution TEM and fluorescence images.
   detection missed (draw a rough circle; PartiCert finds its exact edge),
   *Remove* an object, *Cut* touching particles apart, *Join* the pieces of
   one particle. Every correction is recorded in the certificate.
+* **AFM**: native height files give the scale and calibrated heights by
+  themselves; the image is levelled (plane and scan-line offsets fitted to
+  the substrate, particles masked out) and particles must stand clearly
+  above the substrate roughness. The report gives each particle's height
+  above the local substrate and the mean height, besides the lateral size
+  (which the tip widens). AFM pictures (PNG/JPEG, grey or colour maps such
+  as jet, turbo, afmhot, viridis) are levelled with the *AFM* preset
+  (`--afm`) and need the pixel size.
 * **Images as people have them**: white page margins and white information
   panels (instrument text boxes, figures cut from papers) are removed;
   densely packed particles that cover most of the image are recognised as
@@ -431,6 +440,12 @@ annotation (`--masks`), as for the SEM sets above.
   about 31 % of the mean: the `particle_splitting` term then counted objects
   that the texture filter had rejected; fixed in 0.5.0.) On the carbon support
   PartiCert undersizes by about a quarter (median −24 %) but never issues a certificate.
+* **AFM**: on simulated height maps (40-nm spheres imaged with an 8-nm tip,
+  tilted substrate with line offsets) the mean height is 39.99 nm; the
+  lateral ECD (51.6 nm) is widened by the tip, as in real AFM. The same
+  data saved as grey, jet, turbo, afmhot or viridis pictures give the same
+  ECD within 1 %. Not yet tested on a set of real AFM files with reference
+  sizes.
 * **DigitalMicrograph**: `.dm3`/`.dm4` are read directly (image and pixel size);
   on the 40 test files of the rosettasciio reader the 29 real-valued images
   agree pixel for pixel and in calibration; complex images, spectra and stacks

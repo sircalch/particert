@@ -105,6 +105,11 @@ enum Cmd {
         /// {"img.tif": {"crop": [x0, y0, x1, y1], "exclude": [[x0, y0, x1, y1]]}}
         #[arg(long)]
         regions: Option<PathBuf>,
+        /// The images are AFM height maps saved as pictures: level them and
+        /// take particles as the high (bright) phase. Native AFM files
+        /// (.gwy, .ibw, Nanoscope .spm/.001) are recognised without it.
+        #[arg(long)]
+        afm: bool,
         /// Skip the spike-in test for size-selective capture.
         #[arg(long)]
         no_selection_test: bool,
@@ -151,6 +156,7 @@ fn main() {
         save_masks,
         masks,
         regions,
+        afm,
         no_selection_test,
         spike_rounds,
         spikes_per_image,
@@ -162,6 +168,7 @@ fn main() {
             polarity: Polarity::parse(&polarity)?,
             sigma: sigma.unwrap_or(1.0),
             auto_sigma: sigma.is_none(),
+            afm,
             min_area_px,
             cal_rel_u,
             segmentation_u,

@@ -30,7 +30,14 @@ from urllib.parse import parse_qs, urlparse
 
 MAX_UPLOAD_BYTES = 4 * 1024 ** 3
 IDLE_EXIT_S = 240
-IMAGE_EXT = (".tif", ".tiff", ".dm3", ".dm4", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp")
+IMAGE_EXT = (".tif", ".tiff", ".dm3", ".dm4", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp",
+             ".gwy", ".ibw", ".spm")
+
+
+def _is_image_name(name: str) -> bool:
+    """Known extension, or a numbered one (Bruker Nanoscope .001, .002 ...)."""
+    ext = os.path.splitext(name)[1].lower()
+    return name.lower().endswith(IMAGE_EXT) or (len(ext) > 1 and ext[1:].isdigit())
 RUN_FILES = {
     "report.html": "text/html; charset=utf-8",
     "certificate.pdf": "application/pdf",
@@ -44,7 +51,7 @@ ALLOWED = {
     "pixel_size_nm": float, "polarity": str, "sigma": float, "min_area_px": int,
     "cal_rel_u": float, "segmentation_u": float, "edge_level": float, "edge_level_u": float,
     "texture_filter": bool, "small_object_check": bool, "crop_bottom": int, "bootstrap": int,
-    "seed": int, "split_touching": bool, "selection_test": bool,
+    "seed": int, "split_touching": bool, "selection_test": bool, "afm": bool,
 }
 
 
@@ -85,8 +92,8 @@ class App:
         from .report import _png_b64, display8, load_gray
 
         name = _safe_name(name)
-        if not name.lower().endswith(IMAGE_EXT):
-            raise ValueError(f"{name}: not an image PartiCert reads (TIFF, DM3, DM4, PNG, JPEG, BMP, GIF, WebP)")
+        if not _is_image_name(name):
+            raise ValueError(f"{name}: not an image PartiCert reads (TIFF, DM3, DM4, PNG, JPEG, BMP, GIF, WebP, AFM .gwy/.ibw/.spm)")
         with self.lock:
             if any(f["name"] == name for f in self.files.values()):
                 raise ValueError(f"{name} is already loaded")

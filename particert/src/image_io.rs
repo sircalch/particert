@@ -23,6 +23,8 @@ pub struct LoadedImage {
     pub metadata_pixel_size_nm: Option<f64>,
     pub metadata_source: Option<String>,
     pub notes: Vec<String>,
+    /// Data are calibrated AFM heights in nm (native AFM file).
+    pub afm_height: bool,
 }
 
 const TAG_FEI: u16 = 34682;
@@ -241,14 +243,27 @@ pub fn is_dm(path: &Path) -> bool {
 
 /// File extensions the loader accepts (lower case).
 pub const IMAGE_EXTENSIONS: &[&str] = &[
-    "tif", "tiff", "dm3", "dm4", "png", "jpg", "jpeg", "bmp", "gif", "webp",
+    "tif", "tiff", "dm3", "dm4", "png", "jpg", "jpeg", "bmp", "gif", "webp", "gwy", "ibw", "spm",
 ];
 
-/// A file the loader can read, by extension.
+/// A file the loader can read, by extension (Nanoscope files with a
+/// numbered extension such as .001 by their first bytes).
 pub fn is_image(path: &Path) -> bool {
-    path.extension()
-        .map(|e| IMAGE_EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str()))
-        .unwrap_or(false)
+    let Some(e) = path.extension().map(|e| e.to_string_lossy().to_lowercase()) else {
+        return false;
+    };
+    if IMAGE_EXTENSIONS.contains(&e.as_str()) {
+        return true;
+    }
+    if !e.is_empty() && e.chars().all(|c| c.is_ascii_digit()) {
+        use std::io::Read;
+        let mut head = [0u8; 12];
+        return std::fs::File::open(path)
+            .and_then(|mut f| f.read_exact(&mut head))
+            .is_ok()
+            && crate::afm::is_afm(path, &head);
+    }
+    false
 }
 
 /// PNG, JPEG, BMP, GIF or WebP, by extension.
@@ -271,6 +286,9 @@ pub fn load_tiff(
     detect_databar: bool,
 ) -> Result<LoadedImage, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if crate::afm::is_afm(path, &bytes[..bytes.len().min(16)]) {
+        return crate::afm::decode_afm(&bytes, path);
+    }
     if is_dm(path) {
         return crate::dm::decode_dm(&bytes, path, crop_bottom);
     }
@@ -488,6 +506,11 @@ fn finish(
     }
     let gray: Vec<f32> = if ch == 1 {
         raw
+    } else if let Some((g, name)) = (ch >= 3).then(|| colormap_order(&raw, ch, n)).flatten() {
+        notes.push(format!(
+            "false-colour image (the '{name}' colour map, as used for AFM heights) converted to its colour-scale position"
+        ));
+        g
     } else if ch >= 3 {
         notes.push("color image converted to luminance".to_string());
         (0..n)
@@ -601,12 +624,129 @@ fn finish(
         metadata_pixel_size_nm: meta_px,
         metadata_source: meta_src,
         notes,
+        afm_height: false,
     })
+}
+
+/// False-colour maps common for AFM heights. Rainbow maps (jet, turbo)
+/// do not follow luminance at all; afmhot and viridis do, but not linearly,
+/// which would move the 50 % edge.
+#[allow(clippy::excessive_precision)]
+fn rainbow_lut(name: &str, t: f32) -> [f32; 3] {
+    let c = |v: f32| (v.clamp(0.0, 1.0)) * 255.0;
+    match name {
+        "jet" => [
+            c(1.5 - (4.0 * t - 3.0).abs()),
+            c(1.5 - (4.0 * t - 2.0).abs()),
+            c(1.5 - (4.0 * t - 1.0).abs()),
+        ],
+        "afmhot" => [c(2.0 * t), c(2.0 * t - 0.5), c(2.0 * t - 1.0)],
+        // Polynomial fit of matplotlib's viridis.
+        "viridis" => {
+            let p = |k: [f32; 7]| {
+                k[0] + t * (k[1] + t * (k[2] + t * (k[3] + t * (k[4] + t * (k[5] + t * k[6])))))
+            };
+            [
+                c(p([
+                    0.277727, 0.105093, -0.330862, -4.634230, 6.228270, 4.776385, -5.435456,
+                ])),
+                c(p([
+                    0.005407, 1.404614, 0.214848, -5.799101, 14.179933, -13.745145, 4.645853,
+                ])),
+                c(p([
+                    0.334100, 1.384590, 0.095095, -19.332441, 56.690553, -65.353033, 26.312435,
+                ])),
+            ]
+        }
+        // Google's "turbo" polynomial approximation.
+        _ => {
+            let r = 0.13572138
+                + t * (4.6153926
+                    + t * (-42.66032258
+                        + t * (132.13108234 + t * (-152.94239396 + t * 59.28637943))));
+            let g = 0.09140261
+                + t * (2.19418839
+                    + t * (4.84296658 + t * (-14.18503333 + t * (4.27729857 + t * 2.82956604))));
+            let b = 0.1066733
+                + t * (12.64194608
+                    + t * (-60.58204836
+                        + t * (110.36276771 + t * (-89.90310912 + t * 27.34824973))));
+            [c(r), c(g), c(b)]
+        }
+    }
+}
+
+/// If the colour pixels lie on a known colour map, return
+/// each pixel's position along the map (0..255) and the map's name.
+fn colormap_order(raw: &[f32], ch: usize, n: usize) -> Option<(Vec<f32>, &'static str)> {
+    let mx = raw.iter().copied().fold(0f32, f32::max);
+    let k = if mx > 255.5 { 255.0 / 65535.0 } else { 1.0 };
+    for name in ["jet", "turbo", "afmhot", "viridis"] {
+        let lut: Vec<[f32; 3]> = (0..256)
+            .map(|i| rainbow_lut(name, i as f32 / 255.0))
+            .collect();
+        // Nearest map position for each colour, cached on a 32^3 grid.
+        let mut cache = vec![u16::MAX; 32 * 32 * 32];
+        let mut far = 0usize;
+        let mut out = Vec::with_capacity(n);
+        let mut used = [false; 16];
+        for i in 0..n {
+            let px = [raw[i * ch] * k, raw[i * ch + 1] * k, raw[i * ch + 2] * k];
+            let key = (px[0] as usize / 8) * 1024 + (px[1] as usize / 8) * 32 + px[2] as usize / 8;
+            let key = key.min(cache.len() - 1);
+            if cache[key] == u16::MAX {
+                let q = [
+                    (px[0] as usize / 8) as f32 * 8.0 + 4.0,
+                    (px[1] as usize / 8) as f32 * 8.0 + 4.0,
+                    (px[2] as usize / 8) as f32 * 8.0 + 4.0,
+                ];
+                let (bi, bd) = lut
+                    .iter()
+                    .enumerate()
+                    .map(|(j, c)| {
+                        (
+                            j,
+                            (c[0] - q[0]).powi(2) + (c[1] - q[1]).powi(2) + (c[2] - q[2]).powi(2),
+                        )
+                    })
+                    .fold((0, f32::INFINITY), |a, b| if b.1 < a.1 { b } else { a });
+                cache[key] = if bd <= 40.0 * 40.0 { bi as u16 } else { 300 };
+            }
+            let j = cache[key];
+            if j >= 256 {
+                far += 1;
+                out.push(0.0);
+            } else {
+                used[j as usize / 16] = true;
+                out.push(j as f32);
+            }
+        }
+        // Nearly all pixels on the map, spread over most of it.
+        if far * 50 <= n && used.iter().filter(|&&u| u).count() >= 10 {
+            return Some((out, name));
+        }
+    }
+    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jet_colour_map_is_ordered() {
+        let n = 256;
+        let mut raw = Vec::new();
+        for i in 0..n {
+            raw.extend(rainbow_lut("jet", i as f32 / 255.0));
+        }
+        let (g, name) = colormap_order(&raw, 3, n).expect("jet recognised");
+        assert_eq!(name, "jet");
+        assert!(g.windows(2).filter(|w| w[1] < w[0]).count() == 0);
+        // A photo-like colour image is not taken for a colour map.
+        let photo: Vec<f32> = (0..3 * 1000).map(|i| ((i * 7919) % 256) as f32).collect();
+        assert!(colormap_order(&photo, 3, 1000).is_none());
+    }
 
     #[test]
     fn fei_parsing() {

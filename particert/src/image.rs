@@ -283,6 +283,8 @@ fn typical_radius_px(raw: &crate::image_io::GrayImage, p: &Params, force: Option
 
 pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
     let mut loaded = load_tiff(path, p.crop_bottom, true)?;
+    // AFM height data (native file) or an AFM picture the user marked.
+    let afm = loaded.afm_height || p.afm;
     let mut ignored: Option<Vec<bool>> = None;
     let mut region = None;
     let mut own_px = None;
@@ -295,7 +297,8 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     // analysed as if the user had cropped them.
     let mut eff = user.clone();
     let mut auto_margins = false;
-    if p.masks_dir.is_none() && eff.as_ref().is_none_or(|r| r.crop.is_none()) {
+    if p.masks_dir.is_none() && !loaded.afm_height && eff.as_ref().is_none_or(|r| r.crop.is_none())
+    {
         if let Some(c) = crate::regions::auto_margins(&loaded.image) {
             let mut r = eff.unwrap_or_default();
             r.crop = Some(c);
@@ -337,8 +340,16 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             region = Some(j);
         }
     }
-    if let Some(note) = crate::annotations::mask_annotations(&mut loaded.image) {
-        loaded.notes.push(note);
+    if !loaded.afm_height {
+        if let Some(note) = crate::annotations::mask_annotations(&mut loaded.image) {
+            loaded.notes.push(note);
+        }
+    }
+    if afm {
+        crate::afm::level(&mut loaded.image);
+        loaded.notes.push(
+            "AFM levelling: sample tilt (plane) and scan-line offsets removed, fitted to the background with the particles masked out".to_string(),
+        );
     }
     let (pixel_size_nm, scale_source, scale_discrepancy) =
         match (own_px.or(p.pixel_size_nm), loaded.metadata_pixel_size_nm) {
@@ -378,7 +389,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         let snr0 = crate::segment::class_snr(&img.data);
         if snr0 < AUTO_SIGMA_BELOW {
             let force = match p.polarity {
-                Polarity::Auto => None,
+                Polarity::Auto => afm.then_some(true),
                 Polarity::Bright => Some(true),
                 Polarity::Dark => Some(false),
             };
@@ -403,9 +414,21 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             }
         }
     }
-    let t0 = otsu(&img.data);
+    let mut t0 = otsu(&img.data);
+    // AFM: particles stand clearly above the substrate's roughness (ripples,
+    // terraces, grains). Threshold at least 4 robust SDs above the substrate.
+    if afm && p.masks_dir.is_none() {
+        let ta = crate::afm::substrate_threshold(&img.data);
+        if ta > t0 {
+            t0 = ta;
+            loaded.notes.push(
+                "AFM: detection threshold raised above the substrate roughness (median + 4 robust SD)".to_string(),
+            );
+        }
+    }
+    // AFM: particles stand above the substrate (high = bright).
     let force = match p.polarity {
-        Polarity::Auto => None,
+        Polarity::Auto => afm.then_some(true),
         Polarity::Bright => Some(true),
         Polarity::Dark => Some(false),
     };
@@ -536,7 +559,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     } else {
         (vec![f64::INFINITY; n + 1], 0.0)
     };
-    let keep_pix = p.save_masks || (p.selection_test && clip.is_none());
+    let keep_pix = p.save_masks || loaded.afm_height || (p.selection_test && clip.is_none());
     #[allow(clippy::type_complexity)]
     let swept: Vec<Option<(Sweep, Option<Vec<usize>>, f64)>> = (1..=n)
         .into_par_iter()
@@ -594,6 +617,17 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         .map(|(c, px, _)| (c, px))
         .unzip();
     let n_texture = before - comps.len();
+    // Heights on calibrated AFM data: maximum above the local background.
+    let mut comps = comps;
+    if loaded.afm_height {
+        let fg: Vec<bool> = lab.iter().map(|&l| l > 0).collect();
+        let hs = crate::afm::particle_heights(&loaded.image, &fg, &nominal_pix, 4);
+        for (c, hgt) in comps.iter_mut().zip(hs) {
+            if let Some(q) = c[NOMINAL].as_mut() {
+                q.height_nm = hgt;
+            }
+        }
+    }
     let n_leaked = comps.iter().filter(|c| c[NOMINAL].is_none()).count();
 
     // Splitting sensitivity: re-segment with a stricter and a looser neck
