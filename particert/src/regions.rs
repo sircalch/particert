@@ -16,6 +16,11 @@
 //!                    "pixel_size_nm": 1.95}}
 //! ```
 //!
+//! Manual corrections (optional, same coordinates): `"remove": [[x, y]]`
+//! drops the object under each point; `"cut": [[x0, y0, x1, y1]]` separates
+//! touching particles along each line; `"join": [[x0, y0, x1, y1]]` makes
+//! the objects a line connects one particle (fragments of one particle).
+//!
 //! `pixel_size_nm` (optional) is this image's own pixel size, e.g. measured
 //! on its scale bar; it takes precedence over the common value.
 
@@ -32,20 +37,38 @@ pub struct Region {
     pub crop: Option<Rect>,
     pub exclude: Vec<Rect>,
     pub pixel_size_nm: Option<f64>,
+    pub remove: Vec<[f64; 2]>,
+    pub cut: Vec<[f64; 4]>,
+    pub join: Vec<[f64; 4]>,
 }
 
 impl Region {
+    pub fn has_edits(&self) -> bool {
+        !(self.remove.is_empty() && self.cut.is_empty() && self.join.is_empty())
+    }
+    /// Top-left corner of the analysed area in the stored image.
+    pub fn offset(&self) -> (f64, f64) {
+        self.crop.map_or((0.0, 0.0), |c| (c[0] as f64, c[1] as f64))
+    }
     pub fn to_json(&self) -> Value {
         let mut v = json!({"crop": self.crop, "exclude": self.exclude});
         if let Some(px) = self.pixel_size_nm {
             v["pixel_size_nm"] = json!(px);
+        }
+        if self.has_edits() {
+            v["remove"] = json!(self.remove);
+            v["cut"] = json!(self.cut);
+            v["join"] = json!(self.join);
         }
         v
     }
 }
 
 fn rect(v: &Value) -> Result<Rect, String> {
-    let a = v.as_array().filter(|a| a.len() == 4).ok_or("a rectangle is [x0, y0, x1, y1]")?;
+    let a = v
+        .as_array()
+        .filter(|a| a.len() == 4)
+        .ok_or("a rectangle is [x0, y0, x1, y1]")?;
     let mut r = [0usize; 4];
     for (k, x) in a.iter().enumerate() {
         let f = x.as_f64().ok_or("rectangle coordinates must be numbers")?;
@@ -63,7 +86,9 @@ fn rect(v: &Value) -> Result<Rect, String> {
 /// Parse the regions file: image file name -> region.
 pub fn parse(text: &str) -> Result<HashMap<String, Region>, String> {
     let v: Value = serde_json::from_str(text).map_err(|e| format!("regions file: {e}"))?;
-    let obj = v.as_object().ok_or("regions file: expected an object keyed by file name")?;
+    let obj = v
+        .as_object()
+        .ok_or("regions file: expected an object keyed by file name")?;
     let mut out = HashMap::new();
     for (name, r) in obj {
         let ctx = |e: String| format!("regions file, {name}: {e}");
@@ -83,7 +108,47 @@ pub fn parse(text: &str) -> Result<HashMap<String, Region>, String> {
                 _ => return Err(ctx("\"pixel_size_nm\" must be a positive number".into())),
             },
         };
-        out.insert(name.clone(), Region { crop, exclude, pixel_size_nm });
+        let nums = |key: &str, k: usize| -> Result<Vec<Vec<f64>>, String> {
+            match r.get(key) {
+                None | Some(Value::Null) => Ok(Vec::new()),
+                Some(Value::Array(a)) => a
+                    .iter()
+                    .map(|e| {
+                        let v: Option<Vec<f64>> =
+                            e.as_array().filter(|a| a.len() == k).and_then(|a| {
+                                a.iter()
+                                    .map(|x| x.as_f64().filter(|f| f.is_finite()))
+                                    .collect()
+                            });
+                        v.ok_or_else(|| ctx(format!("each \"{key}\" entry is {k} numbers")))
+                    })
+                    .collect(),
+                Some(_) => Err(ctx(format!("\"{key}\" must be a list"))),
+            }
+        };
+        let remove = nums("remove", 2)?
+            .into_iter()
+            .map(|v| [v[0], v[1]])
+            .collect();
+        let cut = nums("cut", 4)?
+            .into_iter()
+            .map(|v| [v[0], v[1], v[2], v[3]])
+            .collect();
+        let join = nums("join", 4)?
+            .into_iter()
+            .map(|v| [v[0], v[1], v[2], v[3]])
+            .collect();
+        out.insert(
+            name.clone(),
+            Region {
+                crop,
+                exclude,
+                pixel_size_nm,
+                remove,
+                cut,
+                join,
+            },
+        );
     }
     Ok(out)
 }
@@ -114,7 +179,9 @@ pub fn apply(img: &mut GrayImage, r: &Region) -> Result<(Option<Vec<bool>>, Stri
         }
         *img = GrayImage { w, h, data };
         (ox, oy) = (x0, y0);
-        parts.push(format!("analysis region x {x0}..{x1}, y {y0}..{y1} ({w}x{h} px)"));
+        parts.push(format!(
+            "analysis region x {x0}..{x1}, y {y0}..{y1} ({w}x{h} px)"
+        ));
     }
     if r.exclude.is_empty() {
         return Ok((None, parts.join("; ")));
@@ -131,7 +198,9 @@ pub fn apply(img: &mut GrayImage, r: &Region) -> Result<(Option<Vec<bool>>, Stri
         }
         n_rect += 1;
         for y in y0..y1 {
-            mask[y * w + x0..y * w + x1].iter_mut().for_each(|m| *m = true);
+            mask[y * w + x0..y * w + x1]
+                .iter_mut()
+                .for_each(|m| *m = true);
         }
     }
     let n_px = mask.iter().filter(|&&m| m).count();
@@ -156,15 +225,23 @@ pub fn apply(img: &mut GrayImage, r: &Region) -> Result<(Option<Vec<bool>>, Stri
             .map(|i| img.data[i])
             .collect();
         let fill = if around.is_empty() {
-            let mut all: Vec<f32> = (0..w * h).filter(|&i| !mask[i]).map(|i| img.data[i]).collect();
+            let mut all: Vec<f32> = (0..w * h)
+                .filter(|&i| !mask[i])
+                .map(|i| img.data[i])
+                .collect();
             let m = all.len() / 2;
-            *all.select_nth_unstable_by(m, |a, b| a.partial_cmp(b).unwrap()).1
+            *all.select_nth_unstable_by(m, |a, b| a.partial_cmp(b).unwrap())
+                .1
         } else {
             let m = around.len() / 2;
-            *around.select_nth_unstable_by(m, |a, b| a.partial_cmp(b).unwrap()).1
+            *around
+                .select_nth_unstable_by(m, |a, b| a.partial_cmp(b).unwrap())
+                .1
         };
         for y in y0..y1 {
-            img.data[y * w + x0..y * w + x1].iter_mut().for_each(|v| *v = fill);
+            img.data[y * w + x0..y * w + x1]
+                .iter_mut()
+                .for_each(|v| *v = fill);
         }
     }
     parts.push(format!(
@@ -172,6 +249,231 @@ pub fn apply(img: &mut GrayImage, r: &Region) -> Result<(Option<Vec<bool>>, Stri
         100.0 * n_px as f64 / (w * h) as f64
     ));
     Ok((Some(mask), parts.join("; ")))
+}
+
+/// Pixels within `rad` of the segment (in analysed-image coordinates).
+fn line_pixels(s: [f64; 4], off: (f64, f64), rad: f64, w: usize, h: usize) -> Vec<usize> {
+    let (x0, y0, x1, y1) = (s[0] - off.0, s[1] - off.1, s[2] - off.0, s[3] - off.1);
+    let len = (x1 - x0).hypot(y1 - y0);
+    let steps = (len * 4.0).ceil().max(1.0) as usize;
+    let r = rad.ceil() as i64;
+    let mut out = Vec::new();
+    for k in 0..=steps {
+        let t = k as f64 / steps as f64;
+        let (px, py) = (x0 + t * (x1 - x0), y0 + t * (y1 - y0));
+        for dy in -r..=r {
+            for dx in -r..=r {
+                let (x, y) = ((px.round() as i64) + dx, (py.round() as i64) + dy);
+                if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 {
+                    continue;
+                }
+                if ((x as f64 - px).powi(2) + (y as f64 - py).powi(2)).sqrt() <= rad + 0.5 {
+                    out.push(y as usize * w + x as usize);
+                }
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Convex hull (counter-clockwise, monotone chain) of integer points.
+fn convex_hull(pts: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    let mut p = pts.to_vec();
+    p.sort_unstable();
+    p.dedup();
+    if p.len() < 3 {
+        return p;
+    }
+    let cross = |o: (i64, i64), a: (i64, i64), b: (i64, i64)| {
+        (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)
+    };
+    let mut hull: Vec<(i64, i64)> = Vec::new();
+    for pass in 0..2 {
+        let start = hull.len();
+        let iter: Box<dyn Iterator<Item = &(i64, i64)>> = if pass == 0 {
+            Box::new(p.iter())
+        } else {
+            Box::new(p.iter().rev())
+        };
+        for &q in iter {
+            while hull.len() >= start + 2
+                && cross(hull[hull.len() - 2], hull[hull.len() - 1], q) <= 0
+            {
+                hull.pop();
+            }
+            hull.push(q);
+        }
+        hull.pop();
+    }
+    hull
+}
+
+fn inside_hull(hull: &[(i64, i64)], x: i64, y: i64) -> bool {
+    (0..hull.len()).all(|k| {
+        let (a, b) = (hull[k], hull[(k + 1) % hull.len()]);
+        (b.0 - a.0) * (y - a.1) - (b.1 - a.1) * (x - a.0) >= 0
+    })
+}
+
+/// Label at a point, or the nearest one within 4 px.
+fn label_at(lab: &[u32], w: usize, h: usize, x: f64, y: f64) -> u32 {
+    let (cx, cy) = (x.round() as i64, y.round() as i64);
+    let mut best = (0u32, i64::MAX);
+    for dy in -4i64..=4 {
+        for dx in -4i64..=4 {
+            let (xx, yy) = (cx + dx, cy + dy);
+            if xx < 0 || yy < 0 || xx >= w as i64 || yy >= h as i64 {
+                continue;
+            }
+            let l = lab[yy as usize * w + xx as usize];
+            let d = dx * dx + dy * dy;
+            if l > 0 && d < best.1 {
+                best = (l, d);
+            }
+        }
+    }
+    best.0
+}
+
+/// Outcome of the manual corrections on the label image.
+pub struct Edits {
+    /// Labels (index 1..=n) the user removed.
+    pub removed: Vec<bool>,
+    pub n_removed: usize,
+    pub n_cut: usize,
+    pub n_joined: usize,
+}
+
+/// Apply the manual corrections to the labels (and, for joins, paint the
+/// connecting line at the particle level `fg` into the image, so that the
+/// contour can grow across it). May create new labels: returns the new n.
+pub fn edit_labels(
+    r: &Region,
+    lab: &mut [u32],
+    n: usize,
+    img: &mut GrayImage,
+    fg: f32,
+) -> (usize, Edits) {
+    let (w, h) = (img.w, img.h);
+    let off = r.offset();
+    let mut n = n;
+    let (mut n_cut, mut n_joined) = (0, 0);
+    // Joins: all labels the line meets become one; the line joins them.
+    for &s in &r.join {
+        let line = line_pixels(s, off, 1.0, w, h);
+        let mut hit: Vec<u32> = line.iter().map(|&i| lab[i]).filter(|&l| l > 0).collect();
+        hit.sort_unstable();
+        hit.dedup();
+        if hit.len() < 2 {
+            continue;
+        }
+        let keep = hit[0];
+        for v in lab.iter_mut() {
+            if *v > 0 && hit.binary_search(v).is_ok() {
+                *v = keep;
+            }
+        }
+        // The fragments of one particle: fill their convex hull (gap pixels
+        // join the particle and take the particle level in the image).
+        let pts: Vec<(i64, i64)> = (0..w * h)
+            .filter(|&i| lab[i] == keep)
+            .map(|i| ((i % w) as i64, (i / w) as i64))
+            .collect();
+        let hull = convex_hull(&pts);
+        if hull.len() >= 3 {
+            let (x0, x1) = (
+                pts.iter().map(|p| p.0).min().unwrap(),
+                pts.iter().map(|p| p.0).max().unwrap(),
+            );
+            let (y0, y1) = (
+                pts.iter().map(|p| p.1).min().unwrap(),
+                pts.iter().map(|p| p.1).max().unwrap(),
+            );
+            for y in y0..=y1 {
+                for x in x0..=x1 {
+                    let i = y as usize * w + x as usize;
+                    if lab[i] == 0 && inside_hull(&hull, x, y) {
+                        lab[i] = keep;
+                        img.data[i] = fg;
+                    }
+                }
+            }
+        }
+        n_joined += hit.len() - 1;
+    }
+    // Cuts: clear the line inside the object and split it into its pieces.
+    for &s in &r.cut {
+        let line = line_pixels(s, off, 1.0, w, h);
+        let mut hit: Vec<u32> = line.iter().map(|&i| lab[i]).filter(|&l| l > 0).collect();
+        hit.sort_unstable();
+        hit.dedup();
+        for &i in &line {
+            lab[i] = 0;
+        }
+        for l in hit {
+            let pix: Vec<usize> = (0..w * h).filter(|&i| lab[i] == l).collect();
+            let mut seen = vec![false; pix.len()];
+            let index: std::collections::HashMap<usize, usize> =
+                pix.iter().enumerate().map(|(k, &i)| (i, k)).collect();
+            let mut first = true;
+            for start in 0..pix.len() {
+                if seen[start] {
+                    continue;
+                }
+                let new = if first {
+                    l
+                } else {
+                    n += 1;
+                    n as u32
+                };
+                if !first {
+                    n_cut += 1;
+                }
+                first = false;
+                let mut stack = vec![start];
+                seen[start] = true;
+                while let Some(k) = stack.pop() {
+                    let i = pix[k];
+                    lab[i] = new;
+                    let (x, y) = ((i % w) as i64, (i / w) as i64);
+                    for dy in -1..=1 {
+                        for dx in -1..=1 {
+                            let (xx, yy) = (x + dx, y + dy);
+                            if xx < 0 || yy < 0 || xx >= w as i64 || yy >= h as i64 {
+                                continue;
+                            }
+                            if let Some(&kk) = index.get(&(yy as usize * w + xx as usize)) {
+                                if !seen[kk] {
+                                    seen[kk] = true;
+                                    stack.push(kk);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut removed = vec![false; n + 1];
+    let mut n_removed = 0;
+    for &[x, y] in &r.remove {
+        let l = label_at(lab, w, h, x - off.0, y - off.1) as usize;
+        if l > 0 && !removed[l] {
+            removed[l] = true;
+            n_removed += 1;
+        }
+    }
+    (
+        n,
+        Edits {
+            removed,
+            n_removed,
+            n_cut,
+            n_joined,
+        },
+    )
 }
 
 /// Labels (1..=n) with a pixel within 1 px of an ignored pixel.
@@ -190,17 +492,63 @@ mod tests {
 
     #[test]
     fn parses_and_applies() {
-        let m = parse(r#"{"a.tif": {"crop": [10, 10, 60, 50], "exclude": [[50, 40, 70, 60]]}, "b.tif": {}}"#)
-            .unwrap();
+        let m = parse(
+            r#"{"a.tif": {"crop": [10, 10, 60, 50], "exclude": [[50, 40, 70, 60]]}, "b.tif": {}}"#,
+        )
+        .unwrap();
         assert_eq!(m["b.tif"], Region::default());
-        let mut g = GrayImage { w: 100, h: 80, data: (0..8000).map(|i| (i % 7) as f32).collect() };
+        let mut g = GrayImage {
+            w: 100,
+            h: 80,
+            data: (0..8000).map(|i| (i % 7) as f32).collect(),
+        };
         let (mask, note) = apply(&mut g, &m["a.tif"]).unwrap();
         assert_eq!((g.w, g.h), (50, 40));
         let mask = mask.unwrap();
         // The ignored rectangle, clipped to the crop: x 40..50, y 30..40.
         assert_eq!(mask.iter().filter(|&&b| b).count(), 100);
         assert!(mask[35 * 50 + 45] && !mask[29 * 50 + 45]);
-        assert!(note.contains("analysis region") && note.contains("1 zone(s)"), "{note}");
+        assert!(
+            note.contains("analysis region") && note.contains("1 zone(s)"),
+            "{note}"
+        );
         assert!(parse(r#"{"a.tif": {"crop": [5, 5, 5, 9]}}"#).is_err());
+    }
+
+    #[test]
+    fn cut_join_remove() {
+        // Two touching squares (label 1), one square in two halves (2, 3),
+        // and a lone square (4).
+        let (w, h) = (60, 20);
+        let mut lab = vec![0u32; w * h];
+        for y in 5..15 {
+            for x in 2..22 {
+                lab[y * w + x] = 1;
+            }
+            for x in 26..31 {
+                lab[y * w + x] = 2;
+            }
+            for x in 33..38 {
+                lab[y * w + x] = 3;
+            }
+            for x in 45..55 {
+                lab[y * w + x] = 4;
+            }
+        }
+        let mut img = GrayImage {
+            w,
+            h,
+            data: vec![0.0; w * h],
+        };
+        let r = parse(r#"{"a": {"cut": [[12, 0, 12, 19]], "join": [[28, 10, 35, 10]], "remove": [[50, 10]]}}"#)
+            .unwrap()
+            .remove("a")
+            .unwrap();
+        let (n, e) = edit_labels(&r, &mut lab, 4, &mut img, 1.0);
+        assert_eq!((n, e.n_cut, e.n_joined, e.n_removed), (5, 1, 1, 1));
+        assert!(e.removed[4] && !e.removed[1]);
+        assert_ne!(lab[10 * w + 5], lab[10 * w + 18]);
+        assert_eq!(lab[10 * w + 27], lab[10 * w + 36]);
+        assert_eq!(img.data[10 * w + 32], 1.0);
     }
 }

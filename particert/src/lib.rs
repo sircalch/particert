@@ -8,7 +8,6 @@
 
 pub mod analysis;
 mod annotations;
-pub mod regions;
 mod budget;
 pub mod dm;
 #[cfg(test)]
@@ -21,6 +20,7 @@ pub mod params;
 pub mod prof;
 #[cfg(test)]
 mod props;
+pub mod regions;
 pub mod segment;
 mod selection;
 pub mod split;

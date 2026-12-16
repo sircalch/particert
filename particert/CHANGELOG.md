@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Analysis regions and ignored zones** (`--regions file.json`, Python
+  `regions_file=`, app *Zones…*): measure only part of an image, or ignore
+  rectangles (labels, support film, damaged areas); objects touching an
+  ignored zone are dropped and counted. The region is recorded in the
+  certificate; without regions results are unchanged.
+- **Figures with several panels**: the app finds the panels of a composite
+  figure (uniform gutters) and makes each its own image, with its own scale
+  (*Scale…*, stored per image as `pixel_size_nm` in the regions file).
+- **Corrections by hand** in the detection preview: Remove, Cut and Join,
+  with Undo; applied by the engine (also to the alternative segmentations of
+  the splitting term) and recorded in the certificate.
+- **Shape** in the report: class (round, square/cube, triangle, hexagon,
+  rod, irregular), edge length of faceted particles, aspect ratio, roundness;
+  the histogram can show ECD, edge length, Feret max/min or aspect ratio.
+
 ## 0.5.1 (2026-12-15)
 
 ### New

@@ -36,6 +36,8 @@ pub(crate) struct ImageResult {
     pub(crate) n_texture: usize,
     /// Objects dropped because they touch a zone the user chose to ignore.
     pub(crate) n_ignored: usize,
+    /// Objects the user removed by hand.
+    pub(crate) n_removed: usize,
     /// The user's analysis region for this image, if any.
     pub(crate) region: Option<serde_json::Value>,
     pub(crate) texture_split: Option<(f64, f64)>,
@@ -238,6 +240,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     let mut ignored: Option<Vec<bool>> = None;
     let mut region = None;
     let mut own_px = None;
+    let mut edits_region: Option<crate::regions::Region> = None;
     if let Some(f) = &p.regions_file {
         if let Some(r) = crate::regions::load(f)?.get(&loaded.file_name) {
             if p.masks_dir.is_some() && r.crop.is_some() {
@@ -253,6 +256,9 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             }
             ignored = m;
             own_px = r.pixel_size_nm;
+            if r.has_edits() {
+                edits_region = Some(r.clone());
+            }
             region = Some(r.to_json());
         }
     }
@@ -286,7 +292,8 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     } else {
         scale_source
     };
-    let img = crate::prof::time("main: blur", || gaussian_blur(&loaded.image, p.sigma));
+    #[allow(unused_mut)]
+    let mut img = crate::prof::time("main: blur", || gaussian_blur(&loaded.image, p.sigma));
     let t0 = otsu(&img.data);
     let force = match p.polarity {
         Polarity::Auto => None,
@@ -371,15 +378,32 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         };
         (bg, fg, bright, lab, n, s.to_string())
     };
+    // Manual corrections (remove / cut / join) on the labels.
+    let (mut lab, mut n) = (lab, n);
+    let mut removed: Option<Vec<bool>> = None;
+    let mut n_removed = 0;
+    if let Some(r) = &edits_region {
+        let (n2, e) = crate::regions::edit_labels(r, &mut lab, n, &mut img, fg);
+        n = n2;
+        n_removed = e.n_removed;
+        loaded.notes.push(format!(
+            "manual corrections: {} object(s) removed, {} cut(s) made, {} join(s) made",
+            e.n_removed,
+            r.cut.len(),
+            e.n_joined
+        ));
+        removed = Some(e.removed);
+    }
     let pix = pixel_lists(&lab, n);
     let min_area = p.min_area_px.max(1);
     // Objects touching an ignored zone are dropped before measurement.
     let dropped = ignored
         .as_ref()
         .map(|m| crate::regions::touching(m, &pix, img.w, img.h));
-    let is_dropped = |l: usize| dropped.as_ref().is_some_and(|d| d[l]);
+    let is_dropped =
+        |l: usize| dropped.as_ref().is_some_and(|d| d[l]) || removed.as_ref().is_some_and(|r| r[l]);
     let n_ignored = (1..=n)
-        .filter(|&l| pix[l].len() >= min_area && is_dropped(l))
+        .filter(|&l| pix[l].len() >= min_area && dropped.as_ref().is_some_and(|d| d[l]))
         .count();
     let detect = detection_mask(&img.data, img.w, img.h, bg + 0.5 * (fg - bg), bright);
     let (rel, f_contact) = if clip.is_none() {
@@ -458,7 +482,14 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             .iter()
             .map(|&nr| {
                 let nr = nr.clamp(0.3, 0.99);
-                let (lab2, n2) = crate::split::split(&detect, img.w, img.h, nr, 2.0);
+                let (mut lab2, mut n2) = crate::split::split(&detect, img.w, img.h, nr, 2.0);
+                // The same manual corrections (the image is already painted).
+                let removed2 = edits_region.as_ref().map(|r| {
+                    let mut scratch = img.clone();
+                    let (m, e) = crate::regions::edit_labels(r, &mut lab2, n2, &mut scratch, fg);
+                    n2 = m;
+                    e.removed
+                });
                 let pix2 = pixel_lists(&lab2, n2);
                 let rel2 = rel_sizes(&detect, &pix2, img.w, img.h, min_area).0;
                 let drop2 = ignored
@@ -466,7 +497,11 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
                     .map(|m| crate::regions::touching(m, &pix2, img.w, img.h));
                 (1..=n2)
                     .into_par_iter()
-                    .filter(|&l| pix2[l].len() >= min_area && !drop2.as_ref().is_some_and(|d| d[l]))
+                    .filter(|&l| {
+                        pix2[l].len() >= min_area
+                            && !drop2.as_ref().is_some_and(|d| d[l])
+                            && !removed2.as_ref().is_some_and(|d| d[l])
+                    })
                     .filter_map(|l| {
                         let r = local_sweep(
                             &img,
@@ -517,6 +552,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         n_undetectable,
         n_texture,
         n_ignored,
+        n_removed,
         region,
         texture_split,
         comps,

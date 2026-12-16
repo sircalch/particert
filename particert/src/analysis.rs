@@ -607,6 +607,8 @@ pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String>
     });
     if p.regions_file.is_some() {
         core["excluded"]["touching_ignored_zones"] = json!(n_ignored);
+        core["excluded"]["removed_by_hand"] =
+            json!(results.iter().map(|r| r.n_removed).sum::<usize>());
     }
     let canonical = serde_json::to_string(&core).map_err(|e| e.to_string())?;
     let result_hash = format!("{:x}", Sha256::digest(canonical.as_bytes()));

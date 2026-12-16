@@ -75,6 +75,15 @@ def _gray_display(path: str, width: int, height: int, crop_bottom: int = 0, regi
     return display8(a[y0:y0 + height, x0:x0 + width])
 
 
+def _shape(rows) -> dict:
+    from .shape import summarize
+
+    s = summarize(rows)
+    s["particles"] = [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in p.items()}
+                      for p in s["particles"]]
+    return s
+
+
 def _label_png(labels) -> str:
     """Encode a 16-bit label image as RGB PNG (R = low byte, G = high byte)."""
     import numpy as np
@@ -126,7 +135,11 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
                       "border" if r["touches_border"] == "true" else
                       "aggregate" if r["aggregate"] == "true" else
                       "fragment" if r.get("fragment") == "true" else "excluded")
+            from .shape import classify
+
+            shp, edge = classify(float(r["ecd_nm"]), float(r["feret_max_nm"]), float(r["feret_min_nm"]))
             parts[int(r["label"])] = {
+                "shape": shp, "edge": edge,
                 "s": status,
                 "ecd": float(r["ecd_nm"]), "fmax": float(r["feret_max_nm"]),
                 "fmin": float(r["feret_min_nm"]), "ar": float(r["aspect_ratio"]),
@@ -155,6 +168,7 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
         "version": cert.get("version", ""),
         "hash": cert.get("result_hash", ""),
         "included": [float(r["ecd_nm"]) for r in rows if r["included"] == "true"],
+        "shape": _shape([r for r in rows if r["included"] == "true"]),
         "views": views,
         "mc": cert.get("monte_carlo_check"),
         "unresolved": cert.get("unresolved_aggregates"),
@@ -240,7 +254,7 @@ svg text{fill:#333;font:11px Arial,Helvetica,sans-serif}
  <div id="info"></div>
  <figcaption id="cap1"></figcaption>
 </figure>
-<figure><div id="hist"></div><figcaption>Figure 2. Equivalent circular diameter of the measured particles. Vertical line: mean; shaded: mean ± U (certified results only). Click a bar to mark those particles in Figure 1.</figcaption></figure>
+<figure><div class="tabs" id="hsel"></div><div id="hist"></div><figcaption id="cap2"></figcaption></figure>
 
 <h2>3&nbsp; Uncertainty budget</h2>
 <table class="grid" id="budget"><thead><tr><th>No.</th><th>Component</th><th>Type</th><th class="n">u / nm</th><th class="n">Contribution</th></tr></thead><tbody></tbody></table>
@@ -253,6 +267,9 @@ svg text{fill:#333;font:11px Arial,Helvetica,sans-serif}
 <h2>5&nbsp; Size distribution of the measured particles</h2>
 <div class="two" id="dist"></div>
 <div class="note" id="excl"></div>
+<h3 style="font-size:13.5px;margin:16px 0 6px">Shape</h3>
+<table class="grid" id="shape"><thead><tr><th>Shape</th><th class="n">Particles</th><th class="n">Share</th><th>Size</th></tr></thead><tbody></tbody></table>
+<div class="note" id="shapenote"></div>
 
 <h2>6&nbsp; Remarks</h2>
 <ol class="rem" id="warn"></ol>
@@ -376,7 +393,7 @@ async function show(i){
  $('cap1').textContent=`Figure 1. ${v.name}: ${v.w} × ${v.h} px analysed, pixel size ${v.px} nm (${v.scale})`+(v.notes.length?'; '+v.notes.join('; '):'')+'. Outlines show how every detected object was treated. Point at an object to see its measurements.';
  draw();info(0);
 }
-function inBin(p){return binSel&&p.s==='included'&&p.ecd>=binSel[0]&&p.ecd<binSel[1]}
+function inBin(p){if(!binSel||p.s!=='included')return false;const v=p[hq];return v!=null&&v>=binSel[0]&&v<binSel[1]}
 function draw(){
  const v=views[cur];if(!v.g)return;const img=new ImageData(v.w,v.h),d=img.data,g=v.g.data,L=v.L,Wd=v.w,H=v.h;
  const Cc={};for(const s in COL)Cc[s]=hex(css(COL[s]));
@@ -400,28 +417,46 @@ function at(e){const v=views[cur],r=cv.getBoundingClientRect();
 function info(l){const el=$('info'),v=views[cur],p=v.parts[l];
  if(!l){el.innerHTML='&nbsp;';return}
  if(!p){el.textContent=`Object ${l}: below the minimum size, or rejected by the edge fit or the noise criterion; not measured.`;return}
- el.textContent=`Object ${l} (${NAMES[p.s]}): ECD ${f1(p.ecd)} nm; Feret max ${f1(p.fmax)} nm, min ${f1(p.fmin)} nm; aspect ratio ${f2(p.ar)}; solidity ${f2(p.sol)}; centre (${f1(p.x)}, ${f1(p.y)}) px.`}
+ el.textContent=`Object ${l} (${NAMES[p.s]}): ECD ${f1(p.ecd)} nm; Feret max ${f1(p.fmax)} nm, min ${f1(p.fmin)} nm; aspect ratio ${f2(p.ar)}; solidity ${f2(p.sol)}; shape ${SN[p.shape]||p.shape}${p.edge?', edge '+f1(p.edge)+' nm':''}; centre (${f1(p.x)}, ${f1(p.y)}) px.`}
 cv.addEventListener('mousemove',e=>{const l=at(e);if(l!==hov){hov=l;draw();info(hov||sel)}});
 cv.addEventListener('mouseleave',()=>{hov=0;draw();info(sel)});
 cv.addEventListener('click',e=>{sel=at(e);draw();info(sel)});
 $('ov').addEventListener('change',draw);
 if(views.length>1)views.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.name;b.onclick=()=>show(i);$('tabs').appendChild(b)});
 
-// Figure 2: histogram.
+// Section 5: shape.
+const SN={round:'round',square:'square / cube',triangle:'triangle',hexagon:'hexagon',rod:'rod / wire',irregular:'irregular'};
+(function(){const S=D.shape.summary,tb=$('shape').querySelector('tbody');if(!S.n){$('shape').style.display='none';return}
+ const ms=s=>s?`${f1(s.mean)} ± ${f1(s.sd)} nm (median ${f1(s.median)})`:'';
+ tb.innerHTML=Object.entries(S.counts).sort((a,b)=>b[1]-a[1]).map(([k,n])=>{
+  const sz=S.edge_nm[k]?'edge '+ms(S.edge_nm[k]):k==='rod'?`length ${ms(S.rod_length_nm)}; width ${ms(S.rod_width_nm)}`:'';
+  return `<tr><td>${SN[k]}</td><td class="n">${n}</td><td class="n">${Math.round(100*n/S.n)} %</td><td>${sz}</td></tr>`}).join('');
+ $('shapenote').textContent=`Aspect ratio (Feret max/min): median ${f2(S.aspect_ratio.median)} (10–90 %: ${f2(S.aspect_ratio.p10)}–${f2(S.aspect_ratio.p90)}); roundness 4A/(π·Feret max²): median ${f2(S.roundness.median)}. Shape is assigned from the width ratio Feret min/max and the roundness, nearest to an ideal disc, square, equilateral triangle or regular hexagon; the edge length comes from the projected area. Shape descriptors are not covered by the uncertainty budget.`})();
+
+// Figure 2: histogram of the chosen quantity.
+const HQ=[['ecd','ECD','ECD / nm'],['edge','edge length','edge length / nm'],['fmax','Feret max','Feret max / nm'],['fmin','Feret min','Feret min / nm'],['ar','aspect ratio','aspect ratio (Feret max/min)']];
+let hq='ecd';
+(function(){const P=D.shape.particles,box=$('hsel');
+ HQ.forEach(([k,lab])=>{if(k==='edge'&&!P.some(p=>p.edge))return;const b=document.createElement('button');b.textContent=lab;b.dataset.k=k;
+  b.onclick=()=>{hq=k;binSel=null;hist();draw()};box.appendChild(b)})})();
 function hist(){
- const xs=D.included;if(!xs.length)return;const Wd=620,H=210,m={l:44,r:10,t:10,b:32};
- const lo=0,hi=Math.max(...xs)*1.05,nb=Math.min(30,Math.max(8,Math.round(Math.sqrt(xs.length)))),bw=(hi-lo)/nb;
+ document.querySelectorAll('#hsel button').forEach(b=>b.classList.toggle('on',b.dataset.k===hq));
+ const lab=HQ.find(h=>h[0]===hq),isE=hq==='ecd';
+ $('cap2').textContent=`Figure 2. ${lab[1][0].toUpperCase()+lab[1].slice(1)} of the measured particles`+(hq==='edge'?' (faceted particles only)':'')+'.'+(isE?' Vertical line: mean; shaded: mean ± U (certified results only).':' Not covered by the uncertainty budget.')+' Click a bar to mark those particles in Figure 1.';
+ const xs=isE?D.included:D.shape.particles.map(p=>p[hq]).filter(x=>x!=null&&isFinite(x));if(!xs.length){$('hist').innerHTML='';return}const Wd=620,H=210,m={l:44,r:10,t:10,b:32};
+ const x0=Math.min(...xs),x1=Math.max(...xs),pad=Math.max(0.08*(x1-x0),0.05*x1);
+ const lo=Math.max(hq==="ar"?1:0,x0-pad),hi=x1+pad,nb=Math.min(30,Math.max(8,Math.round(Math.sqrt(xs.length)))),bw=(hi-lo)/nb;
  const c=new Array(nb).fill(0);xs.forEach(x=>c[Math.min(nb-1,Math.floor((x-lo)/bw))]++);
  const ym=Math.max(...c),X=x=>m.l+(x-lo)/(hi-lo)*(Wd-m.l-m.r),Y=y=>H-m.b-y/ym*(H-m.t-m.b);
- const mu=R.mean_ecd_nm,U=R.expanded_uncertainty_nm;
+ const mu=isE?R.mean_ecd_nm:xs.reduce((a,b)=>a+b,0)/xs.length,U=R.expanded_uncertainty_nm;
  let s=`<svg viewBox="0 0 ${Wd} ${H}" width="100%" style="max-width:680px;display:block">`;
- if(cert)s+=`<rect x="${X(mu-U)}" y="${m.t}" width="${X(mu+U)-X(mu-U)}" height="${H-m.t-m.b}" fill="#000" opacity=".08"/>`;
+ if(cert&&isE)s+=`<rect x="${X(mu-U)}" y="${m.t}" width="${X(mu+U)-X(mu-U)}" height="${H-m.t-m.b}" fill="#000" opacity=".08"/>`;
  c.forEach((n,i)=>{const a=lo+i*bw,on=binSel&&binSel[0]===a;
-  s+=`<rect class="hb" data-a="${a}" data-b="${a+bw}" x="${X(a)}" y="${Y(n)}" width="${X(a+bw)-X(a)}" height="${Y(0)-Y(n)}" fill="${on?'#0072b2':'#bdbdbd'}" stroke="#555" stroke-width=".6" style="cursor:pointer"><title>${f1(a)}–${f1(a+bw)} nm: ${n}</title></rect>`});
+  s+=`<rect class="hb" data-a="${a}" data-b="${a+bw}" x="${X(a)}" y="${Y(n)}" width="${X(a+bw)-X(a)}" height="${Y(0)-Y(n)}" fill="${on?'#0072b2':'#bdbdbd'}" stroke="#555" stroke-width=".6" style="cursor:pointer"><title>${hq==='ar'?f2(a)+'–'+f2(a+bw):f1(a)+'–'+f1(a+bw)+' nm'}: ${n}</title></rect>`});
  s+=`<line x1="${X(mu)}" x2="${X(mu)}" y1="${m.t}" y2="${H-m.b}" stroke="#000" stroke-width="1.4"/>`;
  s+=`<line x1="${m.l}" x2="${Wd-m.r}" y1="${H-m.b}" y2="${H-m.b}" stroke="#000"/><line x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${H-m.b}" stroke="#000"/>`;
- for(let t=0;t<=5;t++){const v=lo+t*(hi-lo)/5;s+=`<line x1="${X(v)}" x2="${X(v)}" y1="${H-m.b}" y2="${H-m.b+4}" stroke="#000"/><text x="${X(v)}" y="${H-m.b+16}" text-anchor="middle">${Math.round(v)}</text>`}
- s+=`<text x="${(Wd+m.l)/2}" y="${H-2}" text-anchor="middle">ECD / nm</text><text x="${m.l-7}" y="${m.t+8}" text-anchor="end">${ym}</text><text x="${m.l-7}" y="${H-m.b}" text-anchor="end">0</text>`;
+ for(let t=0;t<=5;t++){const v=lo+t*(hi-lo)/5;s+=`<line x1="${X(v)}" x2="${X(v)}" y1="${H-m.b}" y2="${H-m.b+4}" stroke="#000"/><text x="${X(v)}" y="${H-m.b+16}" text-anchor="middle">${hq==='ar'?f2(v):Math.round(v)}</text>`}
+ s+=`<text x="${(Wd+m.l)/2}" y="${H-2}" text-anchor="middle">${lab[2]}</text><text x="${m.l-7}" y="${m.t+8}" text-anchor="end">${ym}</text><text x="${m.l-7}" y="${H-m.b}" text-anchor="end">0</text>`;
  s+=`<text transform="translate(12 ${(H-m.b+m.t)/2}) rotate(-90)" text-anchor="middle">count</text></svg>`;
  const el=$('hist');el.innerHTML=s;
  el.querySelectorAll('.hb').forEach(r=>r.onclick=()=>{const a=+r.dataset.a,b=+r.dataset.b;

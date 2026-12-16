@@ -205,3 +205,50 @@ def test_regions_and_panels(tmp_path):
     assert (inp["width_px"], inp["height_px_analyzed"], inp["pixel_size_nm"]) == (220, 200, 3.0)
     assert "regions file" in inp["scale_source"]
     assert "touching_ignored_zones" in c["excluded"]
+
+
+def test_shape_classes():
+    import math
+
+    from particert.shape import classify
+
+    s = 50.0
+    ecd = lambda a: 2 * math.sqrt(a / math.pi)  # noqa: E731
+    assert classify(ecd(s * s), s * math.sqrt(2), s) == ("square", classify(ecd(s * s), s * math.sqrt(2), s)[1])
+    assert abs(classify(ecd(s * s), s * math.sqrt(2), s)[1] - s) < 1e-9
+    k, e = classify(ecd(math.sqrt(3) / 4 * s * s), s, s * math.sqrt(3) / 2)
+    assert k == "triangle" and abs(e - s) < 1e-9
+    assert classify(40, 40, 40)[0] == "round"
+    assert classify(30, 100, 20)[0] == "rod"
+
+
+def test_manual_corrections(tmp_path):
+    """Remove / join corrections change the result and are recorded."""
+    import json
+
+    import numpy as np
+    from PIL import Image
+
+    from particert import analyze
+
+    rng = np.random.default_rng(5)
+    yy, xx = np.mgrid[:300, :400]
+    a = np.full((300, 400), 50.0)
+    for i in range(4):
+        for j in range(2):
+            a[(yy - 60 - j * 90) ** 2 + (xx - 60 - i * 90) ** 2 < 225] = 200
+    m = (yy - 240) ** 2 + (xx - 200) ** 2 < 225
+    a[m] = 200
+    a[m & (abs(xx - 200) <= 2)] = 50  # one disc broken in two
+    a += rng.normal(0, 5, a.shape)
+    p = tmp_path / "e.png"
+    Image.fromarray(a.clip(0, 255).astype(np.uint8)).save(p)
+    kw = dict(pixel_size_nm=1, selection_test=False, bootstrap=50)
+    assert analyze(p, **kw).certificate["result"]["n_particles"] == 10
+    reg = tmp_path / "r.json"
+    reg.write_text(json.dumps({"e.png": {"remove": [[60, 60]], "join": [[190, 240, 210, 240]]}}))
+    c = analyze(p, regions_file=str(reg), **kw).certificate
+    assert c["result"]["n_particles"] == 8
+    assert c["excluded"]["removed_by_hand"] == 1
+    assert c["inputs"][0]["region"]["join"] == [[190, 240, 210, 240]]
+    assert abs(c["result"]["mean_ecd_nm"] - 29.8) < 0.5

@@ -140,37 +140,61 @@ class App:
             img = img.resize((2400, max(1, round(h * 2400 / w))), Image.LANCZOS)
         return {"w": w, "h": h, "png": _png_b64(img)}
 
-    def set_region(self, fid: str, crop, exclude, pixel_size_nm=None) -> dict:
-        """Store the analysis region (rectangle or None), ignored zones (list
-        of rectangles; [x0, y0, x1, y1] in pixels) and the image's own pixel
-        size (e.g. from its scale bar) of an image."""
+    def set_region(self, fid: str, body: dict) -> dict:
+        """Update the analysis region of an image with the keys present in
+        body: "crop" (rectangle or None), "exclude" (rectangles), "pixel_size_nm"
+        (the image's own pixel size, e.g. from its scale bar, or None) and the
+        manual corrections "remove" ([x, y] points), "cut" and "join"
+        ([x0, y0, x1, y1] lines). Rectangles [x0, y0, x1, y1] and all
+        coordinates in pixels of the stored image."""
         with self.lock:
             info = self.files.get(fid)
         if not info:
             raise ValueError("unknown image")
+        W, H = info["w"], info["h_full"]
 
         def rect(r):
             if not (isinstance(r, (list, tuple)) and len(r) == 4):
                 raise ValueError("a rectangle is [x0, y0, x1, y1]")
             x0, y0, x1, y1 = (int(round(float(v))) for v in r)
-            x0, x1 = sorted((max(0, x0), min(info["w"], x1)))
-            y0, y1 = sorted((max(0, y0), min(info["h_full"], y1)))
+            x0, x1 = sorted((max(0, x0), min(W, x1)))
+            y0, y1 = sorted((max(0, y0), min(H, y1)))
             if x1 - x0 < 3 or y1 - y0 < 3:
                 raise ValueError("rectangle too small")
             return [x0, y0, x1, y1]
 
-        c = rect(crop) if crop else None
-        if c and (c[2] - c[0] < 16 or c[3] - c[1] < 16):
-            raise ValueError("the analysis region must be at least 16 x 16 pixels")
-        ex = [rect(r) for r in (exclude or [])][:50]
-        px = None
-        if pixel_size_nm not in (None, ""):
-            px = float(pixel_size_nm)
-            if not (px > 0 and px < 1e9):
-                raise ValueError("pixel size must be positive")
-        reg = {"crop": c, "exclude": ex} if (c or ex or px) else None
-        if reg and px:
-            reg["pixel_size_nm"] = px
+        def nums(v, k):
+            if not (isinstance(v, (list, tuple)) and len(v) == k):
+                raise ValueError(f"expected {k} numbers")
+            out = [round(float(x), 1) for x in v]
+            if not all(-1 <= out[m] <= (W if m % 2 == 0 else H) + 1 for m in range(k)):
+                raise ValueError("point outside the image")
+            return out
+
+        reg = dict(info.get("region") or {})
+        if "crop" in body:
+            c = rect(body["crop"]) if body["crop"] else None
+            if c and (c[2] - c[0] < 16 or c[3] - c[1] < 16):
+                raise ValueError("the analysis region must be at least 16 x 16 pixels")
+            reg["crop"] = c
+        if "exclude" in body:
+            reg["exclude"] = [rect(r) for r in (body["exclude"] or [])][:50]
+        if "pixel_size_nm" in body:
+            px = body["pixel_size_nm"]
+            if px in (None, ""):
+                reg.pop("pixel_size_nm", None)
+            else:
+                px = float(px)
+                if not (0 < px < 1e9):
+                    raise ValueError("pixel size must be positive")
+                reg["pixel_size_nm"] = px
+        for key, k in (("remove", 2), ("cut", 4), ("join", 4)):
+            if key in body:
+                reg[key] = [nums(v, k) for v in (body[key] or [])][:500]
+        reg.setdefault("crop", None)
+        reg.setdefault("exclude", [])
+        used = reg["crop"] or reg["exclude"] or reg.get("pixel_size_nm") or any(reg.get(k) for k in ("remove", "cut", "join"))
+        reg = reg if used else None
         with self.lock:
             info["region"] = reg
         return {"id": fid, "region": reg}
@@ -275,7 +299,7 @@ class App:
                           "fragment" if row.get("fragment") == "true" else "excluded")
                     parts[row["label"]] = {"s": st, "ecd": float(row["ecd_nm"])}
                 shutil.rmtree(out, ignore_errors=True)
-                base.update(img=_png_b64(display8(a[:h, :w])), lab=_label_png(labels), w=w, h=h,
+                base.update(img=_png_b64(display8(a[:h, :w])), lab=_label_png(labels), w=w, h=h, off=[x0, y0],
                             parts=parts, px=inp.get("pixel_size_nm"), scale=inp.get("scale_source", ""),
                             notes=inp.get("notes", []))
                 return base
@@ -410,8 +434,8 @@ def _handler(app: App):
                     return
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if u.path == "/api/region":
-                    self._json(200, app.set_region(str(body.get("id", "")), body.get("crop"), body.get("exclude"),
-                                                   body.get("pixel_size_nm")))
+                    self._json(200, app.set_region(str(body.get("id", "")),
+                                                   {k: v for k, v in body.items() if k != "id"}))
                 elif u.path == "/api/panels":
                     self._json(200, app.split_panels(str(body.get("id", ""))))
                 elif u.path == "/api/ping":

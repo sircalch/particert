@@ -245,7 +245,40 @@ labelled by connectivity; label images keep their labels. The splitting of
 touching particles is then the other tool's responsibility (and not in the
 budget), and the spike-in test is skipped.
 
-## 10. Reproducibility
+## 10. Zones, panels and corrections by hand
+
+A JSON file (`--regions`, Python `regions_file=`) gives, per image file
+name, the part to analyse, the zones to ignore, the image's own pixel size
+and manual corrections. All coordinates are pixels of the stored image
+(data bar included):
+
+```json
+{"sample_01.tif": {"crop": [0, 0, 1024, 700],
+                   "exclude": [[800, 600, 1000, 690]],
+                   "pixel_size_nm": 1.95,
+                   "remove": [[312, 140]],
+                   "cut": [[500, 220, 512, 260]],
+                   "join": [[90, 400, 110, 404]]}}
+```
+
+```bash
+particert analyze my_sample/ --regions regions.json --out my_result
+```
+
+* `crop`: only this rectangle is analysed (its edges act as the image
+  border, with the usual border correction).
+* `exclude`: rectangles filled with the surrounding background; objects
+  touching them are dropped and counted in `excluded.touching_ignored_zones`.
+* `remove`: the object under each point is dropped (`excluded.removed_by_hand`).
+* `cut`: a line that separates touching particles.
+* `join`: a line across the pieces of one particle; they are measured as
+  one, with the gap between them filled up to their convex outline.
+
+The app writes this file for you (*Zones…*, *Scale…*, *Split panels* and the
+Remove / Cut / Join tools of the detection preview). The certificate records
+the region of every image. Without a regions file the results are unchanged.
+
+## 11. Reproducibility
 
 `certificate.json` records the SHA-256 of every input image, every parameter,
 the PartiCert version and a `result_hash` over all of them. Running the same

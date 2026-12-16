@@ -55,6 +55,19 @@ along the scale bar in the image and type its length. It removes SEM data
 bars, ignores scale bars and text drawn into the image, and has presets for
 SEM/TEM, high-resolution TEM and fluorescence images.
 
+* **Zones**: draw the part of the image to measure and the zones to ignore
+  (a label, a support film, a damaged area); particles touching an ignored
+  zone are left out and counted.
+* **Figures with several panels** (as in journal figures) are split into
+  one image per panel, each with its own scale bar.
+* **Corrections by hand** on the detection preview: *Remove* an object,
+  *Cut* touching particles apart, *Join* the pieces of one particle. Every
+  correction is recorded in the certificate.
+* **Shape**: the report classifies particles as round, square/cube,
+  triangle, hexagon, rod or irregular, gives the edge length of faceted
+  particles, the aspect ratio and the roundness, and its histogram can show
+  ECD, edge length, Feret diameters or aspect ratio.
+
 ## What it does
 
 1. **Reads the scale from the file**: FEI/Thermo (`PixelWidth`), Zeiss SmartSEM
