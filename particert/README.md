@@ -485,8 +485,9 @@ The DOI above always resolves to the latest version; version 0.1.0 specifically 
 https://doi.org/10.5281/zenodo.25140352, version 0.2.0 is https://doi.org/10.5281/zenodo.25144013,
 version 0.3.0 is https://doi.org/10.5281/zenodo.25216974, version 0.4.0 is
 https://doi.org/10.5281/zenodo.25221065, version 0.5.0 is
-https://doi.org/10.5281/zenodo.25256460 and version 0.5.1 is
-https://doi.org/10.5281/zenodo.25263262.
+https://doi.org/10.5281/zenodo.25256460, version 0.5.1 is
+https://doi.org/10.5281/zenodo.25263262 and version 0.6.0 is
+https://doi.org/10.5281/zenodo.25265357.
 
 ## License
 
