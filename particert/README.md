@@ -63,7 +63,12 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
   one image per panel, each with its own scale bar. A zoomed inset framed
   by a white or black line in a corner of the image is left out (it has its
   own scale), and white or black label boxes holding the panel letter are
-  masked.
+  masked. Letters, numbers and words drawn into the image (data bar, scale
+  bar label, axis labels) are found as lines of text and ignored, so they
+  are never measured as particles. A figure that still holds several panels
+  (white or black gutters across it) is not certified until it is split,
+  and neither is a set of objects that falls in two size groups at least
+  8 times apart (a large particle with specks of dust, for example).
 * **Corrections by hand** on the detection preview of every image (step
   through the images with the arrows): *Add* a particle the
   detection missed (draw a rough circle; PartiCert finds its exact edge),
@@ -110,8 +115,11 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
    the region has a drawn shape: a filled rectangle, thin strokes, or a
    rectangle holding text such as a panel letter); framed insets in a corner
    of the image are ignored like a zone; the certificate notes both.
+   Lines of text in any grey (thin strokes of one flat tone on a flat
+   background, at least three characters in a row) are ignored like a zone
+   too, and objects touching them are left out and counted.
    It removes the instrument databar automatically (from FEI metadata or by detecting
-   the dark band). You can also give the pixel size by hand; if it disagrees with the
+   the dark band, also when rows of text interrupt it). You can also give the pixel size by hand; if it disagrees with the
    metadata, the calibration uncertainty is enlarged.
 2. **Detection, then a local 50 % edge per particle**. Polarity (bright or dark
    particles) is decided from the intensity histogram: the side whose tail reaches

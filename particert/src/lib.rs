@@ -29,6 +29,7 @@ pub mod stats;
 pub mod support;
 #[cfg(test)]
 mod testutil;
+pub mod text;
 pub mod texture;
 
 #[cfg(feature = "python")]

@@ -180,6 +180,10 @@ _REASON = {
                                     "and measured, so the measured particles cannot be shown to represent the sample",
     "too few particles": "fewer than 30 particles were measured, too few for a reliable evaluation of the sampling uncertainty",
     "incomplete uncertainty budget": "at least one component of the uncertainty budget could not be evaluated",
+    "composite figure": "the image is a figure with several panels (white or black gutters across it), which may have "
+                        "different scales, plots or text; each micrograph must be measured on its own",
+    "two size populations": "the measured objects fall in two groups of very different size (for example one large "
+                            "particle with small specks of dust or texture), so one mean describes neither",
 }
 
 

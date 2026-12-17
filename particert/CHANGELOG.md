@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Text is never measured as a particle.** Lines of letters and numbers
+  burned into the image (instrument data bars, scale-bar labels, axis
+  labels and annotations in figures) are found as rows of thin strokes of
+  one flat tone on a flat background and ignored like a zone; objects
+  touching them are left out and counted, and the certificate notes it.
+  Checked on the four validation sets: no text found over the particles
+  (BAM TiO2, expert SEM, nNPipe, BBBC039).
+- **Composite figures are not certified.** An image with white or black
+  gutters running across it holds several panels, which may have different
+  scales: the statement says "NOT CERTIFIED (composite figure)" and asks to
+  split it into panels.
+- **Two size populations are not certified.** If the measured sizes fall
+  in two groups at least 8 times apart, each holding 10-90 % of the summed
+  sizes (one large particle with small specks of dust or texture,
+  particles and debris), one mean describes neither: "NOT CERTIFIED (two
+  size populations)", with a hint to raise the minimum area or select a
+  region. Largest gaps per image in the validation sets: 5.0 (expert SEM),
+  2.7 (BAM, BBBC039); nNPipe up to 10.6 but only from 1-2 objects among
+  about 3000, which the share condition leaves alone.
+- A composite figure that yields no measurable particle now says so in
+  the error, with the hint to split it.
+
+### Fixed
+
+- Dark data bars interrupted by rows of text (JPEG exports) were cut only
+  below the last text row; the whole bar is now removed.
+
 ## 0.9.0 (2026-12-16)
 
 ### New

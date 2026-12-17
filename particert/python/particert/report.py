@@ -299,7 +299,9 @@ const rm=/^NOT CERTIFIED \(([^)]+)\)/.exec(R.statement||'');const reason=rm?rm[1
 const REASON={'size-selective capture':'the image analysis captures particles of some sizes more readily than others (spike-in recovery test), so the measured particles are a biased sample of the population',
  'mostly unresolved aggregates':'most of the detected foreground area lies in aggregates that could not be separated and measured, so the measured particles cannot be shown to represent the sample',
  'too few particles':'fewer than 30 particles were measured, too few for a reliable evaluation of the sampling uncertainty',
- 'incomplete uncertainty budget':'at least one component of the uncertainty budget could not be evaluated'};
+ 'incomplete uncertainty budget':'at least one component of the uncertainty budget could not be evaluated',
+ 'composite figure':'the image is a figure with several panels (white or black gutters across it), which may have different scales, plots or text; each micrograph must be measured on its own',
+ 'two size populations':'the measured objects fall in two groups of very different size (for example one large particle with small specks of dust or texture), so one mean describes neither'};
 const nu=R.effective_degrees_of_freedom,nuTxt=(!nu||nu>1e4)?'more than 10 000':Math.round(nu);
 
 $('rid').textContent='Report '+(D.hash||'').slice(0,12).toUpperCase();

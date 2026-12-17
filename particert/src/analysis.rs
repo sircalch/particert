@@ -25,6 +25,26 @@ pub const MIN_CERTIFIED_PARTICLES: usize = 30;
 /// and no population range. Typical cause: background texture or shading
 /// segmented together with the particles.
 pub const MAX_UNRESOLVED_AREA_FRACTION: f64 = 0.5;
+/// Two size populations: if neighbouring measured sizes (sorted) differ by
+/// this factor or more, the objects fall in two groups (one large particle
+/// with small specks of dust or texture, particles and debris), and one
+/// mean describes neither, provided each group holds a real share (between
+/// MIXED_SIZE_SHARE and 1 - MIXED_SIZE_SHARE) of the summed sizes: one or
+/// two odd objects among thousands do not move the mean. Validation sets
+/// (per image): gaps up to 5.0 (expert SEM), 2.7 (BAM, BBBC039), and up
+/// to 10.6 in nNPipe only from 1-2 objects among ~3000.
+pub const MIXED_SIZE_GAP: f64 = 8.0;
+pub const MIXED_SIZE_SHARE: f64 = 0.1;
+
+/// Largest ratio between neighbouring sorted sizes: (ratio, size below the
+/// gap, size above it, number of objects below it).
+pub(crate) fn size_gap(x: &[f64]) -> Option<(f64, f64, f64, usize)> {
+    let mut v: Vec<f64> = x.iter().copied().filter(|&d| d > 0.0).collect();
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    (1..v.len())
+        .map(|i| (v[i] / v[i - 1], v[i - 1], v[i], i))
+        .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap())
+}
 /// The support-film analysis is tried automatically only on images whose
 /// contrast / noise at the requested smoothing is below this (grainy
 /// support films: amorphous carbon in HRTEM about 3-5).
@@ -168,10 +188,21 @@ fn analyze_once(
     let flat: Vec<f64> = groups.iter().flatten().copied().collect();
     let n = flat.len();
     if n < 2 {
+        let hint = if results.iter().any(|r| r.composite > 0) {
+            "; the image is a composite figure with several panels: split it into panels (app: Split panels; or crop each panel) and measure each micrograph"
+        } else {
+            ""
+        };
         return Err(format!(
-            "only {n} measurable particles found; check polarity, pixel size or min area"
+            "only {n} measurable particles found; check polarity, pixel size or min area{hint}"
         ));
     }
+    let gap = size_gap(&flat).filter(|g| {
+        let total: f64 = flat.iter().sum();
+        let high: f64 = flat.iter().filter(|&&d| d >= g.2).sum();
+        let share = high / total;
+        g.0 >= MIXED_SIZE_GAP && (MIXED_SIZE_SHARE..=1.0 - MIXED_SIZE_SHARE).contains(&share)
+    });
     let nominal_summary = stats::summarize(&flat);
     // Plain mean of the kept particles, then the border-exclusion correction.
     let m_raw = nominal_summary.mean;
@@ -640,6 +671,7 @@ fn analyze_once(
         params["regions_file"] = json!(f.file_name().map(|s| s.to_string_lossy().into_owned()));
     }
     let too_few = n < MIN_CERTIFIED_PARTICLES;
+    let n_composite = results.iter().filter(|r| r.composite > 0).count();
     let unresolved = agg_area_frac > MAX_UNRESOLVED_AREA_FRACTION;
     let selective = !unresolved && sel.as_ref().map(|s| s.selective).unwrap_or(false);
     let u_rest = k_cov
@@ -653,7 +685,18 @@ fn analyze_once(
         let c = s.corrected + border_delta;
         (m.min(c) - u_rest, m.max(c) + u_rest)
     });
-    let statement = if unresolved {
+    let statement = if n_composite > 0 {
+        format!(
+            "NOT CERTIFIED (composite figure). Mean ECD of the measured objects = {:.2} nm; {n_composite} image(s) hold several panels separated by white or black gutters, which may have different scales, plots or text; split them into panels and measure each micrograph on its own; N = {n} particles in {n_img} image(s)",
+            m
+        )
+    } else if let Some((ratio, lo, hi, below)) = gap {
+        format!(
+            "NOT CERTIFIED (two size populations). Mean ECD of the measured objects = {:.2} nm; {below} object(s) up to {lo:.2} nm and {} from {hi:.2} nm, {ratio:.0} times larger (for example one large particle with small specks of dust or texture), so one mean describes neither; raise the minimum area, or select a region, so that only the particles of interest are measured; N = {n} particles in {n_img} image(s)",
+            m,
+            n - below
+        )
+    } else if unresolved {
         format!(
             "NOT CERTIFIED (mostly unresolved aggregates). Mean ECD of the measured particles = {:.2} nm; {:.0} % of the detected foreground area lies in aggregates that could not be measured, so no interval is claimed for the population; N = {n} particles in {n_img} image(s)",
             m,
@@ -681,7 +724,12 @@ fn analyze_once(
             m, big_u, k_cov
         )
     };
-    let certified = !unresolved && !selective && !too_few && incomplete.is_empty();
+    let certified = n_composite == 0
+        && gap.is_none()
+        && !unresolved
+        && !selective
+        && !too_few
+        && incomplete.is_empty();
     let mut core = json!({
         "tool": "PartiCert", "version": VERSION, "schema_version": CERTIFICATE_SCHEMA_VERSION,
         "measurand": format!(
@@ -941,6 +989,21 @@ impl Analysis {
                 .map_err(|e| e.to_string())?;
         }
         w("summary.txt", &self.summary)
+    }
+}
+
+#[cfg(test)]
+mod gap_tests {
+    use super::*;
+
+    #[test]
+    fn size_gap_separates_two_populations() {
+        let mut x: Vec<f64> = (0..30).map(|i| 5.0 + 0.4 * i as f64).collect();
+        x.push(850.0);
+        let (r, lo, hi, below) = size_gap(&x).unwrap();
+        assert!(r > MIXED_SIZE_GAP && below == 30 && hi == 850.0 && lo < 18.0);
+        let y: Vec<f64> = (0..40).map(|i| 20.0 * 1.05f64.powi(i)).collect();
+        assert!(size_gap(&y).unwrap().0 < 1.1);
     }
 }
 

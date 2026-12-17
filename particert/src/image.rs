@@ -38,6 +38,8 @@ pub(crate) struct ImageResult {
     pub(crate) n_ignored: usize,
     /// Objects the user removed by hand.
     pub(crate) n_removed: usize,
+    /// Panel gutters found (composite figure): the image is not certified.
+    pub(crate) composite: usize,
     /// Smoothing actually used (auto_sigma may raise it).
     pub(crate) sigma_used: f32,
     /// Contrast / noise of the image at the requested smoothing.
@@ -342,7 +344,23 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             region = Some(j);
         }
     }
+    let mut composite = 0;
     if !loaded.afm_height && p.masks_dir.is_none() {
+        composite = crate::annotations::composite_gutters(&loaded.image);
+        if composite > 0 {
+            loaded.notes.push(format!(
+                "composite figure: {composite} white or black gutter(s) run across the image, so it holds several panels that may have different scales; split it into panels (app: Split panels; or crop each panel) before measuring"
+            ));
+        }
+        if let Some((zone, lines)) = crate::text::find_text(&mut loaded.image) {
+            ignored = Some(match ignored.take() {
+                Some(m) => m.iter().zip(&zone).map(|(a, b)| *a || *b).collect(),
+                None => zone,
+            });
+            loaded.notes.push(format!(
+                "text in the image ignored: {lines} line(s) of letters or numbers (data bar, labels); objects touching them are left out"
+            ));
+        }
         if let Some((zone, note)) = crate::annotations::find_insets(&loaded.image) {
             ignored = Some(match ignored.take() {
                 Some(m) => m.iter().zip(&zone).map(|(a, b)| *a || *b).collect(),
@@ -767,6 +785,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         n_texture,
         n_ignored,
         n_removed,
+        composite,
         sigma_used,
         snr0: snr_req,
         region,

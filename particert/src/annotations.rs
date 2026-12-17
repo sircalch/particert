@@ -57,6 +57,15 @@ const BOX_FILL: f64 = 0.97;
 const BOX_MIN_SIDE: usize = 10;
 const BOX_MIN_TEXT: f64 = 0.02;
 const BOX_MAX_FRACTION: f64 = 0.03;
+/// Composite-figure gutters: flat within this fraction of the range, mean
+/// within GUTTER_EXT of the white or black extreme, at least GUTTER_SIDE of
+/// the image on each side; the extreme grey covers at most
+/// GUTTER_MAX_EXTREME of the image (true figures: 4-36 %; fluorescence and
+/// dark SEM frames with empty rows: 72-97 %).
+const GUTTER_FLAT: f32 = 0.015;
+const GUTTER_EXT: f32 = 0.03;
+const GUTTER_SIDE: f64 = 0.15;
+const GUTTER_MAX_EXTREME: f64 = 0.5;
 /// Framed inset: its rectangle covers this fraction of the image.
 const INSET_MIN: f64 = 0.04;
 const INSET_MAX: f64 = 0.5;
@@ -262,8 +271,87 @@ pub fn find_insets(img: &GrayImage) -> Option<(Vec<bool>, String)> {
     ))
 }
 
+/// Panel gutters of a composite figure: full-width rows or full-height
+/// columns (at least 2 px) that are flat (spread within GUTTER_FLAT of the
+/// range) and at the white or black extreme, with at least 15 % of the
+/// image on each side. Images whose extreme grey covers most of the frame
+/// (fluorescence on black, dark SEM backgrounds) never count: there an
+/// empty row is background, not a gutter. Returns the number of gutters.
+pub fn composite_gutters(img: &GrayImage) -> usize {
+    let (w, h) = (img.w, img.h);
+    if w < 32 || h < 32 {
+        return 0;
+    }
+    let (lo, hi) = img
+        .data
+        .iter()
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| {
+            (a.min(v), b.max(v))
+        });
+    let r = hi - lo;
+    if !(r > 0.0) {
+        return 0;
+    }
+    let frac_at = |ext: f32| {
+        img.data
+            .iter()
+            .filter(|&&v| (v - ext).abs() <= TOL * r)
+            .count() as f64
+            / (w * h) as f64
+    };
+    let (f_lo, f_hi) = (frac_at(lo), frac_at(hi));
+    let mut count = 0;
+    for rows in [true, false] {
+        let n = if rows { h } else { w };
+        let m = if rows { w } else { h };
+        let flag: Vec<Option<bool>> = (0..n)
+            .map(|i| {
+                let (mut a, mut b, mut s) = (f32::INFINITY, f32::NEG_INFINITY, 0f64);
+                for j in 0..m {
+                    let v = if rows {
+                        img.data[i * w + j]
+                    } else {
+                        img.data[j * w + i]
+                    };
+                    a = a.min(v);
+                    b = b.max(v);
+                    s += v as f64;
+                }
+                let mean = (s / m as f64) as f32;
+                if b - a > GUTTER_FLAT * r {
+                    None
+                } else if (mean - hi).abs() <= GUTTER_EXT * r {
+                    Some(true)
+                } else if (mean - lo).abs() <= GUTTER_EXT * r {
+                    Some(false)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let mut i = 0;
+        while i < n {
+            let Some(white) = flag[i] else {
+                i += 1;
+                continue;
+            };
+            let mut j = i;
+            while j < n && flag[j] == Some(white) {
+                j += 1;
+            }
+            let side = (GUTTER_SIDE * n as f64) as usize;
+            let rare = if white { f_hi } else { f_lo } <= GUTTER_MAX_EXTREME;
+            if j - i >= 2 && i >= side && n - j >= side && rare {
+                count += 1;
+            }
+            i = j;
+        }
+    }
+    count
+}
+
 /// 8-connected components of `m`, as lists of pixel indices.
-fn components(m: &[bool], w: usize, h: usize) -> Vec<Vec<usize>> {
+pub(crate) fn components(m: &[bool], w: usize, h: usize) -> Vec<Vec<usize>> {
     let mut seen = vec![false; m.len()];
     let mut out = Vec::new();
     let mut stack = Vec::new();
@@ -402,7 +490,7 @@ fn label_box(comp: &[usize], w: usize, n: usize) -> Option<Vec<usize>> {
     )
 }
 
-fn bbox(comp: &[usize], w: usize) -> (usize, usize, usize, usize) {
+pub(crate) fn bbox(comp: &[usize], w: usize) -> (usize, usize, usize, usize) {
     comp.iter()
         .fold((usize::MAX, usize::MAX, 0, 0), |(x0, y0, x1, y1), &i| {
             let (x, y) = (i % w, i / w);
@@ -606,5 +694,36 @@ mod tests {
         assert!(note.contains("1 framed inset"), "{note}");
         assert!(zone[10 * w + 190] && zone[w - 1]);
         assert!(!zone[100 * w + 40] && !zone[100 * w + 150]);
+    }
+
+    /// Two micrographs side by side with a white gutter: one gutter. The
+    /// single micrograph, and a mostly black frame with an empty black row
+    /// (fluorescence), have none.
+    #[test]
+    fn composite_gutters_found_only_in_figures() {
+        let g = scene();
+        assert_eq!(composite_gutters(&g), 0);
+        let (w, h) = (g.w * 2 + 6, g.h);
+        let mut data = vec![255f32; w * h];
+        for y in 0..h {
+            for x in 0..g.w {
+                data[y * w + x] = g.data[y * g.w + x];
+                data[y * w + x + g.w + 6] = g.data[y * g.w + x];
+            }
+        }
+        assert_eq!(composite_gutters(&GrayImage { w, h, data }), 1);
+        let (w, h) = (200, 150);
+        let mut data = vec![0f32; w * h];
+        for y in 0..h {
+            if (60..70).contains(&y) {
+                continue;
+            }
+            for x in 0..w {
+                if (x / 20 + y / 20) % 5 == 0 {
+                    data[y * w + x] = 200.0;
+                }
+            }
+        }
+        assert_eq!(composite_gutters(&GrayImage { w, h, data }), 0);
     }
 }

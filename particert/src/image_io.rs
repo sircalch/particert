@@ -556,8 +556,38 @@ fn finish(
         let dark_row = |y: usize| at(y, v0);
         // Allow a few non-dark rows below the bar (some instruments add them).
         let skip = (0..h).rev().take(4).take_while(|&y| !dark_row(y)).count();
+        // Rows of text inside the bar are dark only in part: a run of up to
+        // 24 such rows (at least 30 % dark) is kept if dark rows lie above it.
+        let part_dark = |y: usize| {
+            let r = &gray[y * w..(y + 1) * w];
+            let tol = if v0 == mn {
+                2.0
+            } else {
+                2.0f32.max(0.01 * (mx - mn))
+            };
+            r.iter().filter(|&&v| (v - v0).abs() <= tol).count() as f64 >= 0.3 * w as f64
+        };
         if skip < 4 {
-            let k = (0..h - skip).rev().take_while(|&y| dark_row(y)).count();
+            let mut k = 0;
+            let top = h - skip;
+            let mut y = top;
+            while y > 0 {
+                if dark_row(y - 1) {
+                    y -= 1;
+                    k = top - y;
+                    continue;
+                }
+                let gap = (0..y)
+                    .rev()
+                    .take(25)
+                    .take_while(|&t| part_dark(t) && !dark_row(t))
+                    .count();
+                if k > 0 && gap <= 24 && y > gap && dark_row(y - gap - 1) {
+                    y -= gap;
+                    continue;
+                }
+                break;
+            }
             if k >= 8 && k + skip <= h / 4 {
                 rows = h - skip - k;
                 notes.push(format!(
