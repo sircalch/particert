@@ -12,9 +12,12 @@
 //! (3) it steps straight to the background: a few pixels away the image is
 //!     far from the extreme value (a saturated object is surrounded by its
 //!     own bright shoulder), and
-//! (4) a scale bar is among the regions: a long, filled rectangle. Without
-//!     one nothing is masked (thin clipped gaps between dense particles look
-//!     like strokes).
+//! (4) a scale bar is among the regions: a long, filled rectangle, or a
+//!     label box: a rectangle at the extreme value holding text (dark
+//!     strokes fully inside it), such as the panel letters of journal
+//!     figures. Without one nothing is masked (thin clipped gaps between
+//!     dense particles look like strokes). A label box is masked whole,
+//!     its text included.
 //!
 //! The regions found, widened by two pixels (antialiasing, JPEG ringing),
 //! are filled with the median of the pixels around them.
@@ -46,6 +49,17 @@ const RING: i64 = 3;
 /// and this many times longer than thick.
 const BAR_MIN_LEN: usize = 20;
 const BAR_ASPECT: usize = 4;
+/// Label box: once the text inside is filled, at least this fraction of its
+/// bounding box; each side at least BOX_MIN_SIDE px; the text (holes) at
+/// least BOX_MIN_TEXT of the box; the box at most BOX_MAX_FRACTION of the
+/// image.
+const BOX_FILL: f64 = 0.97;
+const BOX_MIN_SIDE: usize = 10;
+const BOX_MIN_TEXT: f64 = 0.02;
+const BOX_MAX_FRACTION: f64 = 0.03;
+/// Framed inset: its rectangle covers this fraction of the image.
+const INSET_MIN: f64 = 0.04;
+const INSET_MAX: f64 = 0.5;
 
 /// Mask annotations in place. Returns a note describing what was masked, or
 /// None if nothing was found.
@@ -83,19 +97,30 @@ pub fn mask_annotations(img: &mut GrayImage) -> Option<String> {
                 d > TOL * range && d <= BAND * range
             })
             .count();
-        if c_band as f64 > MAX_BAND_RATIO * c_at as f64 {
-            continue;
-        }
-        let cands: Vec<Vec<usize>> = components(&at, w, h)
+        // Many pixels just below the extreme value (saturated particles):
+        // only the unmistakable shapes, label boxes and scale bars, are
+        // masked; text strokes are left alone.
+        let crowded = c_band as f64 > MAX_BAND_RATIO * c_at as f64;
+        let steps = |c: &[usize]| {
+            ring_median(&img.data, &at, c, w, h).is_some_and(|m| dist(m) > STEP * range)
+        };
+        let comps = components(&at, w, h);
+        // Label boxes (text inside), masked whole.
+        let boxes: Vec<Vec<usize>> = comps
+            .iter()
+            .filter_map(|c| label_box(c, w, n))
+            .filter(|b| steps(b))
+            .collect();
+        let mut cands: Vec<Vec<usize>> = comps
             .into_iter()
             .filter(|c| c.len() >= 6 && drawn_shape(c, w))
-            .filter(|c| {
-                ring_median(&img.data, &at, c, w, h).is_some_and(|m| dist(m) > STEP * range)
-            })
+            .filter(|c| !crowded || is_bar(c, w))
+            .filter(|c| steps(c))
             .collect();
-        if !cands.iter().any(|c| is_bar(c, w)) {
+        if !cands.iter().any(|c| is_bar(c, w)) && boxes.is_empty() {
             continue;
         }
+        cands.extend(boxes);
         let n_regions = cands.len();
         for c in &cands {
             for &i in c {
@@ -140,6 +165,100 @@ pub fn mask_annotations(img: &mut GrayImage) -> Option<String> {
     Some(format!(
         "burned-in annotations masked (scale bar, text or label box drawn at the extreme grey value): {}, {n_masked} pixels",
         found.join(", ")
+    ))
+}
+
+/// Inset frames: a thin white or black line drawn along the two inner sides
+/// of a rectangle that sits in a corner of the image (a zoomed inset, as in
+/// journal figures, at its own scale). Returns the zone to ignore (the
+/// rectangle, widened by a few pixels) and a note.
+pub fn find_insets(img: &GrayImage) -> Option<(Vec<bool>, String)> {
+    let (w, h) = (img.w, img.h);
+    let n = w * h;
+    let (mn, mx) = img
+        .data
+        .iter()
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| {
+            (a.min(v), b.max(v))
+        });
+    let range = mx - mn;
+    if n == 0 || !(range > 0.0) {
+        return None;
+    }
+    let mut zone = vec![false; n];
+    let mut count = 0;
+    for bright in [true, false] {
+        let ext = if bright { mx } else { mn };
+        let at: Vec<bool> = img
+            .data
+            .iter()
+            .map(|&v| (v - ext).abs() <= TOL * range)
+            .collect();
+        for c in components(&at, w, h) {
+            let (x0, y0, x1, y1) = bbox(&c, w);
+            let (bw, bh) = (x1 - x0 + 1, y1 - y0 + 1);
+            let area = bw * bh;
+            // In a corner, allowing a narrow margin (figure frames).
+            let (mx, my) = ((w / 100).max(5), (h / 100).max(5));
+            let (left, top) = (x0 <= mx, y0 <= my);
+            let corner_x = left || x1 + mx >= w - 1;
+            let corner_y = top || y1 + my >= h - 1;
+            if !(corner_x && corner_y)
+                || (area as f64) < INSET_MIN * n as f64
+                || (area as f64) > INSET_MAX * n as f64
+                || c.len() as f64 > 0.2 * area as f64
+            {
+                continue;
+            }
+            // The inner sides: the column and row away from the image border.
+            let xi = if left { x1 } else { x0 };
+            let yi = if top { y1 } else { y0 };
+            let near = |a: usize, b: usize| a.abs_diff(b) <= 3;
+            let on_col = c
+                .iter()
+                .filter(|&&i| near(i % w, xi))
+                .map(|&i| i / w)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len();
+            let on_row = c
+                .iter()
+                .filter(|&&i| near(i / w, yi))
+                .map(|&i| i % w)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len();
+            if (on_col as f64) < 0.8 * bh as f64 || (on_row as f64) < 0.8 * bw as f64 {
+                continue;
+            }
+            count += 1;
+            let pad = GROW + 2;
+            // From the image border to the frame, margin included.
+            let (zx0, zx1) = if left {
+                (0, x1 + pad)
+            } else {
+                (x0.saturating_sub(pad), w - 1)
+            };
+            let (zy0, zy1) = if top {
+                (0, y1 + pad)
+            } else {
+                (y0.saturating_sub(pad), h - 1)
+            };
+            for y in zy0..=zy1.min(h - 1) {
+                for x in zx0..=zx1.min(w - 1) {
+                    zone[y * w + x] = true;
+                }
+            }
+        }
+    }
+    if count == 0 {
+        return None;
+    }
+    let px = zone.iter().filter(|&&b| b).count();
+    Some((
+        zone,
+        format!(
+            "{count} framed inset(s) in an image corner ignored ({:.0} % of the image): zoomed views have their own scale",
+            100.0 * px as f64 / n as f64
+        ),
     ))
 }
 
@@ -221,6 +340,66 @@ fn is_bar(comp: &[usize], w: usize) -> bool {
     comp.len() as f64 >= RECT_FILL * (bw * bh) as f64
         && long >= BAR_MIN_LEN.max(w * 3 / 100)
         && long >= BAR_ASPECT * short
+}
+
+/// A label box: a rectangle at the extreme value with text inside (holes not
+/// connected to the outside of its bounding box). Returns the box with its
+/// text filled in.
+fn label_box(comp: &[usize], w: usize, n: usize) -> Option<Vec<usize>> {
+    let (x0, y0, x1, y1) = bbox(comp, w);
+    let (bw, bh) = (x1 - x0 + 1, y1 - y0 + 1);
+    let area = bw * bh;
+    if bw.min(bh) < BOX_MIN_SIDE || area as f64 > BOX_MAX_FRACTION * n as f64 {
+        return None;
+    }
+    let mut on = vec![false; area];
+    for &i in comp {
+        on[(i / w - y0) * bw + (i % w - x0)] = true;
+    }
+    // Outside: flood from the bounding-box border through non-box pixels.
+    let mut out = vec![false; area];
+    let mut stack: Vec<usize> = (0..area)
+        .filter(|&k| {
+            let (x, y) = (k % bw, k / bw);
+            (x == 0 || y == 0 || x == bw - 1 || y == bh - 1) && !on[k]
+        })
+        .collect();
+    for &k in &stack {
+        out[k] = true;
+    }
+    while let Some(k) = stack.pop() {
+        let (x, y) = (k % bw, k / bw);
+        let mut push = |xx: usize, yy: usize| {
+            let j = yy * bw + xx;
+            if !on[j] && !out[j] {
+                out[j] = true;
+                stack.push(j);
+            }
+        };
+        if x > 0 {
+            push(x - 1, y);
+        }
+        if x + 1 < bw {
+            push(x + 1, y);
+        }
+        if y > 0 {
+            push(x, y - 1);
+        }
+        if y + 1 < bh {
+            push(x, y + 1);
+        }
+    }
+    let holes = (0..area).filter(|&k| !on[k] && !out[k]).count();
+    let filled = comp.len() + holes;
+    if (filled as f64) < BOX_FILL * area as f64 || (holes as f64) < BOX_MIN_TEXT * area as f64 {
+        return None;
+    }
+    Some(
+        (0..area)
+            .filter(|&k| !out[k])
+            .map(|k| (y0 + k / bw) * w + x0 + k % bw)
+            .collect(),
+    )
 }
 
 fn bbox(comp: &[usize], w: usize) -> (usize, usize, usize, usize) {
@@ -361,5 +540,71 @@ mod tests {
         let before = g.data.clone();
         assert!(mask_annotations(&mut g).is_none());
         assert_eq!(g.data, before);
+    }
+
+    /// A white panel-label box with a dark letter inside, no scale bar:
+    /// masked whole, letter included; the particles stay.
+    #[test]
+    fn masks_a_label_box_with_text() {
+        let mut g = scene();
+        let w = g.w;
+        for y in 100..124 {
+            for x in 160..190 {
+                g.data[y * w + x] = 255.0;
+            }
+        }
+        // Letter "I" (dark) inside the box.
+        for y in 105..119 {
+            for x in 173..177 {
+                g.data[y * w + x] = 0.0;
+            }
+        }
+        let peak = g.data[40 * w + 40];
+        let note = mask_annotations(&mut g).expect("label box found");
+        assert!(note.contains("white"), "{note}");
+        for y in 100..124 {
+            for x in 160..190 {
+                let v = g.data[y * w + x];
+                assert!((50.0..100.0).contains(&v), "box pixel {x},{y} = {v}");
+            }
+        }
+        assert_eq!(g.data[40 * w + 40], peak, "particle untouched");
+    }
+
+    /// A white box without text inside is not a label box (no scale bar
+    /// either): nothing masked.
+    #[test]
+    fn plain_white_square_is_not_a_label_box() {
+        let mut g = scene();
+        let w = g.w;
+        for y in 100..124 {
+            for x in 160..190 {
+                g.data[y * w + x] = 255.0;
+            }
+        }
+        assert!(mask_annotations(&mut g).is_none());
+    }
+
+    /// A white frame along the inner sides of a corner inset is found and
+    /// its rectangle ignored; a lone bright particle is not an inset.
+    #[test]
+    fn finds_a_framed_corner_inset() {
+        let mut g = scene();
+        let w = g.w;
+        assert!(find_insets(&g).is_none());
+        for y in 2..=60 {
+            for x in 118..=121 {
+                g.data[y * w + x] = 255.0;
+            }
+        }
+        for x in 118..w {
+            for y in 58..=61 {
+                g.data[y * w + x] = 255.0;
+            }
+        }
+        let (zone, note) = find_insets(&g).expect("inset found");
+        assert!(note.contains("1 framed inset"), "{note}");
+        assert!(zone[10 * w + 190] && zone[w - 1]);
+        assert!(!zone[100 * w + 40] && !zone[100 * w + 150]);
     }
 }

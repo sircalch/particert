@@ -286,7 +286,8 @@ particert analyze my_sample/ --regions regions.json --out my_result
   one, with the gap between them filled up to their convex outline.
 
 The app writes this file for you (*Zones…*, *Scale…*, *Split panels* and the
-Remove / Cut / Join tools of the detection preview). The certificate records
+Remove / Cut / Join tools of the detection preview, on any of the images:
+the arrows of the preview go from one image to the next). The certificate records
 the region of every image. Without a regions file the results are unchanged.
 
 ## 11. AFM height images

@@ -218,7 +218,7 @@ kh_sem:'Standard settings for SEM and conventional TEM.',kh_hrtem:'Stronger smoo
 px_file:'Read from the file: {v} nm/px. Leave empty to use it, or type a value to replace it.',px_mixed:'Read from the files where available. Images without a stored scale need a value here.',px_none:'Not stored in the file: press <b>Measure the scale bar</b>, or type the pixel size if you know it.',px_fluo_none:'Not stored in the file. Leave empty to measure in pixels.',
 uploading:'Loading {n}…',up_fail:'Could not load {n}: {e}',no_scale:'no scale in file',use_img:'Use this image',
 busy_prev:'Detecting particles in the first image…',busy_run:'Measuring and evaluating the uncertainty…',busy_t:'{s} s · large TEM images can take a minute',
-p_title:'Preview: {n}',p_note:'Fast check on the first selected image only (no uncertainty). Point at an object to see its size.',p_n:'measured particles',p_mean:'mean diameter',p_px:'pixel size',p_scale:'scale from',
+p_title:'Preview: {n}',p_of:'image {i} of {n}',p_prev:'Previous image',p_next:'Next image',p_note:'Fast check of one image (no uncertainty); go to the other images with the arrows. Point at an object to see its size; corrections are kept for each image.',p_n:'measured particles',p_mean:'mean diameter',p_px:'pixel size',p_scale:'scale from',
 k_inc:'measured',k_agg:'aggregate, not separated',k_bor:'cut by the border',k_fra:'fragment',k_exc:'too small or rejected',outl:'outlines',
 obj:'Object {l} ({s}): diameter {d}',r_cert:'Certified result',r_big:'mean diameter {m} ± {u} {un}',r_k:'expanded uncertainty with coverage factor k = {k} (about 95 % coverage); equivalent circular diameter',full:'full size',r_not:'Not certified',r_n:'{n} particles in {i} image(s) · {s} s',r_range:'The population mean lies between {a} and {b} nm.',
 dl_pdf:'Certificate (PDF)',dl_html:'Report (HTML)',dl_csv:'Particles (CSV)',dl_json:'Certificate (JSON)',dl_zip:'Everything (ZIP)',need_px:'Some images have no stored scale: type the pixel size, or untick those images.',quit_done:'PartiCert has stopped. You can close this tab.',warn:'Remarks',
@@ -235,7 +235,7 @@ kh_sem:'Ajustes estándar para MEB y MET convencional.',kh_hrtem:'Suavizado mayo
 px_file:'Leído del archivo: {v} nm/px. Déjalo vacío para usarlo o escribe un valor para reemplazarlo.',px_mixed:'Se lee de los archivos que lo tienen. Las imágenes sin escala guardada necesitan un valor aquí.',px_none:'El archivo no la guarda: pulsa <b>Medir la barra de escala</b> o escribe el tamaño de píxel si lo conoces.',px_fluo_none:'El archivo no la guarda. Déjalo vacío para medir en píxeles.',
 uploading:'Cargando {n}…',up_fail:'No se pudo cargar {n}: {e}',no_scale:'sin escala en el archivo',use_img:'Usar esta imagen',
 busy_prev:'Detectando partículas en la primera imagen…',busy_run:'Midiendo y evaluando la incertidumbre…',busy_t:'{s} s · las imágenes MET grandes pueden tardar un minuto',
-p_title:'Vista previa: {n}',p_note:'Revisión rápida solo de la primera imagen seleccionada (sin incertidumbre). Apunta a un objeto para ver su tamaño.',p_n:'partículas medidas',p_mean:'diámetro medio',p_px:'tamaño de píxel',p_scale:'escala tomada de',
+p_title:'Vista previa: {n}',p_of:'imagen {i} de {n}',p_prev:'Imagen anterior',p_next:'Imagen siguiente',p_note:'Revisión rápida de una imagen (sin incertidumbre); pasa a las demás con las flechas. Apunta a un objeto para ver su tamaño; las correcciones se guardan para cada imagen.',p_n:'partículas medidas',p_mean:'diámetro medio',p_px:'tamaño de píxel',p_scale:'escala tomada de',
 k_inc:'medida',k_agg:'agregado, sin separar',k_bor:'cortada por el borde',k_fra:'fragmento',k_exc:'muy pequeño o rechazado',outl:'contornos',
 obj:'Objeto {l} ({s}): diámetro {d}',r_cert:'Resultado certificado',r_big:'diámetro medio {m} ± {u} {un}',r_k:'incertidumbre expandida con factor de cobertura k = {k} (cobertura de aprox. 95 %); diámetro circular equivalente',full:'tamaño real',r_not:'No certificado',r_n:'{n} partículas en {i} imagen(es) · {s} s',r_range:'La media de la población está entre {a} y {b} nm.',
 dl_pdf:'Certificado (PDF)',dl_html:'Informe (HTML)',dl_csv:'Partículas (CSV)',dl_json:'Certificado (JSON)',dl_zip:'Todo (ZIP)',need_px:'Algunas imágenes no tienen escala guardada: escribe el tamaño de píxel o desmarca esas imágenes.',quit_done:'PartiCert se detuvo. Puedes cerrar esta pestaña.',warn:'Observaciones',
@@ -449,7 +449,9 @@ async function showPreview(j,f){const name=f.name,off=j.off||[0,0];
  const u=unit();
  last={render(){
   const n=Object.values(j.parts).filter(p=>p.s==='included').length;
-  $('out').innerHTML=`<div class="card"><h3 style="margin:0 0 4px">${esc(t('p_title',{n:name}))}</h3><div class="hint" style="margin-bottom:10px">${esc(t('p_note'))}</div>
+  const us=used(),ui=us.findIndex(x=>x.id===f.id);
+  const nav=us.length>1?`<span class="pvnav" style="float:right;font-size:13px;font-weight:400"><button class="btn" id="pvp" style="padding:2px 10px" title="${esc(t('p_prev'))}" aria-label="${esc(t('p_prev'))}">◀</button> ${esc(t('p_of',{i:ui+1,n:us.length}))} <button class="btn" id="pvn" style="padding:2px 10px" title="${esc(t('p_next'))}" aria-label="${esc(t('p_next'))}">▶</button></span>`:'';
+  $('out').innerHTML=`<div class="card"><h3 style="margin:0 0 4px">${nav}${esc(t('p_title',{n:name}))}</h3><div class="hint" style="margin-bottom:10px">${esc(t('p_note'))}</div>
   <div class="stats"><div><span>${esc(t('p_n'))}</span><b>${n}</b></div><div><span>${esc(t('p_mean'))}</span><b>${j.mean!=null?(+j.mean).toFixed(1)+' '+u:'–'}</b></div>
   <div><span>${esc(t('p_px'))}</span><b>${j.px?(+j.px).toPrecision(4)+' nm':'–'}</b></div><div><span>${esc(t('p_scale'))}</span><b style="font-size:14px">${esc(scaleTxt(j.scale))}</b></div></div>
   <div class="sbrow edbar"><span class="seg" id="edm">${['look','add','remove','cut','join'].map(m=>`<button data-m="${m}" class="${m===edMode?'on':''}">${esc(t('ed_'+m))}</button>`).join('')}</span>
@@ -486,6 +488,7 @@ async function showPreview(j,f){const name=f.name,off=j.off||[0,0];
   let drag=null;
   const pt=ev=>{const r=cv.getBoundingClientRect();return[(ev.clientX-r.left)*j.w/r.width,(ev.clientY-r.top)*j.h/r.height]};
   cv.style.cursor=edMode==='look'?'':'crosshair';
+  if(us.length>1){const mv=d=>{pvIdx=((ui<0?0:ui)+d+us.length)%us.length;go(true)};$('pvp').onclick=()=>mv(-1);$('pvn').onclick=()=>mv(1)}
   document.querySelectorAll('#edm button').forEach(b=>b.onclick=()=>{edMode=b.dataset.m;last.render()});
   $('edundo').onclick=()=>{const e=edOf(f),h=f.edHist||[];let k=h.pop();
    if(!k||!e[k].length)k=['join','cut','remove','add'].find(q=>e[q].length);if(!k)return;e[k]=e[k].slice(0,-1);edSave(f,e)};
@@ -519,13 +522,16 @@ function showResult(j){const q='?t='+encodeURIComponent(TOKEN),b=`/run/${j.run}/
    <iframe src="${b}report.html${q}" title="report"></iframe>`}};
  $('empty').style.display='none';last.render()}
 
+// The image shown in the preview (corrections can be made on every image).
+let pvIdx=0;
 async function go(preview){const u=used();if(!u.length)return;
+ if(pvIdx>=u.length)pvIdx=0;const pf=u[pvIdx];
  const fp=filePx(),pxv=+$('px').value>0;
  if(!pxv&&fp.some&&!fp.all){toast(t('need_px'),8000);$('px').focus();return}
  const p=params();if(!pxv&&!fp.all&&kind!=='fluo')toast(t('nopx_warn'));
  busy(true,preview?t('busy_prev'):t('busy_run'));
- try{const j=await api('/api/run',{ids:u.map(f=>f.id),params:p,preview,title:$('title').value});
-  if(preview)await showPreview(j,u[0]);else showResult(j)}
+ try{const j=await api('/api/run',{ids:preview?[pf.id]:u.map(f=>f.id),params:p,preview,title:$('title').value});
+  if(preview)await showPreview(j,pf);else showResult(j)}
  catch(e){toast(trErr(e.message),9000)}finally{busy(false)}}
 $('bprev').onclick=()=>go(true);$('brun').onclick=()=>go(false);
 $('quit').onclick=async()=>{try{await api('/api/quit',{})}catch(e){}document.body.innerHTML=`<div class="empty"><h3>${esc(t('quit_done'))}</h3></div>`};

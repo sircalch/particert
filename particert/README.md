@@ -60,8 +60,12 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
   (a label, a support film, a damaged area); particles touching an ignored
   zone are left out and counted.
 * **Figures with several panels** (as in journal figures) are split into
-  one image per panel, each with its own scale bar.
-* **Corrections by hand** on the detection preview: *Add* a particle the
+  one image per panel, each with its own scale bar. A zoomed inset framed
+  by a white or black line in a corner of the image is left out (it has its
+  own scale), and white or black label boxes holding the panel letter are
+  masked.
+* **Corrections by hand** on the detection preview of every image (step
+  through the images with the arrows): *Add* a particle the
   detection missed (draw a rough circle; PartiCert finds its exact edge),
   *Remove* an object, *Cut* touching particles apart, *Join* the pieces of
   one particle. Every correction is recorded in the certificate.
@@ -103,8 +107,9 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
    move edges, so use TIFF when the microscope can save it. Scale bars, text and
    label boxes drawn into the image at pure white or black are found and masked
    (only when that grey value stands apart from the image's own intensities and
-   the region has a drawn shape: a filled rectangle or thin strokes); the
-   certificate notes it.
+   the region has a drawn shape: a filled rectangle, thin strokes, or a
+   rectangle holding text such as a panel letter); framed insets in a corner
+   of the image are ignored like a zone; the certificate notes both.
    It removes the instrument databar automatically (from FEI metadata or by detecting
    the dark band). You can also give the pixel size by hand; if it disagrees with the
    metadata, the calibration uncertainty is enlarged.

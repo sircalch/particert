@@ -731,6 +731,9 @@ fn analyze_once(
                        "particles_not_blur_corrected": bl.n_uncorrected},
         "warnings": warnings,
     });
+    if n_ignored > 0 {
+        core["excluded"]["touching_ignored_zones"] = json!(n_ignored);
+    }
     if p.regions_file.is_some() {
         core["excluded"]["touching_ignored_zones"] = json!(n_ignored);
         core["excluded"]["removed_by_hand"] =

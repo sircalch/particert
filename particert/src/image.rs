@@ -342,6 +342,15 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             region = Some(j);
         }
     }
+    if !loaded.afm_height && p.masks_dir.is_none() {
+        if let Some((zone, note)) = crate::annotations::find_insets(&loaded.image) {
+            ignored = Some(match ignored.take() {
+                Some(m) => m.iter().zip(&zone).map(|(a, b)| *a || *b).collect(),
+                None => zone,
+            });
+            loaded.notes.push(note);
+        }
+    }
     if !loaded.afm_height {
         if let Some(note) = crate::annotations::mask_annotations(&mut loaded.image) {
             loaded.notes.push(note);

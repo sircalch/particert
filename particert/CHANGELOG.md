@@ -16,6 +16,13 @@
   - nNPipe Pd/C on carbon: 7 of 20 samples certified, all covered (none
     before); median error −16 % (was −24 %). Expert SEM set 61/63 covered
     (was 58/60); Au/Ge 10/10 (was 9/9). BAM and BBBC039 unchanged.
+- **Journal figures**: label boxes (a white or black rectangle holding the
+  panel letter) are masked whole, also in images with bright, nearly
+  saturated particles; a zoomed inset framed by a line in a corner of the
+  image is ignored like a zone (it has its own scale). Tested on a 4-panel
+  SEM figure of ZnO from Wikimedia Commons.
+- **App**: the detection preview steps through all the images (arrows), so
+  manual corrections can be made on every image, not only the first.
 - **AFM, real files**: tested on public Bruker, Asylum and Gwyddion files.
   On native height data the background-texture split is applied only if it
   keeps at least 30 objects (all objects already stand above the substrate
