@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "particert"
-version = "0.8.0"
+version = "0.9.0"
 description = "Particle size from SEM/TEM images with a full, reproducible uncertainty budget"
 readme = "README.md"
 requires-python = ">=3.10"
