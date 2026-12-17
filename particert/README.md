@@ -545,8 +545,9 @@ https://doi.org/10.5281/zenodo.25256460, version 0.5.1 is
 https://doi.org/10.5281/zenodo.25263262, version 0.6.0 is
 https://doi.org/10.5281/zenodo.25265357, version 0.7.0 is
 https://doi.org/10.5281/zenodo.25267230, version 0.8.0 is
-https://doi.org/10.5281/zenodo.25284699 and version 0.9.0 is
-https://doi.org/10.5281/zenodo.25311583.
+https://doi.org/10.5281/zenodo.25284699, version 0.9.0 is
+https://doi.org/10.5281/zenodo.25311583 and version 0.9.1 is
+https://doi.org/10.5281/zenodo.25354813.
 
 ## License
 
