@@ -1,0 +1,18 @@
+PartiCert vs ImageJ on real data with expert references
+  error = sample mean ECD / expert reference - 1; interval: PartiCert mean ± U (k~2), ImageJ mean ± 2 SEM
+  PartiCert: 'covers' counts only samples it certifies with an interval; not-certified samples carry no interval
+
+bam: 40 samples with >= 2 reference particles
+  PartiCert  n  40  median |err|  22.5 %  within 5 %  15 %  within 10 %  18 %  median bias +22.5 %  | none certified
+  IJ-default n  40  median |err|   8.8 %  within 5 %  30 %  within 10 %  55 %  median bias  -0.8 %  | interval covers 62 %
+  IJ-otsu    n  40  median |err|  14.1 %  within 5 %  12 %  within 10 %  35 %  median bias +12.5 %  | interval covers 57 %
+
+nnpipe: 39 samples with >= 2 reference particles
+  PartiCert  n  39  median |err|  14.0 %  within 5 %  23 %  within 10 %  44 %  median bias -11.9 %  | certified 17/39: median |err| 5.3 %, interval covers 100 %
+  IJ-default n  39  median |err|  60.5 %  within 5 %   0 %  within 10 %   0 %  median bias -60.5 %  | interval covers 0 %
+  IJ-otsu    n  39  median |err|  60.6 %  within 5 %   0 %  within 10 %   0 %  median bias -60.6 %  | interval covers 0 %
+
+bbbc039: 197 samples with >= 2 reference particles
+  PartiCert  n 197  median |err|   3.2 %  within 5 %  78 %  within 10 %  91 %  median bias  -3.2 %  | certified 173/197: median |err| 3.0 %, interval covers 99 %
+  IJ-default n 197  median |err|   4.6 %  within 5 %  56 %  within 10 %  92 %  median bias  -4.5 %  | interval covers 37 %
+  IJ-otsu    n 197  median |err|   3.8 %  within 5 %  68 %  within 10 %  97 %  median bias  -3.7 %  | interval covers 51 %

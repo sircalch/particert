@@ -19,12 +19,16 @@ Data
 
 Usage
   python imagej_benchmark.py prep  WORKDIR          # write images + job lists
-  python imagej_benchmark.py run   WORKDIR FIJI_EXE # run Fiji headless
+  python imagej_benchmark.py run   WORKDIR FIJI_EXE # PartiCert + Fiji headless
+  python imagej_benchmark.py pc    WORKDIR          # PartiCert only (new version)
   python imagej_benchmark.py score WORKDIR          # metrics + summary
+  (PC_ROWS=<file in results/> picks PartiCert's expert rows, default
+  expert_masks_rows.csv)
 """
 
 import csv
 import json
+import os
 import subprocess
 import sys
 import time
@@ -119,6 +123,11 @@ def prep(work: Path):
 
 
 def run(work: Path, fiji: str):
+    run_pc(work)
+    run_fiji(work, fiji)
+
+
+def run_pc(work: Path):
     # PartiCert on the expert scans, with label images and timing (same
     # settings as expert_masks_compare.py).
     (work / "pc_labels").mkdir(exist_ok=True)
@@ -138,6 +147,9 @@ def run(work: Path, fiji: str):
         times[img.stem] = 1000 * (time.perf_counter() - t0)
     (work / "pc_ms.json").write_text(json.dumps(times))
     print("PartiCert expert runs done", flush=True)
+
+
+def run_fiji(work: Path, fiji: str):
     # Fiji (-batch: no GUI; '--headless' breaks Analyze Particles).
     for v in VARIANTS:
         t0 = time.time()
@@ -216,7 +228,7 @@ def score(work: Path):
     out["synthetic"] = syn_rows
     # --- expert -----------------------------------------------------------
     pc_ms = json.loads((work / "pc_ms.json").read_text())
-    pe = {r["scan_id"]: r for r in csv.DictReader(open(RES / "expert_masks_rows.csv", encoding="utf-8"))}
+    pe = {r["scan_id"]: r for r in csv.DictReader(open(RES / os.environ.get("PC_ROWS", "expert_masks_rows.csv"), encoding="utf-8"))}
     ex_rows = []
     for ref_p in sorted((work / "expert").glob("*.expert.tif")):
         sid = ref_p.name[: -len(".expert.tif")]
@@ -298,4 +310,4 @@ def summarize(out):
 
 if __name__ == "__main__":
     cmd, work = sys.argv[1], Path(sys.argv[2])
-    {"prep": lambda: prep(work), "run": lambda: run(work, sys.argv[3]), "score": lambda: score(work)}[cmd]()
+    {"prep": lambda: prep(work), "run": lambda: run(work, sys.argv[3]), "pc": lambda: run_pc(work), "score": lambda: score(work)}[cmd]()
