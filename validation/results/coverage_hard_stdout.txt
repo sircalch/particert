@@ -1,0 +1,1 @@
+tem_dark_20px  N~  332  coverage PartiCert  97.5 %  naive  62.5 %  rel.U  4.4 %  naive rel.U  2.0 %  bias -0.36 %  z-sd 1.02  selection flagged  0.0 %  capture ratio 1.00

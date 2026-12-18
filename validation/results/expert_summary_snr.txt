@@ -1,0 +1,28 @@
+scans: 153; own analysis failed: 9; expert analysis failed: 0; compared: 144
+
+certified: 63 ( 43.8 % of compared)
+  expert mean inside mean ± U: 52/63 =  82.5 %
+  CONFIDENT ERRORS (certified, expert outside ± U): 11
+  difference own - expert: median +0.1 %, IQR -4.9 .. +3.4 %
+  |diff| / U: median 0.40
+
+not certified: 81
+  selective capture: 22, incomplete budget: 0, mostly unresolved aggregates: 18, fewer than 30 particles: 68
+  expert mean inside mean ± U:  80.2 %
+  expert mean inside the reported population range: 8/15
+
+confident errors:
+                            scan_id  own_mean  own_U  own_k  own_n  exp_mean  exp_n  diff_rel       own_dominant  own_median_px
+L2_26b134b2d284340c2ca2baccd70c1ced     8.870  0.652  2.000   51.0     8.085     74     0.097           sampling          8.507
+L2_28bfcefe6f890953bb6a5c57bed3a0af    35.352  2.033  2.000   38.0    33.089     72     0.068        calibration         35.845
+L2_3bdcc875f5c82a1b43a6bbd01d5ee3d0     8.569  0.799  2.000   52.0     7.720     82     0.110           sampling          8.197
+L2_80f4ef0ba6fee002fdf4fa2dec663fec    39.753  8.891  2.000   33.0    49.367     36    -0.195 touching_particles         40.199
+L2_a7098a5a0772bc8984f0629e2f24a649    11.570  1.156  2.000  368.0    13.945    293    -0.170     edge_criterion         10.765
+L2_b647daa73db9fb7264ad5387493e2977    13.023  2.554  2.000   94.0    19.766     55    -0.341           sampling         15.697
+L2_ba129151c906cd8438bcdfdf42f864fe    14.673  2.853  2.000   30.0    17.560     36    -0.164           sampling         13.194
+L2_d1bcab4f6a49493f82a8cbe35fd95716    11.071  2.126  2.000  125.0    19.747     55    -0.439 touching_particles          6.755
+L2_d2d1e0f0eaf5448de2c55ae5b080f582     9.995  2.446  2.000   45.0    12.497     35    -0.200 particle_splitting          9.816
+L2_d507004e2c2f2cfb64f8f9df3000a8a8    22.102  1.790  2.006  119.0    23.941    129    -0.077           sampling         22.845
+L2_ddbc6d66a47dabab19537fd7c32487d8    13.240  0.711  2.000  100.0    12.145    134     0.090        calibration         12.921
+
+particle count ratio own/expert (certified): median 0.92, IQR 0.79..0.99

@@ -1,0 +1,12 @@
+{
+ "[\"polydisperse_gsd1.5\", {\"blur\": 1.0, \"d_med\": 40.0, \"gsd\": 1.5, \"min_area\": 20, \"n\": 150, \"noise\": 10.0, \"overlap\": false, \"px\": 2.0}, 60]": 42.60815548928826,
+ "[\"clean_20px\", {\"blur\": 1.0, \"d_med\": 40.0, \"gsd\": 1.2, \"min_area\": 20, \"n\": 120, \"noise\": 10.0, \"overlap\": false, \"px\": 2.0}, 60]": 40.522006976640974,
+ "[\"blurry_20px\", {\"blur\": 2.5, \"d_med\": 40.0, \"gsd\": 1.2, \"min_area\": 20, \"n\": 120, \"noise\": 10.0, \"overlap\": false, \"px\": 2.0}, 60]": 40.522006976640974,
+ "[\"small_7px\", {\"blur\": 1.0, \"d_med\": 14.0, \"gsd\": 1.2, \"min_area\": 8, \"n\": 200, \"noise\": 10.0, \"overlap\": false, \"px\": 2.0}, 60]": 14.232051108568754,
+ "[\"touching_20px\", {\"blur\": 1.0, \"d_med\": 40.0, \"gsd\": 1.2, \"min_area\": 20, \"n\": 450, \"noise\": 10.0, \"overlap\": 0.8, \"px\": 2.0}, 60]": 40.50276877868504,
+ "[\"overlapping_20px\", {\"blur\": 1.0, \"d_med\": 40.0, \"gsd\": 1.2, \"min_area\": 20, \"n\": 450, \"noise\": 10.0, \"overlap\": 0.0, \"px\": 2.0}, 60]": 40.70707849863488,
+ "[\"tem_dark_20px\", {\"blur\": 1.0, \"d_med\": 40.0, \"dark\": true, \"gsd\": 1.2, \"min_area\": 20, \"n\": 120, \"noise\": 10.0, \"overlap\": false, \"px\": 2.0}, 60]": 40.522006976640974,
+ "[\"noisy_lowcontrast\", {\"blur\": 1.5, \"d_med\": 40.0, \"fg\": 110.0, \"gsd\": 1.2, \"min_area\": 20, \"n\": 120, \"noise\": 25.0, \"overlap\": false, \"px\": 2.0}, 60]": 40.522006976640974,
+ "[\"one_image\", {\"blur\": 1.0, \"d_med\": 40.0, \"gsd\": 1.2, \"min_area\": 20, \"n\": 120, \"n_img\": 1, \"noise\": 10.0, \"overlap\": false, \"px\": 2.0}, 60]": 40.522006976640974,
+ "[\"ten_sparse_images\", {\"blur\": 1.0, \"d_med\": 40.0, \"gsd\": 1.2, \"min_area\": 20, \"n\": 25, \"n_img\": 10, \"noise\": 10.0, \"overlap\": false, \"px\": 2.0}, 60]": 40.481732575849385
+}

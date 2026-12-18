@@ -1,0 +1,6 @@
+measured objects_snr05 cal: expert 4879 measured 3299  precision 0.763  recall 0.516  false pos 3.1 %  merged 4.2 %  missed 32.8 %
+measured objects_snr05 val: expert 9803 measured 7626  precision 0.761  recall 0.592  false pos 7.2 %  merged 2.9 %  missed 26.2 %
+expert particles_snr05 cal: 4879; measured/traced ECD of measured matches: median 0.817, IQR 0.734..0.902
+measured objects_snr02 cal: expert 4857 measured 2915  precision 0.932  recall 0.560  false pos 1.4 %  merged 5.3 %  missed 37.4 %
+measured objects_snr02 val: expert 9660 measured 6680  precision 0.938  recall 0.648  false pos 3.1 %  merged 3.8 %  missed 30.2 %
+expert particles_snr02 cal: 4857; measured/traced ECD of measured matches: median 0.963, IQR 0.919..1.017

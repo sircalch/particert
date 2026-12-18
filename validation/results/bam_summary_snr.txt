@@ -1,0 +1,13 @@
+Images: 40   options: (defaults)
+Pooled PartiCert: NOT CERTIFIED (mostly unresolved aggregates). Mean ECD of the measured particles = 234.35 nm; 50 % of the detected foreground area lies in aggregates that could not be measured, so no interval is claimed for the population; N = 1404 particles in 40 image(s)
+Pooled expert mean ECD: 178.58 nm (N = 5581)
+Pooled difference: +55.77 nm (+31.23 %); within U: False
+Pooled certified: False; expert inside the stated result (mean ± U or range): nan
+Per-image: certified 2 %; no claim (no interval stated) 20; expert inside the stated result 70 %; inside it among certified images 0 % (n=1)
+Budget: sampling 3.31, edge_criterion 0.29, calibration 4.69, blur_correction 0.19, particle_splitting 3.32, selection_bias 13.85, touching_particles 8.50, diameter_definition 3.80, border_exclusion 0.84
+Dominant source: selection_bias
+Particles found / expert: 1404 / 5581
+Per-image coverage of expert mean by PartiCert ± U: 50 %
+Matched particles: 1312  ECD rel. diff median +3.13 %, IQR -1.9 .. +10.3 %, r = 0.690
+Matched isolated particles: median ECD diff +3.12 % (n=88); touching: +3.13 % (n=1224)
+Warnings: 42 % of objects were excluded as aggregates/touching particles; the result may be biased towards isolated particles | 55 low-contrast objects were rejected as background texture: the object contrasts formed two separate populations (separation d' >= 5.3; contrast threshold up to 129.8 grey levels); disable with --no-texture-filter if the faint objects are particles | 1105 detected objects were rejected as not distinguishable from background noise or texture (Rose criterion contrast / noise x sqrt(area) < 5, or contrast < 4 x noise) | 50 % of the detected foreground area lies in aggregates that could not be separated and measured: the measured particles may not represent the sample (often background texture or shading segmented with the particles); use --masks with a segmentation that separates them | 568 small segments were excluded as watershed fragments of larger particles (smaller than 15 % of the largest segment in the same agglomerate) | size-selective capture: spikes of 344 nm were recovered 2.1x as often as spikes of 98 nm (D90 vs D10); the mean of the captured particles is biased and the result is NOT certified — trace the particles with another tool and use --masks | 166 particles touching the image border were excluded; the mean is corrected for this (Miles–Lantuéjoul)

@@ -1,0 +1,153 @@
+  1/153 L2_00f4f3df56e own   7.08± 2.23 (n=170, NOT) expert   5.98 (n=22) ok  
+  2/153 L2_01202b3badf own   4.60± 0.92 (n=156, NOT) expert   5.78 (n=42) MISS  
+  3/153 L2_023a9f5d0a1 own  10.20± 1.74 (n=130, cert) expert   9.52 (n=366) ok  
+  4/153 L2_045265d803c own  60.95±19.20 (n=6, NOT) expert  45.21 (n=30) ok  
+  5/153 L2_07a2f015a7a own  16.72± 2.60 (n=16, NOT) expert  15.68 (n=21) ok  
+  6/153 L2_07b1c22d308 own  16.45± 0.87 (n=243, cert) expert  16.65 (n=269) ok  
+  7/153 L2_085c0245097 own  29.08± 5.34 (n=20, NOT) expert  28.03 (n=24) ok  
+  8/153 L2_0b036de874d own  81.78±79.50 (n=7, NOT) expert 140.37 (n=5) ok  
+  9/153 L2_0f1f7aa38aa own  27.02± 2.63 (n=14, NOT) expert  26.07 (n=17) ok  
+ 10/153 L2_12d454f9703 own   7.82± 1.26 (n=33, cert) expert   7.03 (n=48) ok  
+ 11/153 L2_12fda21fd47 own  68.65± 3.68 (n=18, NOT) expert  68.96 (n=22) ok  
+ 12/153 L2_13b7c0c364c own   9.40± 1.64 (n=50, cert) expert  10.15 (n=54) ok  
+ 13/153 L2_14a39ed84a8 own  15.09± 0.89 (n=81, cert) expert  14.50 (n=100) ok  
+ 14/153 L2_1980eb4adde own  82.75±16.03 (n=6, NOT) expert 108.13 (n=7) MISS  
+ 15/153 L2_1b2f1dec13b own   5.18± 1.63 (n=7, NOT) expert   6.80 (n=35) ok  
+ 16/153 L2_1c8ca054eea own  31.33±14.17 (n=5, NOT) expert  27.74 (n=145) ok  
+ 17/153 L2_1d59e1dba46 own   4.22±64.72 (n=2, NOT) expert 158.99 (n=7) MISS  
+ 18/153 L2_1e140a9555e own  16.05± 2.35 (n=37, cert) expert  16.54 (n=44) ok  
+ 19/153 L2_1fa13f89c7b own   7.83± 1.40 (n=56, cert) expert   6.59 (n=100) ok  
+ 20/153 L2_1fd3e7699dc own  69.04±30.33 (n=17, NOT) expert  76.14 (n=45) ok  
+ 21/153 L2_20b3b6df99d own  17.13± 2.54 (n=31, cert) expert  18.61 (n=40) ok  
+ 22/153 L2_20f2b9d50ec own  62.05± 4.24 (n=20, NOT) expert  59.63 (n=22) ok  
+ 23/153 L2_233431bb3b4 own    nan±  nan (n=0, NOT) expert  53.10 (n=6)  error: only 1 measurable particles found; check polarity, pixel size or min area 
+ 24/153 L2_2334ed59b65 own  38.63± 8.87 (n=38, NOT) expert  47.00 (n=29) ok  
+ 25/153 L2_239cf798a88 own  23.34± 1.41 (n=32, cert) expert  22.14 (n=37) ok  
+ 26/153 L2_26b134b2d28 own   8.87± 0.72 (n=47, cert) expert   8.09 (n=74) MISS  
+ 27/153 L2_27d3a1d06f3 own   5.24± 0.99 (n=35, cert) expert   5.05 (n=52) ok  
+ 28/153 L2_28bfcefe6f8 own  34.66± 2.24 (n=42, cert) expert  33.09 (n=72) ok  
+ 29/153 L2_29a9b79b0e1 own  69.49±13.97 (n=6, NOT) expert  69.49 (n=6) ok  
+ 30/153 L2_2a08d7075b6 own  38.04± 3.97 (n=55, cert) expert  37.32 (n=62) ok  
+ 31/153 L2_2c315008c47 own   4.42± 0.95 (n=148, cert) expert   4.12 (n=36) ok  
+ 32/153 L2_2d3b291d638 own  16.54± 2.57 (n=61, NOT) expert  16.14 (n=357) ok  
+ 33/153 L2_2d41896d6b3 own   4.95± 0.77 (n=164, cert) expert   4.95 (n=177) ok  
+ 34/153 L2_2d6e9c3835a own  23.15± 2.12 (n=9, NOT) expert  23.11 (n=13) ok  
+ 35/153 L2_2ec11744590 own    nan±  nan (n=0, NOT) expert  66.32 (n=8)  error: only 0 measurable particles found; check polarity, pixel size or min area 
+ 36/153 L2_31bf8801b1e own  78.12±12.27 (n=17, NOT) expert  48.40 (n=44) MISS  
+ 37/153 L2_322d8894ae0 own  32.38± 6.84 (n=10, NOT) expert  30.57 (n=43) ok  
+ 38/153 L2_3500bf25af7 own  43.66± 5.78 (n=49, cert) expert  42.14 (n=56) ok  
+ 39/153 L2_3b2fb1042e4 own  55.58±20.75 (n=17, NOT) expert  74.99 (n=29) ok  
+ 40/153 L2_3b6e1bc1af3 own   6.97± 0.46 (n=74, cert) expert   6.94 (n=83) ok  
+ 41/153 L2_3bdcc875f5c own   8.52± 0.80 (n=51, cert) expert   7.72 (n=82) MISS  
+ 42/153 L2_3d1cf147e5d own  21.06± 8.31 (n=130, NOT) expert  35.47 (n=79) MISS  
+ 43/153 L2_3d61a95092c own   4.96± 1.07 (n=137, cert) expert   5.88 (n=48) ok  
+ 44/153 L2_3d7df43c0df own  13.58± 1.31 (n=202, cert) expert  13.08 (n=337) ok  
+ 45/153 L2_3d8b64fabca own  79.34±15.57 (n=8, NOT) expert  79.85 (n=8) ok  
+ 46/153 L2_3e7e190f0a1 own  15.95± 0.98 (n=232, cert) expert  16.10 (n=235) ok  
+ 47/153 L2_3f01f5d8794 own    nan±  nan (n=0, NOT) expert  59.23 (n=127)  error: only 0 measurable particles found; check polarity, pixel size or min area 
+ 48/153 L2_408723cf2c1 own  47.95±15.04 (n=21, NOT) expert  63.93 (n=23) MISS  
+ 49/153 L2_411eba5d95d own  14.72± 0.73 (n=80, cert) expert  14.71 (n=81) ok  
+ 50/153 L2_41e25e7c1da own   5.80± 1.13 (n=30, cert) expert   6.14 (n=36) ok  
+ 51/153 L2_426376a8059 own  73.67±13.81 (n=13, NOT) expert  82.32 (n=12) ok  
+ 52/153 L2_427311a7bcd own  37.68± 9.60 (n=15, NOT) expert  39.47 (n=15) ok  
+ 53/153 L2_45322d908f3 own  10.64± 2.49 (n=112, cert) expert  11.10 (n=230) ok  
+ 54/153 L2_474358c3121 own  54.50± 3.07 (n=33, cert) expert  52.32 (n=60) ok  
+ 55/153 L2_4b0a5d75475 own    nan±  nan (n=0, NOT) expert  13.79 (n=77)  error: only 1 measurable particles found; check polarity, pixel size or min area 
+ 56/153 L2_4c1de471637 own  14.81± 0.90 (n=153, cert) expert  14.40 (n=212) ok  
+ 57/153 L2_4e07ddcc744 own  17.96± 1.09 (n=22, NOT) expert  17.99 (n=22) ok  
+ 58/153 L2_4f5519d97a4 own  23.92± 8.31 (n=19, NOT) expert  23.70 (n=24) ok  
+ 59/153 L2_4f9a1fd0b22 own   7.98± 2.72 (n=4, NOT) expert   6.65 (n=40) ok  
+ 60/153 L2_54c366b1a79 own  17.47± 6.32 (n=13, NOT) expert  11.40 (n=62) ok  
+ 61/153 L2_54dd1f06b4b own  38.80±14.41 (n=60, NOT) expert  50.09 (n=43) ok  
+ 62/153 L2_559e620ef7e own  20.74± 3.86 (n=13, NOT) expert  19.13 (n=17) ok  
+ 63/153 L2_56344c75c03 own    nan±  nan (n=0, NOT) expert  29.86 (n=94)  error: only 0 measurable particles found; check polarity, pixel size or min area 
+ 64/153 L2_573935f1b33 own   4.75± 0.98 (n=210, NOT) expert   6.78 (n=21) MISS  
+ 65/153 L2_5f951dd43bb own  11.65± 1.41 (n=167, cert) expert  12.27 (n=161) ok  
+ 66/153 L2_634db3b96b9 own  84.17± 8.01 (n=9, NOT) expert  84.16 (n=9) ok  
+ 67/153 L2_65b4d4de6f9 own  20.16± 1.19 (n=119, cert) expert  20.39 (n=126) ok  
+ 68/153 L2_65cb6ffcade own   7.54± 0.92 (n=50, cert) expert   7.39 (n=56) ok  
+ 69/153 L2_666ca7cbdef own  52.83± 4.45 (n=23, NOT) expert  54.60 (n=31) ok  
+ 70/153 L2_6670ed956fa own  55.85±20.16 (n=17, NOT) expert  65.86 (n=14) ok  
+ 71/153 L2_6681c7b9962 own  11.85± 1.08 (n=1263, cert) expert  12.38 (n=1367) ok  
+ 72/153 L2_67321c5d3b2 own  63.88±29.03 (n=22, NOT) expert  68.37 (n=23) ok  
+ 73/153 L2_6a025351591 own   8.27± 2.07 (n=60, cert) expert   5.42 (n=49) MISS  
+ 74/153 L2_6a8b1e25849 own  25.24± 1.22 (n=28, NOT) expert  25.28 (n=28) ok  
+ 75/153 L2_6db9f227580 own  27.33±17.94 (n=18, NOT) expert  72.98 (n=18) MISS  
+ 76/153 L2_702eac4b179 own  26.59± 4.83 (n=34, cert) expert  22.99 (n=123) ok  
+ 77/153 L2_71cc4063bfe own  93.56± 7.12 (n=11, NOT) expert  93.56 (n=11) ok  
+ 78/153 L2_74ad8eb733c own  14.24± 1.23 (n=70, cert) expert  13.68 (n=165) ok  
+ 79/153 L2_7567d25b26d own    nan±  nan (n=0, NOT) expert  85.03 (n=16)  error: only 0 measurable particles found; check polarity, pixel size or min area 
+ 80/153 L2_75c29361bab own  12.67± 2.30 (n=46, NOT) expert  13.62 (n=159) ok  
+ 81/153 L2_75f8725b2a7 own  38.65± 3.63 (n=28, NOT) expert  38.59 (n=28) ok  
+ 82/153 L2_7b40b7b63eb own  41.77±20.42 (n=45, NOT) expert  57.34 (n=40) ok  
+ 83/153 L2_7d6222609ad own  27.84± 1.60 (n=61, cert) expert  27.46 (n=74) ok  
+ 84/153 L2_80f4ef0ba6f own  39.62±10.03 (n=34, NOT) expert  49.37 (n=36) ok  
+ 85/153 L2_838c4c75adf own  14.75± 3.68 (n=10, NOT) expert  15.58 (n=23) ok  
+ 86/153 L2_8572a49f377 own  34.94±23.31 (n=7, NOT) expert  43.93 (n=31) ok  
+ 87/153 L2_8a02ca6f893 own  44.22± 5.14 (n=91, cert) expert  40.64 (n=117) ok  
+ 88/153 L2_8a23c41aa7a own  48.73±30.67 (n=27, NOT) expert  75.04 (n=18) ok  
+ 89/153 L2_8c58481fbe5 own  15.58± 1.33 (n=28, NOT) expert  14.47 (n=35) ok  
+ 90/153 L2_8cd78d7b4f9 own   7.53± 1.41 (n=19, NOT) expert   7.79 (n=19) ok  
+ 91/153 L2_8cdd15f73d3 own  19.98± 1.07 (n=114, cert) expert  20.35 (n=113) ok  
+ 92/153 L2_8d98c4637d6 own   4.27± 0.79 (n=708, NOT) expert   5.84 (n=22) MISS  
+ 93/153 L2_90386b15f88 own  15.11± 1.75 (n=125, cert) expert  15.89 (n=127) ok  
+ 94/153 L2_90ce1d05b20 own  41.28± 2.71 (n=40, cert) expert  41.76 (n=44) ok  
+ 95/153 L2_93ca708ad7b own  21.57± 1.92 (n=122, cert) expert  21.07 (n=156) ok  
+ 96/153 L2_945f10910e9 own   9.88± 2.98 (n=17, NOT) expert  12.77 (n=20) ok  
+ 97/153 L2_98c66c12a97 own  51.55±33.81 (n=5, NOT) expert  45.39 (n=9) ok  
+ 98/153 L2_98cfec90d5d own  18.82± 2.62 (n=98, cert) expert  23.34 (n=154) MISS  
+ 99/153 L2_99b50c2ded4 own  91.88±158.05 (n=3, NOT) expert 194.75 (n=3) ok  
+100/153 L2_9d86e2edf9e own    nan±  nan (n=0, NOT) expert  17.63 (n=42)  error: only 0 measurable particles found; check polarity, pixel size or min area 
+101/153 L2_9f292c4ecad own  56.87± 7.27 (n=14, NOT) expert  60.29 (n=15) ok  
+102/153 L2_9f5a07b64ee own  78.26±16.31 (n=21, NOT) expert  47.82 (n=54) MISS  
+103/153 L2_a2198eb061d own  39.34±18.53 (n=24, NOT) expert  63.21 (n=24) MISS  
+104/153 L2_a350374bfaa own  10.57± 1.74 (n=126, cert) expert   9.20 (n=250) ok  
+105/153 L2_a63215f9fa2 own  29.11± 6.48 (n=31, cert) expert  29.47 (n=33) ok  
+106/153 L2_a6ab7dbc16b own  13.89± 1.53 (n=239, cert) expert  14.18 (n=471) ok  
+107/153 L2_a6e9121b402 own  21.06± 1.93 (n=138, cert) expert  22.11 (n=170) ok  
+108/153 L2_a7098a5a077 own  11.17± 1.08 (n=417, cert) expert  13.94 (n=293) MISS  
+109/153 L2_a7f831dc58c own  86.63±21.74 (n=10, NOT) expert  94.19 (n=12) ok  
+110/153 L2_a887e721869 own  12.45± 0.56 (n=876, cert) expert  12.43 (n=876) ok  
+111/153 L2_aa84aee46e0 own  22.89± 2.39 (n=11, NOT) expert  28.46 (n=12) MISS  
+112/153 L2_aa87341bef0 own  39.10± 9.23 (n=16, NOT) expert  30.91 (n=263) ok  
+113/153 L2_abbe6a1901a own  23.85± 1.19 (n=126, cert) expert  23.93 (n=126) ok  
+114/153 L2_addf033b7a3 own  43.69±24.28 (n=10, NOT) expert  42.66 (n=167) ok  
+115/153 L2_b0bd4a7d0cf own  18.38± 2.43 (n=12, NOT) expert  18.79 (n=13) ok  
+116/153 L2_b0d67294727 own  77.35±10.98 (n=7, NOT) expert  77.40 (n=7) ok  
+117/153 L2_b3a5525db33 own  22.37± 2.62 (n=16, NOT) expert  22.50 (n=17) ok  
+118/153 L2_b631a480849 own  39.63±45.81 (n=8, NOT) expert  37.38 (n=94) ok  
+119/153 L2_b647daa73db own  15.72± 4.81 (n=66, NOT) expert  19.77 (n=55) ok  
+120/153 L2_ba129151c90 own   7.97± 1.74 (n=64, cert) expert  17.56 (n=36) MISS  
+121/153 L2_baa0c5cfbe0 own  10.63± 2.63 (n=42, NOT) expert  13.18 (n=38) ok  
+122/153 L2_babcb5e78b6 own  10.57± 2.84 (n=42, cert) expert  12.91 (n=50) ok  
+123/153 L2_c33d10bb289 own  10.80± 0.93 (n=710, cert) expert  11.54 (n=800) ok  
+124/153 L2_c6eae306e53 own  12.40± 0.99 (n=139, cert) expert  12.36 (n=144) ok  
+125/153 L2_c7175da9628 own   8.48± 5.61 (n=44, cert) expert  41.22 (n=12) MISS  
+126/153 L2_c7549c8e77c own  49.28± 9.40 (n=14, NOT) expert  55.78 (n=17) ok  
+127/153 L2_c9ae453c396 own   5.18± 1.46 (n=31, cert) expert   8.63 (n=318) MISS  
+128/153 L2_cbc3ae805e2 own  19.71± 6.85 (n=2, NOT) expert  19.20 (n=16) ok  
+129/153 L2_cfa12576ff4 own  23.34± 2.90 (n=7, NOT) expert  24.00 (n=8) ok  
+130/153 L2_d1bcab4f6a4 own  15.63± 3.15 (n=70, NOT) expert  19.75 (n=55) MISS  
+131/153 L2_d2d1e0f0eaf own  10.26± 2.68 (n=36, cert) expert  12.50 (n=35) ok  
+132/153 L2_d3cd0c93a2b own  21.20± 3.70 (n=321, NOT) expert  19.98 (n=771) ok  
+133/153 L2_d507004e2c2 own  22.14± 1.69 (n=112, cert) expert  23.94 (n=129) MISS  
+134/153 L2_d88f2c5f2ce own  52.59± 3.92 (n=12, NOT) expert  52.60 (n=14) ok  
+135/153 L2_d9fbc6c9cab own   4.63± 1.36 (n=383, NOT) expert  12.92 (n=32) MISS  
+136/153 L2_dc24bea332f own  12.24± 0.86 (n=35, cert) expert  12.90 (n=37) ok  
+137/153 L2_ddbc6d66a47 own  13.24± 0.71 (n=100, cert) expert  12.14 (n=134) MISS  
+138/153 L2_e09a7774944 own   9.33± 1.99 (n=15, NOT) expert  10.21 (n=18) ok  
+139/153 L2_e1d13388adf own  20.75± 1.38 (n=251, cert) expert  20.73 (n=250) ok  
+140/153 L2_e2427382afa own    nan±  nan (n=0, NOT) expert  56.78 (n=38)  error: only 1 measurable particles found; check polarity, pixel size or min area 
+141/153 L2_e562fc6980b own  38.67±11.57 (n=11, NOT) expert  38.38 (n=15) ok  
+142/153 L2_ef68aa0906b own  41.42± 2.92 (n=56, cert) expert  42.41 (n=64) ok  
+143/153 L2_efdb913b2e0 own  14.21± 7.57 (n=9, NOT) expert  15.13 (n=21) ok  
+144/153 L2_f139b750449 own  17.83± 2.45 (n=25, NOT) expert  16.91 (n=263) ok  
+145/153 L2_f254ac90502 own  72.84± 7.52 (n=15, NOT) expert  73.40 (n=22) ok  
+146/153 L2_f5ef914980f own   7.86± 0.78 (n=283, cert) expert   7.66 (n=276) ok  
+147/153 L2_f86853b9564 own  44.94± 4.20 (n=3, NOT) expert  42.62 (n=4) ok  
+148/153 L2_f9f3abce4da own  11.78± 1.53 (n=28, NOT) expert  11.49 (n=32) ok  
+149/153 L2_fa30bf4360d own  39.23± 7.79 (n=34, cert) expert  46.72 (n=33) ok  
+150/153 L2_fac4b0ecabd own  10.44± 1.06 (n=93, cert) expert  10.03 (n=144) ok  
+151/153 L2_feb0a3a423c own  15.88± 0.84 (n=52, cert) expert  15.68 (n=58) ok  
+152/153 L2_ff0ab99f5e0 own  13.00± 0.66 (n=106, cert) expert  12.92 (n=108) ok  
+153/153 L2_ffe7b1e4a0d own   7.63± 1.28 (n=42, cert) expert   8.15 (n=58) ok  
