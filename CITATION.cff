@@ -8,8 +8,8 @@ authors:
     affiliation: "Universidad Estatal de Sonora"
     orcid: "https://orcid.org/0009-0009-1207-8597"
 doi: "10.5281/zenodo.25140351"
-version: 0.9.1
-date-released: 2026-12-17
+version: 0.10.0
+date-released: 2026-12-18
 license: MIT
 repository-code: "https://github.com/sircalch/particert"
 keywords:
