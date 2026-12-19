@@ -1,0 +1,20 @@
+Cellpose segmenter (cyto3, diameter from PartiCert's isolated particles, splitting term x0.8/x1.2)
+samples: 193; analysed 189; certified 126
+CELLPOSE_U (smallest u with >= 95 % coverage on the calibration half, 53 samples): 0.18
+
+  expert cal: n  33  median |err|  10.5 %  within 10 %  45 %  median bias -10.5 %  covers: u=0  36 %, u=0.18  94 %
+  expert val: n  53  median |err|   9.4 %  within 10 %  51 %  median bias  -9.3 %  covers: u=0  34 %, u=0.18  94 %
+  bam    cal: n  20  median |err|  12.5 %  within 10 %  30 %  median bias +10.2 %  covers: u=0  50 %, u=0.18 100 %
+  bam    val: n  20  median |err|   9.4 %  within 10 %  55 %  median bias  +8.7 %  covers: u=0  70 %, u=0.18 100 %
+
+Bias against particle size (all analysed samples; size = mean ECD in px):
+  expert   0-8    px: n  16  median bias -22.4 %
+  expert   8-15   px: n  37  median bias -12.9 %
+  expert  15-20   px: n  19  median bias -10.5 %
+  expert  20-40   px: n  33  median bias  -9.2 %
+  expert  40-inf  px: n  44  median bias  -4.9 %
+  bam     20-40   px: n  40  median bias  +9.8 %
+  certified samples below 15 px: 37, covered at u=0.18: 92 % (the certificate warns below 15 px)
+  At the same size (20-40 px) the two datasets have opposite bias: it depends on the image
+  type and annotation, not on size, so no size correction is applied (one fitted on the
+  calibration half improved the expert set but worsened BAM on the held-out half).

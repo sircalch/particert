@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Optional Cellpose segmenter for dense agglomerates.**
+  `particert.analyze(..., segmenter="cellpose")` (extra
+  `pip install "particert[cellpose]"`, Cellpose 3 cyto3, CPU): Cellpose
+  separates the particles, PartiCert measures each with its own 50 % edge
+  and builds the budget. The diameter comes from PartiCert's isolated
+  particles; Cellpose re-run at the diameter x0.8 and x1.2 gives the
+  `particle_splitting` term, and a validated `segmentation` term of 18 %
+  covers the rest. Validation on 193 expert-annotated samples (held-out
+  half): median error 9.4 % on the expert SEM scans (own segmentation
+  14.5 %) and 9.4 % on the BAM TiO2 agglomerates (own segmentation 22.5 %,
+  not certified); expert mean inside ± U in 94 % and 100 %.
+  `validation/cellpose_validate.py`.
+- **Budget terms for any external segmentation**: `--masks-alt` (the same
+  tool at other settings, repeatable) adds `particle_splitting`,
+  `--masks-u` a relative `segmentation` term from the tool's validation,
+  `--masks-source` describes the tool in the certificate, and
+  `--masks-min-px` warns when the median particle is smaller than the tool
+  was validated for. Without `--masks-u` the certificate warns that the
+  tool's scatter is not in the budget.
+- Python: `collect_paths()`; `analyze(segmenter=...)`.
+- ImageJ benchmark on real data (BAM, nNPipe, BBBC039):
+  `validation/imagej_benchmark_real.py`.
+
 ## 0.9.1 (2026-12-17)
 
 ### New

@@ -101,6 +101,21 @@ enum Cmd {
         /// (<image>_m.tif, _mask.tif, _labels.tif or same name).
         #[arg(long)]
         masks: Option<PathBuf>,
+        /// The same tool's masks at other settings (repeat the option), for
+        /// the particle-splitting uncertainty of the external segmentation.
+        #[arg(long)]
+        masks_alt: Vec<PathBuf>,
+        /// Relative standard uncertainty of the external segmentation, from
+        /// its validation against expert annotation (default 0: no term).
+        #[arg(long, default_value_t = 0.0)]
+        masks_u: f64,
+        /// Description of the tool that made the masks (for the certificate).
+        #[arg(long)]
+        masks_source: Option<String>,
+        /// Smallest median particle size (px) for which --masks-u was
+        /// validated; below it the certificate warns (default 0: no check).
+        #[arg(long, default_value_t = 0.0)]
+        masks_min_px: f64,
         /// JSON file with per-image analysis regions and ignored zones:
         /// {"img.tif": {"crop": [x0, y0, x1, y1], "exclude": [[x0, y0, x1, y1]]}}
         #[arg(long)]
@@ -163,6 +178,10 @@ fn main() {
         neck_range,
         save_masks,
         masks,
+        masks_alt,
+        masks_u,
+        masks_source,
+        masks_min_px,
         regions,
         afm,
         support,
@@ -204,6 +223,10 @@ fn main() {
             neck_range,
             save_masks,
             masks_dir: masks.clone(),
+            masks_alt: masks_alt.clone(),
+            masks_u,
+            masks_source: masks_source.clone(),
+            masks_min_px,
             regions_file: regions.clone(),
             selection_test: !no_selection_test,
             spike_rounds,

@@ -517,7 +517,11 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
             Some(b) => b,
             None => fi > bo,
         };
-        (bo, fi, bright, lab, n, format!("external labels: {src}"))
+        let seg = match &p.masks_source {
+            Some(tool) => format!("external labels ({tool}): {src}"),
+            None => format!("external labels: {src}"),
+        };
+        (bo, fi, bright, lab, n, seg)
     } else {
         let (mut bg, mut fg, mut bright) = levels(&img.data, t0, force);
         if force.is_none()
@@ -763,6 +767,42 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
                     .collect()
             })
             .collect()
+    } else if clip.is_some() && !p.masks_alt.is_empty() {
+        // External segmentation at other settings of the same tool: the
+        // same measurement (local edge, clip) on each alternative labelling.
+        let mut out = Vec::new();
+        for d in &p.masks_alt {
+            let (lab2, n2, _) = load_external_labels(d, path, img.w, img.h)?;
+            let pix2 = pixel_lists(&lab2, n2);
+            let drop2 = ignored
+                .as_ref()
+                .map(|m| crate::regions::touching(m, &pix2, img.w, img.h));
+            out.push(
+                (1..=n2)
+                    .into_par_iter()
+                    .filter(|&l| pix2[l].len() >= min_area && !drop2.as_ref().is_some_and(|d| d[l]))
+                    .filter_map(|l| {
+                        local_sweep(
+                            &img,
+                            &lab2,
+                            l as u32,
+                            &pix2[l],
+                            bright,
+                            &[p.edge_level],
+                            bg,
+                            clip,
+                        )
+                        .per_fraction
+                        .into_iter()
+                        .next_back()
+                        .flatten()
+                    })
+                    .filter(|q| q.area_px >= min_area && included(q, p))
+                    .map(|q| q.ecd_px * pixel_size_nm)
+                    .collect(),
+            );
+        }
+        out
     } else {
         Vec::new()
     };

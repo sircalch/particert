@@ -54,7 +54,8 @@ class Result:
         return f"<particert.Result {self.certificate['result']['statement']}>"
 
 
-def analyze(paths: Union[PathLike, Iterable[PathLike]], out_dir: PathLike | None = None, **kwargs) -> Result:
+def analyze(paths: Union[PathLike, Iterable[PathLike]], out_dir: PathLike | None = None,
+            segmenter: str = "particert", **kwargs) -> Result:
     """Analyse images (TIFF, Gatan .dm3/.dm4, PNG, JPEG, BMP, GIF, WebP; files or folders) of one sample.
 
     Keyword arguments mirror the command-line options: pixel_size_nm,
@@ -70,9 +71,23 @@ def analyze(paths: Union[PathLike, Iterable[PathLike]], out_dir: PathLike | None
     unresolved aggregates), masks_dir,
     regions_file (JSON with per-image analysis region and ignored
     zones), selection_test, spike_rounds, spikes_per_image.
+
+    segmenter="cellpose" (needs ``pip install particert[cellpose]``) lets
+    Cellpose separate the particles of crowded or agglomerated samples;
+    PartiCert still traces the edges and builds the budget, adding the
+    Cellpose splitting and segmentation terms. Extra keywords:
+    diameter_px (default: from PartiCert's isolated particles), masks_out
+    (folder to keep the Cellpose label images), progress (callback(i, n)).
     """
     if isinstance(paths, (str, os.PathLike)):
         paths = [paths]
-    cert, csv, summary = _analyze([os.fspath(p) for p in paths],
-                                  None if out_dir is None else os.fspath(out_dir), **kwargs)
+    if segmenter == "cellpose":
+        from .cellpose_seg import analyze_cellpose
+
+        cert, csv, summary = analyze_cellpose(paths, out_dir, **kwargs)
+    elif segmenter == "particert":
+        cert, csv, summary = _analyze([os.fspath(p) for p in paths],
+                                      None if out_dir is None else os.fspath(out_dir), **kwargs)
+    else:
+        raise ValueError(f"segmenter must be 'particert' or 'cellpose' (got {segmenter!r})")
     return Result(json.loads(cert), csv, summary)

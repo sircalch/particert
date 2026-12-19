@@ -321,6 +321,30 @@ fn analyze_once(
             ),
         ));
     }
+    if external && !p.masks_alt.is_empty() {
+        terms.push(term(
+            "particle_splitting",
+            "B",
+            u_split,
+            format!(
+                "mean ECD with the external segmentation ({}) at its nominal and {} alternative setting(s); rectangular",
+                p.masks_source.as_deref().unwrap_or("external tool"),
+                p.masks_alt.len()
+            ),
+        ));
+    }
+    if external && p.masks_u > 0.0 {
+        terms.push(term(
+            "segmentation",
+            "B",
+            p.masks_u * m,
+            format!(
+                "external segmentation ({}) vs expert annotation: relative standard uncertainty {:.1} % from validation of that segmentation (scatter not explained by the other terms); normal",
+                p.masks_source.as_deref().unwrap_or("external tool"),
+                100.0 * p.masks_u
+            ),
+        ));
+    }
     if let Some(s) = &sel {
         terms.push(term(
             "selection_bias",
@@ -461,8 +485,11 @@ fn analyze_once(
     if let Some(n) = &auto_note {
         warnings.push(n.clone());
     }
-    if external {
+    if external && p.masks_alt.is_empty() {
         warnings.push("external segmentation used: separation of touching particles is the responsibility of that tool and is not in the budget".to_string());
+    }
+    if external && p.masks_u == 0.0 {
+        warnings.push("external segmentation used without a stated uncertainty (masks_u = 0): its scatter against expert annotation is not in the budget".to_string());
     }
     let all_nominal: Vec<Particle> = results.iter().flat_map(|r| r.nominal()).collect();
     let n_edge = all_nominal.iter().filter(|q| q.touches_edge).count();
@@ -554,6 +581,13 @@ fn analyze_once(
             .collect();
         stats::quantile_sorted(&stats::sorted(&v), 0.5)
     };
+    if external && p.masks_min_px > 0.0 && med_px < p.masks_min_px {
+        warnings.push(format!(
+            "median particle is {med_px:.1} px across, below the {:.0} px down to which the external segmentation ({}) was validated; its size error there can exceed the stated segmentation uncertainty (Cellpose undersized such particles by 12-22 % in validation)",
+            p.masks_min_px,
+            p.masks_source.as_deref().unwrap_or("external tool")
+        ));
+    }
     if med_px < 10.0 {
         warnings.push(format!(
             "median particle is only {med_px:.1} px across; digitisation and blur dominate — use higher magnification"
@@ -657,7 +691,8 @@ fn analyze_once(
         "include_definitional": p.include_definitional, "blur_correction": p.blur_correction, "border_correction": p.border_correction,
         "split_touching": p.split_touching, "neck_ratio": p.neck_ratio, "neck_range": p.neck_range,
         "selection_test": p.selection_test, "spike_rounds": p.spike_rounds, "spikes_per_image": p.spikes_per_image,
-        "external_masks": p.masks_dir.is_some(),
+        "external_masks": p.masks_dir.is_some(), "external_masks_source": p.masks_source,
+        "external_masks_alternatives": p.masks_alt.len(), "external_masks_u": p.masks_u, "external_masks_min_px": p.masks_min_px,
         "feret_correction_px": crate::measure::FERET_CORRECTION_PX,
     });
     if p.support && !p.afm && !external {

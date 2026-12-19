@@ -107,6 +107,19 @@ pub struct Params {
     /// Use particle masks/labels from this folder instead of PartiCert's
     /// own segmentation (e.g. manual, Cellpose, SAM, ImageJ).
     pub masks_dir: Option<PathBuf>,
+    /// Folders with the same tool's segmentation at other settings (for
+    /// Cellpose: the diameter -20 % and +20 %). Their mean ECDs give the
+    /// `particle_splitting` term for the external segmentation.
+    pub masks_alt: Vec<PathBuf>,
+    /// Relative standard uncertainty of the external segmentation, from the
+    /// tool's validation against expert annotation (0: not stated, no
+    /// term; the certificate warns).
+    pub masks_u: f64,
+    /// What produced the external masks (shown in the certificate).
+    pub masks_source: Option<String>,
+    /// Smallest median particle size (px) for which `masks_u` was
+    /// validated; below it the certificate warns (0: no check).
+    pub masks_min_px: f64,
     /// JSON file with per-image analysis regions and ignored zones (see
     /// regions.rs).
     pub regions_file: Option<PathBuf>,
@@ -150,6 +163,10 @@ impl Default for Params {
             neck_range: 0.10,
             save_masks: false,
             masks_dir: None,
+            masks_alt: Vec::new(),
+            masks_u: 0.0,
+            masks_source: None,
+            masks_min_px: 0.0,
             regions_file: None,
             selection_test: true,
             spike_rounds: 4,
@@ -216,6 +233,21 @@ impl Params {
         fin("fragment_ratio", self.fragment_ratio, 0.0, 1.0, false, true)?;
         fin("neck_ratio", self.neck_ratio, 0.0, 1.0, true, true)?;
         fin("neck_range", self.neck_range, 0.0, 1.0, false, true)?;
+        fin("masks_u", self.masks_u, 0.0, 1.0, false, true)?;
+        fin(
+            "masks_min_px",
+            self.masks_min_px,
+            0.0,
+            f64::MAX,
+            false,
+            true,
+        )?;
+        if !self.masks_alt.is_empty() && self.masks_dir.is_none() {
+            return Err(
+                "masks_alt needs masks_dir (alternative segmentations of the same external tool)"
+                    .to_string(),
+            );
+        }
         if self.spikes_per_image > MAX_SPIKES_PER_IMAGE {
             return Err(format!(
                 "spikes_per_image must be at most {MAX_SPIKES_PER_IMAGE} (got {})",

@@ -155,7 +155,9 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
    particles are not cut.
 5. **Or uses your segmentation**: `--masks folder/` takes masks or label images from
    any tool (manual, ImageJ, Cellpose, SAM, a neural network). PartiCert then puts the
-   uncertainty certificate on top of them.
+   uncertainty certificate on top of them. For dense agglomerates the optional Cellpose
+   segmenter does this automatically, with its own validated budget terms (see
+   *Dense agglomerates* below).
 6. **Uncertainty budget** (GUM-style, combined in quadrature). The coverage factor is
    k = t95(ν_eff) from the Welch–Satterthwaite formula, with ν = images − 1 (or
    particles − 1) for the sampling term and the Type B terms taken as exact; k is never
@@ -283,7 +285,9 @@ Script: [`../validation/compare_bam.py`](https://github.com/sircalch/particert/b
   aggregates PartiCert could not separate, so it states no interval for the population at all, and no single
   image is certified (v0.2.1 certified 8, and 3 of them missed). For dense
   agglomerates use `--masks` with a better segmentation (e.g. a neural network):
-  with the expert's masks the expert mean is inside ± U in every image.
+  with the expert's masks the expert mean is inside ± U in every image. The optional
+  Cellpose segmenter (see *Dense agglomerates* below) gives certified results
+  here with a median error of 9.4 % on the held-out images.
 * A visual audit found that the watershed left small convex pieces of large
   particles that passed the shape filter; v0.1.1 excludes them as fragments
   (segments < 15 % of the largest one in the same agglomerate, `--fragment-ratio`).
@@ -389,6 +393,60 @@ expert masks). The 96.6 % coverage in the previous section uses PartiCert's own
 measurement of the expert masks as the reference, i.e. the same 50 % edge;
 against the traced outlines as drawn, the default certified intervals contain the
 expert mean in only 29 % of scans. The next section explains why and what to do.
+
+## Dense agglomerates: the optional Cellpose segmenter
+
+PartiCert's own segmentation separates touching particles only where a thin
+neck joins them; in densely packed powders most particles stay in unresolved
+aggregates and the result is not certified (BAM TiO2 above). For such samples
+PartiCert can let **Cellpose** (Stringer et al., *Nat. Methods* 2021; BSD-3)
+decide which pixels belong to which particle, and then measures every particle
+with its own 50 % edge and builds the whole budget:
+
+```bash
+pip install "particert[cellpose]"     # Cellpose 3 (cyto3 model, ~25 MB), CPU is enough
+```
+
+```python
+res = particert.analyze("images_folder/", out_dir="results", segmenter="cellpose")
+```
+
+Nothing has to be set by hand: the diameter Cellpose needs is the mean ECD
+of the isolated particles PartiCert measures first. Two budget terms cover
+the Cellpose segmentation:
+
+| term | basis |
+|---|---|
+| `particle_splitting` | Cellpose re-run with the diameter 20 % smaller and 20 % larger; spread of the three means (rectangular) |
+| `segmentation` | 18 % relative standard uncertainty (`CELLPOSE_U = 0.18`): the smallest value giving 95 % coverage on the calibration half of the validation below |
+
+Validation (193 samples with expert annotation: the 153 expert-verified SEM
+scans and the 40 BAM TiO2 images, each split by hash into a calibration and a
+held-out half; reference = mean ECD of the expert instances as traced).
+Script: [`../validation/cellpose_validate.py`](https://github.com/sircalch/particert/blob/main/validation/cellpose_validate.py).
+
+| set (held-out half) | certified | median \|error\| | median bias | expert mean inside ± U |
+|---|---|---|---|---|
+| expert SEM scans | 53 | **9.4 %** (own segmentation: 14.5 %, IJ-otsu 15.4 %) | −9.3 % | **94 %** (own segmentation, certified: 43 %) |
+| BAM TiO2, dense agglomerates | 20 | **9.4 %** (own segmentation: 22.5 %, not certified) | +8.7 % | **100 %** |
+
+* The intervals are wide (U ≈ 36 % of the mean with k = 2) because Cellpose's
+  bias changes sign between the two image types: at the same particle size
+  (20–40 px) −9 % on the expert scans and +10 % on BAM (it misses part of the
+  faint lower layer of small particles there). A size correction fitted on the
+  calibration half improved the expert scans but worsened BAM on the held-out
+  half, so none is applied.
+* Below a median particle size of 15 px Cellpose undersized particles by 12–22 %;
+  the certificate warns there (92 % of such certified samples were still covered).
+* Cellpose takes from about 30 s to a few minutes per image on a CPU with two
+  threads (three runs per image; small particles are upscaled and slower); 4 of
+  the 193 samples yielded fewer than two particles and were rejected with an error.
+
+The same terms are available for masks from any tool on the command line:
+`--masks nominal/ --masks-alt smaller/ --masks-alt larger/ --masks-u 0.18
+--masks-source "..." --masks-min-px 15` (`--masks-u` and `--masks-min-px` from
+your own validation of that tool; without `--masks-u` the certificate warns
+that the tool's scatter is not in the budget).
 
 ## Edge definition: 50 % edge or manual tracing
 
@@ -520,6 +578,7 @@ Prebuilt wheels are available for Windows, Linux (x86_64, aarch64) and macOS (In
 ```python
 import particert
 res = particert.analyze("images_folder/", out_dir="results", save_masks=True)
+res = particert.analyze("images_folder/", segmenter="cellpose")  # dense agglomerates; pip install "particert[cellpose]"
 print(res.summary)
 df = res.particles()                            # pandas DataFrame
 particert.report("results", "images_folder/")   # results/report.html: interactive report

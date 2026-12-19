@@ -134,3 +134,65 @@ def test_not_certified_outputs_state_the_reason(tmp_path):
     assert "fewer than 30 particles were measured" in flat and "not a result for the sample" in flat
     html = Path(particert.report(out, d)).read_text(encoding="utf-8")
     assert "too few particles" in html
+
+
+def _disks_with_labels(img_dir, lab_dirs, n=35, r=10.0, size=320):
+    """One image of n blurred disks and, per (folder, radius) in lab_dirs, a
+    label image of the same disks drawn with that radius."""
+    rng = np.random.default_rng(7)
+    yy, xx = np.mgrid[0:size, 0:size] + 0.5
+    centres = []
+    while len(centres) < n:
+        c = rng.uniform(r + 6, size - r - 6, 2)
+        if all(np.hypot(*(c - d)) > 2 * r + 8 for d in centres):
+            centres.append(c)
+    img = np.zeros((size, size))
+    for cy, cx in centres:
+        img = np.maximum(img, np.clip(r + 0.5 - np.hypot(yy - cy, xx - cx), 0, 1))
+    tifffile.imwrite(img_dir / "ext.tif", (40 + 150 * img + rng.uniform(-3, 3, img.shape)).astype(np.uint8))
+    for d, rl in lab_dirs:
+        d.mkdir(parents=True, exist_ok=True)
+        lab = np.zeros((size, size), np.uint32)
+        for i, (cy, cx) in enumerate(centres, 1):
+            lab[np.hypot(yy - cy, xx - cx) <= rl] = i
+        tifffile.imwrite(d / "ext_labels.tif", lab)
+
+
+def test_external_masks_budget_terms_and_small_particle_warning(tmp_path):
+    imgs = tmp_path / "imgs"
+    imgs.mkdir()
+    nom, small, large = tmp_path / "nom", tmp_path / "small", tmp_path / "large"
+    _disks_with_labels(imgs, [(nom, 10), (small, 8), (large, 12)])
+    base = dict(pixel_size_nm=2.0, bootstrap=200, masks_dir=str(nom), masks_source="test tool")
+
+    bare = particert.analyze(imgs, **base).certificate
+    sources = {t["source"] for t in bare["uncertainty_budget"]}
+    assert "particle_splitting" not in sources and "segmentation" not in sources
+    assert any("not in the budget" in w for w in bare["warnings"])
+
+    full = particert.analyze(imgs, masks_alt=[str(small), str(large)], masks_u=0.1, masks_min_px=50.0,
+                             **base).certificate
+    terms = {t["source"]: t for t in full["uncertainty_budget"]}
+    assert terms["particle_splitting"]["u_nm"] > 0
+    m = full["result"]["mean_ecd_nm"]
+    assert terms["segmentation"]["u_nm"] == pytest.approx(0.1 * m, rel=1e-9)
+    assert "test tool" in terms["segmentation"]["basis"]
+    assert not any("not in the budget" in w for w in full["warnings"])
+    assert any("below the 50 px" in w for w in full["warnings"])
+    assert full["parameters"]["external_masks_min_px"] == 50.0
+
+    ok = particert.analyze(imgs, masks_alt=[str(small)], masks_u=0.1, masks_min_px=5.0, **base).certificate
+    assert not any("px down to which" in w for w in ok["warnings"])
+
+
+def test_masks_alt_needs_masks_dir(tmp_path):
+    imgs = tmp_path / "imgs"
+    imgs.mkdir()
+    _disks_with_labels(imgs, [(tmp_path / "alt", 10)])
+    with pytest.raises(ValueError, match="masks_alt needs masks_dir"):
+        particert.analyze(imgs, pixel_size_nm=2.0, masks_alt=[str(tmp_path / "alt")])
+
+
+def test_unknown_segmenter_is_rejected(tmp_path):
+    with pytest.raises(ValueError):
+        particert.analyze(tmp_path, segmenter="nope")

@@ -9,7 +9,7 @@ use std::path::PathBuf;
                     bootstrap=2000, seed=42, target_rel=0.01, aggregate_solidity=0.95, fragment_ratio=0.15,
                     include_definitional=true, blur_correction=true, border_correction=true,
                     split_touching=true, neck_ratio=0.85, neck_range=0.10, save_masks=false,
-                    masks_dir=None, regions_file=None, afm=false, support=false, auto_support=true, selection_test=true, spike_rounds=4, spikes_per_image=12))]
+                    masks_dir=None, masks_alt=Vec::new(), masks_u=0.0, masks_source=None, masks_min_px=0.0, regions_file=None, afm=false, support=false, auto_support=true, selection_test=true, spike_rounds=4, spikes_per_image=12))]
 #[allow(clippy::too_many_arguments)]
 fn analyze(
     py: Python<'_>,
@@ -40,6 +40,10 @@ fn analyze(
     neck_range: f64,
     save_masks: bool,
     masks_dir: Option<String>,
+    masks_alt: Vec<String>,
+    masks_u: f64,
+    masks_source: Option<String>,
+    masks_min_px: f64,
     regions_file: Option<String>,
     afm: bool,
     support: bool,
@@ -79,6 +83,10 @@ fn analyze(
         neck_range,
         save_masks,
         masks_dir: masks_dir.map(PathBuf::from),
+        masks_alt: masks_alt.into_iter().map(PathBuf::from).collect(),
+        masks_u,
+        masks_source,
+        masks_min_px,
         regions_file: regions_file.map(PathBuf::from),
         selection_test,
         spike_rounds,
@@ -136,10 +144,24 @@ fn load_image(
     ))
 }
 
+/// The image files an analysis of `paths` (files or folders) would read, in order.
+#[pyfunction]
+fn collect_paths(paths: Vec<String>) -> PyResult<Vec<String>> {
+    let inputs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    crate::image::collect_paths(&inputs)
+        .map(|v| {
+            v.into_iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect()
+        })
+        .map_err(PyValueError::new_err)
+}
+
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(analyze, m)?)?;
     m.add_function(wrap_pyfunction!(load_image, m)?)?;
+    m.add_function(wrap_pyfunction!(collect_paths, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }
