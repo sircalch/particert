@@ -75,10 +75,10 @@ def _gray_display(path: str, width: int, height: int, crop_bottom: int = 0, regi
     return display8(a[y0:y0 + height, x0:x0 + width])
 
 
-def _shape(rows) -> dict:
+def _shape(rows, cert=None) -> dict:
     from .shape import summarize
 
-    s = summarize(rows)
+    s = summarize(rows, cert)
     s["particles"] = [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in p.items()}
                       for p in s["particles"]]
     return s
@@ -169,7 +169,7 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
         "version": cert.get("version", ""),
         "hash": cert.get("result_hash", ""),
         "included": [float(r["ecd_nm"]) for r in rows if r["included"] == "true"],
-        "shape": _shape([r for r in rows if r["included"] == "true"]),
+        "shape": _shape([r for r in rows if r["included"] == "true"], cert),
         "views": views,
         "mc": cert.get("monte_carlo_check"),
         "unresolved": cert.get("unresolved_aggregates"),
@@ -437,11 +437,14 @@ if(views.length>1)views.forEach((v,i)=>{const b=document.createElement('button')
 // Section 5: shape.
 const SN={round:'round',square:'square / cube',triangle:'triangle',hexagon:'hexagon',rod:'rod / wire',irregular:'irregular'};
 (function(){const S=D.shape.summary,tb=$('shape').querySelector('tbody');if(!S.n){$('shape').style.display='none';return}
- const ms=s=>s?`${f1(s.mean)} ± ${f1(s.sd)} nm (median ${f1(s.median)})`:'';
+ const UN=S.uncertainty||{};
+ const ms=(s,key,unit=' nm',d=f1)=>{if(!s)return'';const u=UN[key];
+  const um=u&&u.U!=null?`mean ${d(u.mean)} ± ${d(u.U)}${unit} (U, k = ${f2(u.k)})`:`mean ${d(s.mean)}${unit}`;
+  return `${um}; SD ${d(s.sd)}, median ${d(s.median)}`};
  tb.innerHTML=Object.entries(S.counts).sort((a,b)=>b[1]-a[1]).map(([k,n])=>{
-  const sz=S.edge_nm[k]?'edge '+ms(S.edge_nm[k]):k==='rod'?`length ${ms(S.rod_length_nm)}; width ${ms(S.rod_width_nm)}`:'';
+  const sz=S.edge_nm[k]?'edge '+ms(S.edge_nm[k],'edge_nm:'+k):k==='rod'?`length ${ms(S.rod_length_nm,'rod_length_nm')}<br>width ${ms(S.rod_width_nm,'rod_width_nm')}<br>aspect ratio ${ms(S.rod_aspect_ratio,'rod_aspect_ratio','',f2)}`:'';
   return `<tr><td>${SN[k]}</td><td class="n">${n}</td><td class="n">${Math.round(100*n/S.n)} %</td><td>${sz}</td></tr>`}).join('');
- $('shapenote').textContent=`Aspect ratio (Feret max/min): median ${f2(S.aspect_ratio.median)} (10–90 %: ${f2(S.aspect_ratio.p10)}–${f2(S.aspect_ratio.p90)}); roundness 4A/(π·Feret max²): median ${f2(S.roundness.median)}. Shape is assigned from the width ratio Feret min/max and the roundness, nearest to an ideal disc, square, equilateral triangle or regular hexagon; the edge length comes from the projected area. Shape descriptors are not covered by the uncertainty budget.`})();
+ $('shapenote').textContent=`Aspect ratio (Feret max/min): median ${f2(S.aspect_ratio.median)} (10–90 %: ${f2(S.aspect_ratio.p10)}–${f2(S.aspect_ratio.p90)}); roundness 4A/(π·Feret max²): median ${f2(S.roundness.median)}. Shape is assigned from the width ratio Feret min/max and the roundness, nearest to an ideal disc, square, equilateral triangle or regular hexagon; the edge length comes from the projected area; rod length is the maximum Feret diameter and rod width comes from the area and the length (rounded ends). The ± values are expanded uncertainties of the class means, built from this certificate's budget: sampling, calibration, edge placement (scaled to each measurand), population terms, digitisation, rod end shape (rounded vs flat) and the class thresholds. Validated on synthetic rods and faceted plates (validation/shape_study.py); roundness and the all-particle aspect ratio carry no uncertainty.`})();
 
 // Figure 2: histogram of the chosen quantity.
 const HQ=[['ecd','ECD','ECD / nm'],['edge','edge length','edge length / nm'],['fmax','Feret max','Feret max / nm'],['fmin','Feret min','Feret min / nm'],['ar','aspect ratio','aspect ratio (Feret max/min)']];

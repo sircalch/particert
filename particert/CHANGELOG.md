@@ -12,6 +12,22 @@
   region. Cellpose segments only the region.
 - The report and PDF name the tool that segmented the particles (for
   Cellpose: model and diameter) instead of "supplied by the user".
+- **Uncertainty of shape measurands**: mean rod length, width and aspect
+  ratio and mean edge length of squares, triangles and hexagons get an
+  expanded uncertainty (`particert.shape.summarize(rows, certificate)`,
+  shown in the report), validated on synthetic particles
+  (`validation/shape_study.py`).
+
+### Fixed
+
+- Thin rods were cut in pieces by the neck test (ridge dips of 1 px) and
+  rows of rods could be discarded as text; both fixed for convex elongated
+  objects. Round-particle results are unchanged on synthetic sets and
+  essentially unchanged on the expert and BAM sets.
+- Rod width: the minimum Feret overstated tilted rods by ~0.9 px (fixed
+  1 px digitisation correction); straight hull edges now use the lattice
+  spacing. Rod width in the shape summary now comes from the area and the
+  length, which averages out edge noise (thin blurred rods: +15 % -> +4 %).
 
 ## 0.10.0 (2026-12-18)
 

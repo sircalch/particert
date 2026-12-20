@@ -120,7 +120,7 @@ def analyse(folder, px, bootstrap):
 
     res = particert.analyze(folder, pixel_size_nm=px, min_area_px=20, bootstrap=bootstrap)
     rows = [r for r in csv.DictReader(res.particles_csv.splitlines()) if r["included"] == "true"]
-    return res, shape.summarize(rows)["summary"]
+    return res, shape.summarize(rows, res.certificate)["summary"]
 
 
 def bias(reps):
@@ -167,7 +167,70 @@ def bias(reps):
     (OUT / "shape_study_bias.txt").write_text(txt + "\n", encoding="utf-8")
 
 
+def population_truth(s, rng, m=200000):
+    """Population means of the measurands (Monte Carlo of the generator)."""
+    if s["kind"] == "rod":
+        ln = rng.lognormal(math.log(s["length"][0]), math.log(s["length"][1]), m)
+        w = np.minimum(rng.lognormal(math.log(s["width"][0]), math.log(s["width"][1]), m), 0.6 * ln)
+        return {"rod_length_nm": ln.mean(), "rod_width_nm": w.mean(), "rod_aspect_ratio": (ln / w).mean()}
+    return {f"edge_nm:{s['kind']}": lognormal_mean(*s["edge"])}
+
+
+def coverage(reps):
+    """mean +- U vs the true mean of the drawn particles; blur 0.7-1.8 px and noise 5-15 per
+    sample. Also without the segmentation term, which synthetic images
+    (no annotator disagreement) do not exercise."""
+    out = []
+    for name, s in SHAPES.items():
+        for rep in range(reps):
+            rng = np.random.default_rng(5000 + 1000 * rep + hash(name) % 997)
+            blur, noise = rng.uniform(0.7, 1.8), rng.uniform(5, 15)
+            with tempfile.TemporaryDirectory() as d:
+                drawn = sample_images(rng, s, Path(d), blur=blur, noise=noise)
+                _, S = analyse(d, s["px"], 200)
+            # Placement rejects large particles more often, so the drawn
+            # particles (not the generator's population) are the truth.
+            if s["kind"] == "rod":
+                truth = {"rod_length_nm": np.mean([x[0] for x in drawn]),
+                         "rod_width_nm": np.mean([x[1] for x in drawn]),
+                         "rod_aspect_ratio": np.mean([x[0] / x[1] for x in drawn])}
+            else:
+                truth = {f"edge_nm:{s['kind']}": np.mean([x[0] for x in drawn])}
+            for key, tv in truth.items():
+                v = S.get("uncertainty", {}).get(key)
+                if not v or v.get("U") is None:
+                    continue
+                u_noseg = math.sqrt(sum(x["u"] ** 2 for x in v["terms"] if x["source"] != "segmentation"))
+                row = dict(shape=name, rep=rep, measurand=key, blur=blur, noise=noise, n=v["n"],
+                           mean=v["mean"], truth=tv, U=v["U"], U_noseg=v["k"] * u_noseg,
+                           covered=abs(v["mean"] - tv) <= v["U"],
+                           covered_noseg=abs(v["mean"] - tv) <= v["k"] * u_noseg)
+                out.append(row)
+                print(row, flush=True)
+    keys = list(out[0].keys())
+    with open(OUT / "shape_study_coverage.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=keys)
+        w.writeheader()
+        w.writerows(out)
+    lines = ["Shape measurands, synthetic: does mean +- U hold the true mean of the drawn particles?",
+             "(blur 0.7-1.8 px, noise 5-15 grey levels; 'without seg.' drops the expert-validated",
+             " segmentation term, which synthetic images do not exercise)"]
+    for name in SHAPES:
+        for key in population_truth(SHAPES[name], np.random.default_rng(1), 1000):
+            rs = [r for r in out if r["shape"] == name and r["measurand"] == key]
+            if not rs:
+                continue
+            err = [r["mean"] / r["truth"] - 1 for r in rs]
+            lines.append(f"  {name:9s} {key:17s} n {len(rs):3d}  covers {100 * np.mean([r['covered'] for r in rs]):5.1f} %"
+                         f"  without seg. {100 * np.mean([r['covered_noseg'] for r in rs]):5.1f} %"
+                         f"  bias {100 * np.mean(err):+5.1f} %  rel. U {100 * np.median([r['U'] / r['truth'] for r in rs]):4.1f} %"
+                         f" (without seg. {100 * np.median([r['U_noseg'] / r['truth'] for r in rs]):4.1f} %)")
+    txt = "\n".join(lines)
+    print(txt)
+    (OUT / "shape_study_coverage.txt").write_text(txt + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     step = sys.argv[1]
     reps = int(sys.argv[2]) if len(sys.argv) > 2 else 5
-    {"bias": bias}[step](reps)
+    {"bias": bias, "coverage": coverage}[step](reps)

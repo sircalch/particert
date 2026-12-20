@@ -103,7 +103,15 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
 * **Shape**: the report classifies particles as round, square/cube,
   triangle, hexagon, rod or irregular, gives the edge length of faceted
   particles, the aspect ratio and the roundness, and its histogram can show
-  ECD, edge length, Feret diameters or aspect ratio.
+  ECD, edge length, Feret diameters or aspect ratio. Rod length (maximum
+  Feret), rod width (from the area, rounded ends), rod aspect ratio and the
+  edge length of each faceted class come with an expanded uncertainty built
+  from the same budget (edge placement scaled to each measurand, end shape
+  of rods, class thresholds). On synthetic rods and plates (blur 0.7-1.8 px,
+  30 samples per shape) mean ± U held the true mean in every case; without
+  the expert-validated segmentation term, which synthetic images do not
+  exercise, 90 % for rods 10 px wide and 100 % otherwise
+  (`validation/shape_study.py`, results in `validation/results/`).
 
 ## What it does
 

@@ -1,0 +1,12 @@
+Shape measurands, synthetic: does mean +- U hold the true mean of the drawn particles?
+(blur 0.7-1.8 px, noise 5-15 grey levels; 'without seg.' drops the expert-validated
+ segmentation term, which synthetic images do not exercise)
+  rod       rod_length_nm     n  30  covers 100.0 %  without seg. 100.0 %  bias  +0.9 %  rel. U  6.3 % (without seg.  4.6 %)
+  rod       rod_width_nm      n  30  covers 100.0 %  without seg. 100.0 %  bias  +0.4 %  rel. U 18.7 % (without seg.  7.8 %)
+  rod       rod_aspect_ratio  n  30  covers 100.0 %  without seg. 100.0 %  bias  +0.4 %  rel. U 15.1 % (without seg.  8.0 %)
+  rod_thin  rod_length_nm     n  30  covers 100.0 %  without seg. 100.0 %  bias  +0.7 %  rel. U  6.0 % (without seg.  5.0 %)
+  rod_thin  rod_width_nm      n  30  covers 100.0 %  without seg.  90.0 %  bias  +4.0 %  rel. U 25.1 % (without seg.  6.2 %)
+  rod_thin  rod_aspect_ratio  n  30  covers 100.0 %  without seg. 100.0 %  bias  -3.4 %  rel. U 20.9 % (without seg.  7.3 %)
+  square    edge_nm:square    n  30  covers 100.0 %  without seg. 100.0 %  bias  +0.6 %  rel. U 10.0 % (without seg.  4.5 %)
+  triangle  edge_nm:triangle  n  30  covers 100.0 %  without seg. 100.0 %  bias  +1.0 %  rel. U 11.1 % (without seg.  4.5 %)
+  hexagon   edge_nm:hexagon   n  30  covers 100.0 %  without seg. 100.0 %  bias  +0.0 %  rel. U  9.3 % (without seg.  4.3 %)

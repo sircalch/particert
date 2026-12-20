@@ -222,6 +222,72 @@ def test_shape_classes():
     assert classify(30, 100, 20)[0] == "rod"
 
 
+def _rod_rows(n, length, width, seed=0):
+    import math
+    import random
+
+    rnd = random.Random(seed)
+    rows = []
+    for _ in range(n):
+        ln, wd = length * rnd.uniform(0.9, 1.1), width * rnd.uniform(0.9, 1.1)
+        area = wd * ln - (1 - math.pi / 4) * wd * wd
+        ecd = 2 * math.sqrt(area / math.pi)
+        rows.append({"ecd_nm": ecd, "feret_max_nm": ln, "feret_min_nm": wd + 0.5, "aspect_ratio": ln / (wd + 0.5)})
+    return rows
+
+
+def _cert(m_ecd=30.0):
+    return {"result": {"mean_ecd_nm": m_ecd}, "parameters": {"calibration_relative_u": 0.02},
+            "inputs": [{"pixel_size_nm": 1.0}],
+            "uncertainty_budget": [{"source": "sampling", "u_nm": 0.3},
+                                   {"source": "calibration", "u_nm": 0.6},
+                                   {"source": "segmentation", "u_nm": 1.2},
+                                   {"source": "selection_bias", "u_nm": 0.3},
+                                   {"source": "diameter_definition", "u_nm": 2.0}]}
+
+
+def test_rod_width_from_area_and_shape_budget():
+    import math
+
+    from particert.shape import rod_width, summarize
+
+    # Spherocylinder 60 x 15: the area gives back the width exactly.
+    a = 15 * 60 - (1 - math.pi / 4) * 15 * 15
+    assert abs(rod_width(a, 60) - 15) < 1e-9
+    assert abs(rod_width(900, 60, "flat") - 15) < 1e-9
+    S = summarize(_rod_rows(40, 60, 15), _cert())["summary"]
+    assert abs(S["rod_width_nm"]["mean"] - 15) < 0.5  # not the inflated Feret min
+    u = S["uncertainty"]
+    w = u["rod_width_nm"]
+    src = {t["source"]: t["u"] for t in w["terms"]}
+    # Edge terms move the outline by u/2 on each side: width moves by u.
+    assert abs(src["segmentation"] - 1.2) < 1e-9
+    assert abs(src["calibration"] - 0.02 * w["mean"]) < 1e-9
+    assert abs(src["selection_bias"] - 0.3 / 30 * w["mean"]) < 1e-9
+    assert "diameter_definition" not in src and "end_shape" in src and src["end_shape"] > 0
+    assert w["U"] > 2 * 1.2 and 1.9 < w["k"] < 2.1
+    assert "calibration" not in {t["source"] for t in u["rod_aspect_ratio"]["terms"]}
+    # Too few particles: a mean without uncertainty.
+    few = summarize(_rod_rows(3, 60, 15), _cert())["summary"]["uncertainty"]["rod_length_nm"]
+    assert few["U"] is None and few["n"] == 3
+    # Without the certificate, no uncertainty entry.
+    assert "uncertainty" not in summarize(_rod_rows(10, 60, 15))["summary"]
+
+
+def test_faceted_edge_budget_factor():
+    import math
+
+    from particert.shape import summarize
+
+    s = 40.0
+    rows = [{"ecd_nm": 2 * math.sqrt(math.sqrt(3) / 4 * s * s / math.pi), "feret_max_nm": s,
+             "feret_min_nm": s * math.sqrt(3) / 2, "aspect_ratio": 2 / math.sqrt(3)}] * 10
+    u = summarize(rows, _cert())["summary"]["uncertainty"]["edge_nm:triangle"]
+    seg = {t["source"]: t["u"] for t in u["terms"]}["segmentation"]
+    # Outline shift delta = 0.6 nm moves a triangle's edge (from the area) by 2 sqrt(3) delta.
+    assert abs(seg - 2 * math.sqrt(3) * 0.6) < 1e-9 and abs(u["mean"] - s) < 1e-6
+
+
 def test_manual_corrections(tmp_path):
     """Remove / join corrections change the result and are recorded."""
     import json
