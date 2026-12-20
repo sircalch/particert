@@ -14,7 +14,9 @@
 //! (5) re-segmented at mid-contrast, the shapes stay thin strokes (particles
 //!     become filled blobs; the hat filter only rings them) and are not cut
 //!     by the line's box;
-//! (6) the ink is one flat tone (drawn), not shaded like a particle.
+//! (6) the ink is one flat tone (drawn), not shaded like a particle;
+//! (7) some of the shapes are not convex (most letters and digits bend,
+//!     branch or enclose a hole; rods and other convex particles do not).
 //! The thresholds were set on figures and SEM data bars from Wikimedia
 //! Commons and checked against four validation sets (BAM TiO2, expert SEM,
 //! nNPipe HRTEM, BBBC039): no line found over the particles there.
@@ -53,6 +55,10 @@ const CONTRAST: f32 = 0.45;
 /// Flat ink: at least INK_FRAC of the ink within INK_TOL of the ink tone.
 const INK_TOL: f32 = 0.2;
 const INK_FRAC: f64 = 0.5;
+/// Non-convex shape: pixels / lattice points of its convex hull below
+/// CONVEX; a line needs at least NONCONVEX_FRAC of its thin shapes so.
+const CONVEX: f64 = 0.8;
+const NONCONVEX_FRAC: f64 = 0.3;
 
 /// Lines of text in the image: the zone to ignore (each line's box widened
 /// by 30 % of its height + 2 px) and the number of lines. The zone's pixels
@@ -222,7 +228,7 @@ pub fn find_text(img: &mut GrayImage) -> Option<(Vec<bool>, usize)> {
                 })
                 .collect();
             // Shapes that overlap the line itself (not a neighbouring line).
-            let (mut thin, mut tot, mut cut) = (0usize, 0usize, 0usize);
+            let (mut thin, mut tot, mut cut, mut bent) = (0usize, 0usize, 0usize, 0usize);
             let (mut area_all, mut area_thin) = (0usize, 0usize);
             for c in components(&ink, ww, hh) {
                 let (cx0, cy0, cx1, cy1) = bbox(&c, ww);
@@ -246,6 +252,9 @@ pub fn find_text(img: &mut GrayImage) -> Option<(Vec<bool>, usize)> {
                 if is_thin(&cm, cw, ch) {
                     thin += 1;
                     area_thin += c.len();
+                    if solidity(&cm, cw, ch) < CONVEX {
+                        bent += 1;
+                    }
                 }
             }
             // Most shapes thin, few cut by the box, and the thin shapes hold
@@ -254,6 +263,7 @@ pub fn find_text(img: &mut GrayImage) -> Option<(Vec<bool>, usize)> {
                 || (thin as f64) < STROKE_FRAC * tot as f64
                 || cut > tot
                 || 2 * area_thin < area_all
+                || (bent as f64) < NONCONVEX_FRAC * thin as f64
             {
                 continue;
             }
@@ -294,6 +304,21 @@ pub fn find_text(img: &mut GrayImage) -> Option<(Vec<bool>, usize)> {
 fn is_thin(m: &[bool], w: usize, h: usize) -> bool {
     let slack = if h <= TINY_H { STROKE_PX } else { 0.0 };
     2.0 * max_inscribed(m, w, h) <= STROKE * h as f32 + slack
+}
+
+/// Pixels / lattice points of the convex hull of the pixel centres (1 for
+/// a digitally convex shape).
+fn solidity(m: &[bool], w: usize, h: usize) -> f64 {
+    let pts: Vec<_> = (0..w * h)
+        .filter(|&k| m[k])
+        .map(|k| ((k % w) as i64, (k / w) as i64))
+        .collect();
+    let n = pts.len() as f64;
+    let hull = crate::measure::convex_hull(pts);
+    if hull.len() < 3 {
+        return 1.0;
+    }
+    (n / crate::measure::hull_lattice_points(&hull)).min(1.0)
 }
 
 /// Separable square max (or min) filter of side k.
@@ -419,5 +444,23 @@ mod tests {
         assert!(zone[27 * w + 40] && !zone[120 * w + 40]);
         assert!(img.data[27 * w + 21] > 200.0, "glyph blanked");
         assert!(img.data[120 * w + 40] < 50.0, "disk kept");
+    }
+
+    /// A row of thin, uniform rods (convex, like nanorods) on a flat
+    /// background is not text.
+    #[test]
+    fn row_of_rods_is_not_text() {
+        let (w, h) = (300, 120);
+        let mut d = vec![50f32; w * h];
+        for k in 0..6 {
+            let x0 = 30 + k * 30;
+            for y in 30..70 {
+                for x in x0..x0 + 6 {
+                    d[y * w + x] = 200.0;
+                }
+            }
+        }
+        let mut img = GrayImage { w, h, data: d };
+        assert!(find_text(&mut img).is_none());
     }
 }

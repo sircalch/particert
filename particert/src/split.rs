@@ -6,10 +6,48 @@
 //! than the smaller of the two particles: neck < `neck_ratio` * min(r_i, r_j).
 //! Touching or moderately overlapping round particles have a thin neck;
 //! an elongated single particle keeps a wide neck along its ridge and is
-//! not cut.
+//! not cut. In a thin rod the ridge of the distance map is only a few
+//! pixels high and digitisation dips it by up to a pixel, which the ratio
+//! alone would read as a neck: in a convex, elongated object (a rod seen
+//! side-on) a neck must also be at least ROD_DIP_PX below the radius.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
+
+/// Rod-like object: solidity (pixels / lattice points of the convex hull)
+/// at least ROD_SOLIDITY and Feret max / Feret min at least ROD_ELONGATION.
+const ROD_SOLIDITY: f64 = 0.95;
+const ROD_ELONGATION: f64 = 2.0;
+/// In a rod-like object a neck must be this much thinner than the smaller
+/// radius (digitisation of the ridge).
+const ROD_DIP_PX: f64 = 1.0;
+
+/// Whether each 8-connected component (index = label) is rod-like.
+fn rod_like(labels: &[u32], n: usize, w: usize) -> Vec<bool> {
+    let mut pts: Vec<Vec<(i64, i64)>> = vec![Vec::new(); n + 1];
+    for (i, &l) in labels.iter().enumerate() {
+        if l > 0 {
+            pts[l as usize].push(((i % w) as i64, (i / w) as i64));
+        }
+    }
+    pts.into_iter()
+        .map(|p| {
+            if p.len() < 6 {
+                return false;
+            }
+            let count = p.len() as f64;
+            let hull = crate::measure::convex_hull(p);
+            if hull.len() < 3 {
+                return false;
+            }
+            let solid = count / crate::measure::hull_lattice_points(&hull);
+            let fmin = crate::measure::feret_min(&hull);
+            solid >= ROD_SOLIDITY
+                && fmin > 0.0
+                && crate::measure::feret_max(&hull) / fmin >= ROD_ELONGATION
+        })
+        .collect()
+}
 
 /// 1-D squared distance transform (Felzenszwalb & Huttenlocher).
 // Index loops over several arrays at once read better than zipped iterators.
@@ -129,8 +167,10 @@ fn select_markers(
     neck_ratio: f64,
     by_component: bool,
 ) -> Vec<usize> {
+    let labels = crate::segment::label(mask, w, h);
+    let rod = rod_like(&labels.0, labels.1, w);
     let comp = if by_component && neck_ratio > 0.0 {
-        Some(crate::segment::label(mask, w, h))
+        Some(&labels)
     } else {
         None
     };
@@ -138,10 +178,19 @@ fn select_markers(
     let mut markers = Vec::new();
     for &m in maxima {
         let rm = d[m];
-        let c = comp.as_ref().map_or(0, |c| c.0[m] as usize);
-        let same = by_comp[c]
-            .iter()
-            .any(|&k| neck_at_least(d, w, m, k, neck_ratio * rm.min(d[k])));
+        let c = comp.map_or(0, |c| c.0[m] as usize);
+        let is_rod = rod[labels.0[m] as usize];
+        let same = by_comp[c].iter().any(|&k| {
+            let r = rm.min(d[k]);
+            // A positive threshold, so that the test never passes through
+            // the background (distance 0) between components.
+            let thr = if is_rod && r > ROD_DIP_PX {
+                (neck_ratio * r).min(r - ROD_DIP_PX)
+            } else {
+                neck_ratio * r
+            };
+            neck_at_least(d, w, m, k, thr)
+        });
         if !same {
             markers.push(m);
             by_comp[c].push(m);
