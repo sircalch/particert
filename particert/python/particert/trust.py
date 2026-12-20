@@ -293,6 +293,12 @@ def _fibre_items(c):
                            {"en": "No fibre piece could be measured.", "es": "No se pudo medir ningún tramo de fibra."},
                            {"en": "Check that the image shows fibres with a clear background between them; use higher magnification.",
                             "es": "Comprueba que la imagen muestre fibras con fondo visible entre ellas; usa más aumento."}))
+    elif R.get("fibre_cover") is not None and R["fibre_cover"] < 0.03:
+        items.append(_item("detection", "problem", q,
+                           {"en": f"Hardly: the {n} fibre pieces measured cover only {100 * R['fibre_cover']:.1f} % of the fibre-coloured area, so most of the image is not separate fibres (bundles, films, particles or background texture).",
+                            "es": f"Apenas: los {n} tramos medidos cubren solo el {100 * R['fibre_cover']:.1f} % del área del color de las fibras; casi toda la imagen no son fibras separadas (haces, películas, partículas o textura del fondo)."},
+                           {"en": "Check the overlay: if the fibres lie in bundles or the image shows particles, fibre mode does not apply; use images where single fibres are visible.",
+                            "es": "Revisa la superposición: si las fibras están en haces o la imagen muestra partículas, el modo fibras no aplica; usa imágenes donde se vean fibras sueltas."}))
     elif pieces and notm > 0.5 * pieces:
         items.append(_item("detection", "caution", q,
                            {"en": f"Partly: {notm} of {pieces} fibre pieces had no clear edges (crossings, fibres on top of each other, out of focus) and were not measured.",

@@ -121,7 +121,10 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
   trust this result?" check. A particle run that looks like a fibre mat
   suggests this mode (a hint: one of 35 agglomerated particle images
   checked also triggered it). Validated on synthetic mats of known
-  diameter (`validation/fibre_study.py`).
+  diameter (`validation/fibre_study.py`), and tried on 10 open-licence
+  web micrographs of fibres and nanowires. It is for separate fibres: if
+  the measured pieces cover under 3 % of the fibre-coloured area (fibres
+  in bundles, films, particles), the result is not certified.
 * **Colour marks** (frames, arrows, boxes drawn in colour on a grey
   micrograph) are recognised and left out, like the scale bar and text.
 * **Shape**: the report classifies particles as round, square/cube,

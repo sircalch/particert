@@ -35,6 +35,7 @@
                    "coverage_factor", "n_fibres", "n_images", "median_width_px", "certified", "statement"],
       "properties": {
         "n_fibres": { "type": "integer", "minimum": 0 },
+        "fibre_cover": { "type": "number", "minimum": 0 },
         "n_images": { "type": "integer", "minimum": 1 },
         "certified": { "type": "boolean" },
         "statement": { "type": "string" }

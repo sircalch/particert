@@ -17,6 +17,12 @@ pub const MIN_CERTIFIED_FIBRES: usize = 30;
 pub const MIN_FIBRE_PX: f64 = 3.0;
 /// Below this median width the result is flagged (use more magnification).
 pub const WARN_FIBRE_PX: f64 = 6.0;
+/// Measured fibre pieces covering less than this share of the fibre-coloured
+/// area: not certified. The image is then mostly something else (bundles
+/// or films wider than the fibres, particles, background texture): fibre
+/// mats on the web and the thesis image tried cover 0.05-0.14, a bundle of
+/// unresolved silver nanowires 0.019 (its pieces were background texture).
+pub const MIN_FIBRE_COVER: f64 = 0.03;
 
 struct Row<'a> {
     img: usize,
@@ -178,14 +184,37 @@ pub(crate) fn certificate(results: Vec<ImageResult>, p: &Params) -> Analysis {
         }
     };
     let composite: usize = results.iter().map(|r| r.composite).sum();
+    // Share of the fibre-coloured area covered by the measured pieces.
+    let fibre_cover = {
+        let fg: f64 = results
+            .iter()
+            .filter_map(|r| {
+                r.fibres
+                    .as_ref()
+                    .map(|f| f.fg_fraction * (r.loaded.image.w * r.loaded.image.h) as f64)
+            })
+            .sum();
+        let pieces: f64 = used
+            .iter()
+            .map(|r| r.f.length_px as f64 * r.f.widths[0])
+            .sum();
+        if fg > 0.0 {
+            pieces / fg
+        } else {
+            0.0
+        }
+    };
+    let sparse = n > 0 && fibre_cover < MIN_FIBRE_COVER;
     let too_few = n < MIN_CERTIFIED_FIBRES;
     let too_thin = !(med_px >= MIN_FIBRE_PX);
-    let certified = !too_few && !too_thin && composite == 0;
+    let certified = !too_few && !too_thin && !sparse && composite == 0;
     let statement = if n == 0 {
         "NOT CERTIFIED (no fibres measured): no fibre piece had enough clear cross profiles"
             .to_string()
     } else if composite > 0 {
         format!("NOT CERTIFIED (composite figure). Mean fibre diameter of the measured pieces = {m:.1} nm; N = {n} fibre pieces in {n_img} image(s)")
+    } else if sparse {
+        format!("NOT CERTIFIED (few fibres found): the measured fibre pieces cover only {:.1} % of the fibre-coloured area, so the image is mostly not separate fibres (bundles or films wider than the fibres, particles or background texture). Mean fibre diameter of the measured pieces = {m:.1} nm; N = {n} fibre pieces in {n_img} image(s)", 100.0 * fibre_cover)
     } else if too_thin {
         format!("NOT CERTIFIED (fibres too thin in the image: median {med_px:.1} px). Mean fibre diameter of the measured pieces = {m:.1} nm; N = {n} fibre pieces in {n_img} image(s)")
     } else if too_few {
@@ -267,7 +296,7 @@ pub(crate) fn certificate(results: Vec<ImageResult>, p: &Params) -> Analysis {
             "expanded_uncertainty_nm": big_u, "coverage_factor": k_cov,
             "effective_degrees_of_freedom": if comb.nu_eff.is_finite() && comb.nu_eff < 1e9 { json!(comb.nu_eff) } else { Value::Null },
             "relative_expanded_uncertainty_percent": 100.0 * big_u / m,
-            "n_fibres": n, "n_images": n_img, "median_width_px": med_px, "certified": certified,
+            "n_fibres": n, "n_images": n_img, "median_width_px": med_px, "fibre_cover": fibre_cover, "certified": certified,
             "statement": statement},
         "uncertainty_budget": budget_json, "dominant_source": comb.dominant,
         "distribution_nm": {"mean": summ.mean, "sd": summ.sd, "median": summ.median, "d10": summ.d10, "d90": summ.d90,

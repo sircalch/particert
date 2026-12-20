@@ -647,3 +647,15 @@ def test_fibre_mode_in_the_app(app, tmp_path):
     assert code == 200 and j["trust"]["items"][0]["id"] == "detection"
     code, csvb, _ = call(app, f"/run/{j['run']}/fibres.csv?t={app.token}")
     assert code == 200 and csvb.startswith(b"image,fibre,")
+
+
+def test_fibre_trust_flags_sparse_fibres():
+    from particert.trust import trust
+
+    c = {"mode": "fibres",
+         "result": {"n_fibres": 45, "n_images": 1, "median_width_px": 6.1, "fibre_cover": 0.019, "certified": False,
+                    "statement": "NOT CERTIFIED (few fibres found): ..."},
+         "inputs": [{"file": "w.jpg", "pixel_size_nm": 1.0, "fibre_pieces": 120, "scale_source": "metadata"}],
+         "excluded": {"too_few_profiles": 70, "thinner_than_blur": 0, "side_by_side": 5}, "warnings": []}
+    det = trust(c)["items"][0]
+    assert det["id"] == "detection" and det["level"] == "problem" and "haces" in det["todo"]["es"], det

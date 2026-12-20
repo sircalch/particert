@@ -27,8 +27,14 @@
   edge definition, blur correction, side-by-side fibres. Own report,
   PDF, app preview, traffic light, `fibres.csv` and
   `schema/fibre_certificate.schema.json`. Synthetic validation
-  (`validation/fibre_study.py`): mean within +2 to +6 % of the truth for
-  4-10 px fibres, U covering it in 16/16 mats.
+  (`validation/fibre_study.py`): mean within -5 to +5 % of the truth for
+  4-18 px fibres, U covering it in 16/16 mats. Not certified when the
+  measured pieces cover less than 3 % of the fibre-coloured area (bundles,
+  films, particles or texture instead of separate fibres). Tried on 10
+  open-licence web micrographs of fibres and wires (Wikimedia Commons):
+  separate-fibre mats measured with plausible overlays; a bundle of
+  unresolved silver nanowires and a single thick spiky wire not certified;
+  mats with a median below 3 px not certified.
 - Particle runs that may be on a fibre mat (mostly unresolved aggregates,
   and at least 8 % of the foreground covered by measurable fibre pieces)
   say so as a hint and point to the fibre mode
