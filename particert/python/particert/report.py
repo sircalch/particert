@@ -111,6 +111,10 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
         images = [images]
     with open(os.path.join(out_dir, "certificate.json"), encoding="utf-8") as f:
         cert = json.load(f)
+    if cert.get("mode") == "fibres":
+        from .fibre_report import fibre_report
+
+        return fibre_report(out_dir, images, html_path, title)
     with open(os.path.join(out_dir, "particles.csv"), encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
 

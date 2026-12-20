@@ -132,7 +132,9 @@
         "object_fraction": {"type": "number", "minimum": 0, "maximum": 1},
         "area_fraction": {"type": "number", "minimum": 0, "maximum": 1},
         "max_area_fraction": {"type": "number", "minimum": 0, "maximum": 1},
-        "exceeded": {"type": "boolean"}
+        "exceeded": {"type": "boolean"},
+        "fibre_like": {"type": "boolean", "description": "the detected foreground looks like a mat of fibres or wires (measure it in fibre mode)"},
+        "fibre_cover": {"type": "number", "minimum": 0, "description": "share of the foreground covered by measurable fibre pieces (checked only when unresolved aggregates exceed the limit; 0 otherwise)"}
       }
     },
     "excluded": {

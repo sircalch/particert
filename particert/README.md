@@ -110,6 +110,20 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
   the image, were small and large ones found equally, is the measured area
   representative, enough particles and images, one kind of particle, is the
   uncertainty statement sound — each with what was found and what to do.
+* **Fibres** (`--fibres`; app: kind of images *Fibres*): electrospun mats,
+  nanowires and filaments. The fibre centrelines are traced on the image's
+  ridges (so a fibre lying on another is still found), split at the
+  crossings, and each fibre piece's diameter is read across it at 50 % of
+  the local contrast and corrected for blur. Pieces narrower than the blur
+  and pairs of fibres lying side by side are left out and reported. The
+  certificate gives the mean diameter ± U (sampling, scale, edge
+  definition, blur correction, side-by-side fibres) and the same "Can I
+  trust this result?" check. A particle run that looks like a fibre mat
+  suggests this mode (a hint: one of 35 agglomerated particle images
+  checked also triggered it). Validated on synthetic mats of known
+  diameter (`validation/fibre_study.py`).
+* **Colour marks** (frames, arrows, boxes drawn in colour on a grey
+  micrograph) are recognised and left out, like the scale bar and text.
 * **Shape**: the report classifies particles as round, square/cube,
   triangle, hexagon, rod or irregular, gives the edge length of faceted
   particles, the aspect ratio and the roundness, and its histogram can show

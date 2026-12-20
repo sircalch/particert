@@ -106,6 +106,7 @@ pub fn decode_afm(bytes: &[u8], path: &Path) -> Result<LoadedImage, String> {
             d.format, d.channel
         )],
         afm_height: true,
+        colour_marks: None,
     })
 }
 

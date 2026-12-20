@@ -11,6 +11,8 @@ pub mod analysis;
 mod annotations;
 mod budget;
 pub mod dm;
+pub mod fibre;
+mod fibre_analysis;
 #[cfg(test)]
 mod golden;
 mod image;

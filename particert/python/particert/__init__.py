@@ -38,7 +38,8 @@ class Result:
 
     @property
     def mean_nm(self) -> float:
-        return self.certificate["result"]["mean_ecd_nm"]
+        r = self.certificate["result"]
+        return r["mean_diameter_nm"] if self.certificate.get("mode") == "fibres" else r["mean_ecd_nm"]
 
     @property
     def expanded_uncertainty_nm(self) -> float:
@@ -70,7 +71,10 @@ def analyze(paths: Union[PathLike, Iterable[PathLike]], out_dir: PathLike | None
     support-film analysis by itself on noisy images left mostly in
     unresolved aggregates), masks_dir,
     regions_file (JSON with per-image analysis region and ignored
-    zones), selection_test, spike_rounds, spikes_per_image.
+    zones), selection_test, spike_rounds, spikes_per_image,
+    fibres (fibre mode: mean diameter of fibre pieces between crossings,
+    for electrospun mats, nanowires and filaments; the table is then one
+    row per fibre piece and is written as fibres.csv).
 
     segmenter="cellpose" (needs ``pip install particert[cellpose]``) lets
     Cellpose separate the particles of crowded or agglomerated samples;

@@ -17,6 +17,27 @@
   expanded uncertainty (`particert.shape.summarize(rows, certificate)`,
   shown in the report), validated on synthetic particles
   (`validation/shape_study.py`).
+- **Fibre mode** (`--fibres`, `analyze(..., fibres=True)`, app: *Fibres*):
+  mean diameter of fibre pieces between crossings for electrospun mats,
+  nanowires and filaments. Centrelines from multi-scale ridges (Hessian),
+  diameter from cross profiles at 50 % of the local contrast with a
+  box-Gaussian blur correction (blur estimated from the pieces' edge
+  profiles); side-by-side pairs (upper Tukey fence) and pieces narrower
+  than the blur are left out and counted. Budget: sampling, calibration,
+  edge definition, blur correction, side-by-side fibres. Own report,
+  PDF, app preview, traffic light, `fibres.csv` and
+  `schema/fibre_certificate.schema.json`. Synthetic validation
+  (`validation/fibre_study.py`): mean within +2 to +6 % of the truth for
+  4-10 px fibres, U covering it in 16/16 mats.
+- Particle runs that may be on a fibre mat (mostly unresolved aggregates,
+  and at least 8 % of the foreground covered by measurable fibre pieces)
+  say so as a hint and point to the fibre mode
+  (`unresolved_aggregates.fibre_like`, `fibre_cover`). Checked on 35
+  agglomerated particle images (BAM TiO2, nNPipe Pd/C and Au/Ge, BBBC039):
+  one false hint (a Pd/C image at 10 %); the electrospun mat tried was at
+  11 %.
+- **Colour marks** drawn on a grey micrograph (frames, arrows, boxes) are
+  filled and left out like other annotations.
 - **"Can I trust this result?"** (`particert.trust`): a traffic light in
   plain language (EN/ES) over eight checks the analysis already makes, with
   what to do for each amber or red point; first thing in the report, the

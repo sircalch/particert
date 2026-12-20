@@ -45,6 +45,7 @@ RUN_FILES = {
     "regions.json": "application/json",
     "certificate.json": "application/json",
     "particles.csv": "text/csv; charset=utf-8",
+    "fibres.csv": "text/csv; charset=utf-8",
     "summary.txt": "text/plain; charset=utf-8",
 }
 # Settings the page may pass to analyze(); anything else is ignored.
@@ -52,7 +53,7 @@ ALLOWED = {
     "pixel_size_nm": float, "polarity": str, "sigma": float, "min_area_px": int,
     "cal_rel_u": float, "segmentation_u": float, "edge_level": float, "edge_level_u": float,
     "texture_filter": bool, "small_object_check": bool, "crop_bottom": int, "bootstrap": int,
-    "seed": int, "split_touching": bool, "selection_test": bool, "afm": bool, "support": bool, "auto_support": bool,
+    "seed": int, "split_touching": bool, "selection_test": bool, "afm": bool, "fibres": bool, "support": bool, "auto_support": bool,
     "segmenter": str,
 }
 
@@ -296,9 +297,11 @@ class App:
             from .trust import trust
 
             prow = list(csv.DictReader(res.particles_csv.splitlines()))
-            tr = trust(cert, prow, summarize([x for x in prow if x["included"] == "true"])["summary"])
-            base = {"statement": r.get("statement", ""), "n": r.get("n_particles"),
-                    "mean": r.get("mean_ecd_nm"), "U": r.get("expanded_uncertainty_nm"),
+            fib = cert.get("mode") == "fibres"
+            tr = trust(cert) if fib else trust(cert, prow, summarize([x for x in prow if x["included"] == "true"])["summary"])
+            base = {"statement": r.get("statement", ""), "n": r.get("n_fibres") if fib else r.get("n_particles"),
+                    "mean": r.get("mean_diameter_nm") if fib else r.get("mean_ecd_nm"), "U": r.get("expanded_uncertainty_nm"),
+                    "fibres": fib,
                     "certified": r.get("certified", False), "seconds": round(seconds, 1),
                     "k": r.get("coverage_factor"),
                     "warnings": cert.get("warnings", []),
@@ -311,6 +314,23 @@ class App:
 
                 labels = np.asarray(Image.open(os.path.join(out, f"{stem}_labels.tif")))
                 h, w = labels.shape
+                if fib:
+                    # Preview of the fibre mode: the image with the centrelines
+                    # found and the measured pieces marked.
+                    a, _ = load_gray(paths[0], p.get("crop_bottom", 0))
+                    x0, y0 = ((inp.get("region") or {}).get("crop") or [0, 0])[:2]
+                    g = np.asarray(display8(a[y0:y0 + h, x0:x0 + w]).convert("RGB")).astype(float) * 0.8
+                    g[labels > 0] = (70, 140, 255)
+                    rad = max(2, w // 200)
+                    for row in prow:
+                        cx, cy = int(float(row["x_px"])), int(float(row["y_px"]))
+                        col = (255, 204, 0) if row["included"] == "true" else (255, 64, 64)
+                        g[max(cy - rad, 0):cy + rad + 1, max(cx - rad, 0):cx + rad + 1] = col
+                    shutil.rmtree(out, ignore_errors=True)
+                    base.update(img=_png_b64(Image.fromarray(g.clip(0, 255).astype("uint8"))), w=w, h=h, off=[x0, y0],
+                                px=inp.get("pixel_size_nm"), scale=inp.get("scale_source", ""),
+                                notes=inp.get("notes", []))
+                    return base
                 a, _ = load_gray(paths[0], p.get("crop_bottom", 0))
                 x0, y0 = ((inp.get("region") or {}).get("crop") or [0, 0])[:2]
                 a = a[y0:, x0:]

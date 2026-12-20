@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sircalch/particert/blob/main/particert/schema/fibre_certificate.schema.json",
+  "title": "PartiCert fibre-mode certificate",
+  "description": "certificate.json written by PartiCert in fibre mode (--fibres; mode = fibres).",
+  "type": "object",
+  "required": ["tool", "version", "schema_version", "mode", "measurand", "inputs", "parameters", "result",
+               "uncertainty_budget", "dominant_source", "distribution_nm", "excluded", "warnings",
+               "result_hash", "generated_unix_time"],
+  "properties": {
+    "tool": { "const": "PartiCert" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+" },
+    "schema_version": { "const": "1.0" },
+    "mode": { "const": "fibres" },
+    "measurand": { "type": "string", "minLength": 1 },
+    "inputs": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["file", "sha256", "width_px", "height_px_analyzed", "pixel_size_nm", "scale_source",
+                     "fibres_bright", "fibre_pieces", "fibre_pieces_not_measured", "blur_sigma_px", "notes"],
+        "properties": {
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "pixel_size_nm": { "type": "number", "exclusiveMinimum": 0 },
+          "fibre_pieces": { "type": "integer", "minimum": 0 },
+          "fibre_pieces_not_measured": { "type": "integer", "minimum": 0 },
+          "blur_sigma_px": { "type": ["number", "null"] },
+          "notes": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": ["mean_diameter_nm", "combined_standard_uncertainty_nm", "expanded_uncertainty_nm",
+                   "coverage_factor", "n_fibres", "n_images", "median_width_px", "certified", "statement"],
+      "properties": {
+        "n_fibres": { "type": "integer", "minimum": 0 },
+        "n_images": { "type": "integer", "minimum": 1 },
+        "certified": { "type": "boolean" },
+        "statement": { "type": "string" }
+      }
+    },
+    "uncertainty_budget": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "type", "u_nm", "contribution_percent", "basis"],
+        "properties": {
+          "source": { "enum": ["sampling", "calibration", "edge_definition", "side_by_side_fibres", "blur_correction"] },
+          "type": { "enum": ["A", "B"] },
+          "u_nm": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "excluded": {
+      "type": "object",
+      "required": ["thinner_than_blur", "too_few_profiles", "side_by_side"],
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "warnings": { "type": "array", "items": { "type": "string" } },
+    "result_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "generated_unix_time": { "type": "integer" }
+  }
+}

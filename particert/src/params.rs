@@ -134,6 +134,8 @@ pub struct Params {
     /// Internal: ignore the analysis regions' crop (keep ignored zones and
     /// manual corrections); used by the zone check.
     pub full_image: bool,
+    /// Fibre mode: measure fibre diameters instead of particles.
+    pub fibres: bool,
 }
 
 impl Default for Params {
@@ -179,6 +181,7 @@ impl Default for Params {
             spikes_per_image: 12,
             zone_check: true,
             full_image: false,
+            fibres: false,
         }
     }
 }

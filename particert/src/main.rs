@@ -139,6 +139,10 @@ enum Cmd {
         /// Do not compare an analysis region with the rest of its image.
         #[arg(long)]
         no_zone_check: bool,
+        /// Fibre mode: measure the diameter of fibres (electrospun mats,
+        /// nanowires) instead of particles.
+        #[arg(long)]
+        fibres: bool,
         /// Minimum spike-in rounds per image (more are added to reach 400 spikes).
         #[arg(long, default_value_t = 4)]
         spike_rounds: usize,
@@ -191,6 +195,7 @@ fn main() {
         no_auto_support,
         no_selection_test,
         no_zone_check,
+        fibres,
         spike_rounds,
         spikes_per_image,
         quiet,
@@ -237,6 +242,7 @@ fn main() {
             spikes_per_image,
             zone_check: !no_zone_check,
             full_image: false,
+            fibres,
         };
         let a = analyze_paths(&inputs, &p)?;
         particert_core::prof::report();

@@ -61,6 +61,8 @@ pub(crate) struct ImageResult {
     /// Fraction of detected foreground lying in agglomerates (components
     /// holding two or more segments).
     pub(crate) f_contact: f64,
+    /// Fibre mode: the fibres measured (no particles then).
+    pub(crate) fibres: Option<crate::fibre::FibreImage>,
 }
 
 /// Find and load a mask/label image for `image` in `dir`. Accepted names:
@@ -299,6 +301,13 @@ fn typical_radius_px(raw: &crate::image_io::GrayImage, p: &Params, force: Option
 
 pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, String> {
     let mut loaded = load_tiff(path, p.crop_bottom, true)?;
+    // Colour marks (frame, arrows) on a grey micrograph: filled at full
+    // size; the zone is cut to the analysis region below.
+    let full_w = loaded.image.w;
+    let colour = loaded
+        .colour_marks
+        .take()
+        .and_then(|m| crate::annotations::mask_colour(&mut loaded.image, &m));
     // AFM height data (native file) or an AFM picture the user marked.
     let afm = loaded.afm_height || p.afm;
     let mut ignored: Option<Vec<bool>> = None;
@@ -361,6 +370,24 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
                 j["auto_margins"] = serde_json::json!(true);
             }
             region = Some(j);
+        }
+    }
+    if let Some((zone, note)) = colour {
+        let (ox, oy) = eff
+            .as_ref()
+            .and_then(|r| r.crop)
+            .map_or((0, 0), |c| (c[0], c[1]));
+        let (w, h) = (loaded.image.w, loaded.image.h);
+        let cut: Vec<bool> = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (y + oy) * full_w + x + ox))
+            .map(|i| zone.get(i).copied().unwrap_or(false))
+            .collect();
+        if cut.iter().any(|&b| b) {
+            ignored = Some(match ignored.take() {
+                Some(a) => a.iter().zip(&cut).map(|(a, b)| *a || *b).collect(),
+                None => cut,
+            });
+            loaded.notes.push(note);
         }
     }
     let mut composite = 0;
@@ -440,6 +467,46 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     } else {
         scale_source
     };
+    if p.fibres {
+        let force = match p.polarity {
+            Polarity::Auto => None,
+            Polarity::Bright => Some(true),
+            Polarity::Dark => Some(false),
+        };
+        let fr = edge_fractions(p.edge_level, p.edge_range);
+        let fracs = [p.edge_level, fr[0], fr[fr.len() - 1]];
+        let f = crate::fibre::measure(&loaded.image, ignored.as_deref(), p.sigma, force, &fracs);
+        return Ok(ImageResult {
+            pixel_size_nm,
+            scale_source,
+            scale_discrepancy,
+            bright: f.bright,
+            otsu: f.otsu,
+            level_bg: f.level_bg,
+            level_fg: f.level_fg,
+            n_leaked: 0,
+            n_undetectable: 0,
+            n_texture: 0,
+            n_ignored: 0,
+            n_removed: 0,
+            composite,
+            sigma_used: p.sigma,
+            snr0: f64::NAN,
+            region,
+            texture_split: None,
+            comps: Vec::new(),
+            blur: Vec::new(),
+            nominal_pix: Vec::new(),
+            segmentation:
+                "fibre centrelines (Otsu threshold, Zhang-Suen thinning) and cross profiles"
+                    .to_string(),
+            alt_split: Vec::new(),
+            detect: Vec::new(),
+            f_contact: 0.0,
+            fibres: Some(f),
+            loaded,
+        });
+    }
     let mut sigma_used = p.sigma;
     #[allow(unused_mut)]
     let mut img = crate::prof::time("main: blur", || gaussian_blur(&loaded.image, p.sigma));
@@ -856,6 +923,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         alt_split,
         detect,
         f_contact,
+        fibres: None,
     })
 }
 

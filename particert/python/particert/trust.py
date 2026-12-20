@@ -54,6 +54,12 @@ def _detection(c):
     leaked = sum(int(i.get("unclosed_contours", 0)) for i in c.get("inputs") or [])
     excl = agg / max(n + agg, 1)
     q = {"en": "Did it find the particles?", "es": "¿Encontró bien las partículas?"}
+    if ua.get("fibre_like"):
+        return _item("detection", "problem", q,
+                     {"en": f"{100 * frac:.0f} % of what looks like particles lies in clumps that could not be split, and much of it looks like fibres or wires.",
+                      "es": f"El {100 * frac:.0f} % de lo que parecen partículas está en grumos que no se pudieron separar, y buena parte parecen fibras o hilos."},
+                     {"en": "If the sample is a mat of fibres or wires, measure the fibre diameter: choose the kind of images 'Fibres' (command line: --fibres). If it is particles, use images with less agglomeration or Cellpose.",
+                      "es": "Si la muestra es una malla de fibras o hilos, mide el diámetro de las fibras: elige el tipo de imagen 'Fibras' (línea de comandos: --fibres). Si son partículas, usa imágenes con menos aglomeración o Cellpose."})
     if ua.get("exceeded"):
         return _item("detection", "problem", q,
                      {"en": f"{100 * frac:.0f} % of what looks like particles lies in clumps that could not be split, so most of the material was not measured.",
@@ -270,11 +276,109 @@ HEAD = {
 }
 
 
+def _fibre_items(c):
+    """Traffic light items for a fibre-mode certificate."""
+    R = c.get("result") or {}
+    w = c.get("warnings") or []
+    ex = c.get("excluded") or {}
+    n, ni = R.get("n_fibres") or 0, R.get("n_images") or 0
+    med = R.get("median_width_px")
+    pieces = sum(i.get("fibre_pieces", 0) for i in c.get("inputs") or [])
+    notm = ex.get("too_few_profiles", 0)
+    thin = ex.get("thinner_than_blur", 0)
+    items = []
+    q = {"en": "Were the fibres found properly?", "es": "¿Encontró bien las fibras?"}
+    if n == 0:
+        items.append(_item("detection", "problem", q,
+                           {"en": "No fibre piece could be measured.", "es": "No se pudo medir ningún tramo de fibra."},
+                           {"en": "Check that the image shows fibres with a clear background between them; use higher magnification.",
+                            "es": "Comprueba que la imagen muestre fibras con fondo visible entre ellas; usa más aumento."}))
+    elif pieces and notm > 0.5 * pieces:
+        items.append(_item("detection", "caution", q,
+                           {"en": f"Partly: {notm} of {pieces} fibre pieces had no clear edges (crossings, fibres on top of each other, out of focus) and were not measured.",
+                            "es": f"En parte: {notm} de {pieces} tramos de fibra no tenían bordes claros (cruces, fibras encimadas, fuera de foco) y no se midieron."},
+                           {"en": "Prefer areas where fibres lie apart, or images of a thinner mat.",
+                            "es": "Prefiere zonas donde las fibras estén separadas, o imágenes de una malla más delgada."}))
+    else:
+        items.append(_item("detection", "ok", q,
+                           {"en": f"Yes: {n} fibre pieces with clear edges on both sides.",
+                            "es": f"Sí: {n} tramos de fibra con bordes claros a ambos lados."}))
+    items.append(_scale(c, w))
+    q = {"en": "Are the fibres wide enough in the image?", "es": "¿Las fibras se ven con suficiente ancho?"}
+    if med is None or not med == med:
+        pass
+    elif med < 3:
+        items.append(_item("resolution", "problem", q,
+                           {"en": f"No: the typical fibre is {med:.1f} pixels wide; its edges are mostly pixel grid and blur.",
+                            "es": f"No: la fibra típica mide {med:.1f} píxeles de ancho; sus bordes son sobre todo cuadrícula de píxeles y desenfoque."},
+                           {"en": "Take the images at higher magnification (at least 6 pixels across a fibre).",
+                            "es": "Toma las imágenes con más aumento (al menos 6 píxeles a lo ancho de una fibra)."}))
+    elif med < 6 or thin:
+        extra_en = f" {thin} fibre pieces were thinner than the blur and left out, so thin fibres are under-represented." if thin else ""
+        extra_es = f" {thin} tramos eran más delgados que el desenfoque y quedaron fuera, así que las fibras delgadas están poco representadas." if thin else ""
+        items.append(_item("resolution", "caution", q,
+                           {"en": f"Barely: the typical fibre is {med:.1f} pixels wide." + extra_en,
+                            "es": f"Apenas: la fibra típica mide {med:.1f} píxeles de ancho." + extra_es},
+                           {"en": "Higher magnification would make the thin fibres measurable.",
+                            "es": "Con más aumento las fibras delgadas se podrían medir."}))
+    else:
+        items.append(_item("resolution", "ok", q,
+                           {"en": f"Yes: the typical fibre is {med:.0f} pixels wide.",
+                            "es": f"Sí: la fibra típica mide {med:.0f} píxeles de ancho."}))
+    if any("blur not estimated" in x for x in w):
+        items.append(_item("blur", "caution",
+                           {"en": "Was the blur accounted for?", "es": "¿Se tomó en cuenta el desenfoque?"},
+                           {"en": "Not everywhere: too few wide fibres to estimate the blur; thin fibres may look thicker than they are.",
+                            "es": "No en todas las imágenes: hay pocas fibras anchas para estimar el desenfoque; las fibras delgadas pueden verse más gruesas."}))
+    if any((i.get("region") or {}).get("crop") and not (i.get("region") or {}).get("auto_margins")
+           for i in c.get("inputs") or []):
+        items.append(_item("zone", "caution", {"en": "Is the measured area representative?", "es": "¿La zona medida es representativa?"},
+                           {"en": "Only the drawn area was measured; in fibre mode it is not compared with the rest of the image.",
+                            "es": "Se midió solo la zona dibujada; en el modo fibras no se compara con el resto de la imagen."},
+                           {"en": "State why that area was chosen, or measure the whole image.",
+                            "es": "Indica por qué se eligió esa zona, o mide la imagen completa."}))
+    else:
+        items.append(_zone(c))
+    q = {"en": "Were enough fibres and images measured?", "es": "¿Se midieron suficientes fibras e imágenes?"}
+    if n < 30:
+        items.append(_item("sampling", "problem", q,
+                           {"en": f"No: only {n} fibre pieces (at least 30 are needed for a result).",
+                            "es": f"No: solo {n} tramos de fibra (se necesitan al menos 30 para dar un resultado)."},
+                           {"en": "Add images.", "es": "Añade imágenes."}))
+    elif ni < 3:
+        items.append(_item("sampling", "caution", q,
+                           {"en": f"{n} fibre pieces, but in {ni} image(s): differences between areas of the mat are not included in the uncertainty.",
+                            "es": f"{n} tramos de fibra, pero en {ni} imagen(es): las diferencias entre zonas de la malla no entran en la incertidumbre."},
+                           {"en": "Measure at least 3 images from different areas.",
+                            "es": "Mide al menos 3 imágenes de zonas distintas."}))
+    else:
+        items.append(_item("sampling", "ok", q, {"en": f"Yes: {n} fibre pieces in {ni} images.",
+                                                  "es": f"Sí: {n} tramos de fibra en {ni} imágenes."}))
+    q = {"en": "Is the uncertainty statement sound?", "es": "¿La incertidumbre declarada es sólida?"}
+    if not R.get("certified"):
+        why = _reason(R.get("statement", "")) or "see the warnings"
+        items.append(_item("statement", "problem", q,
+                           {"en": f"No uncertainty is stated ({why}); the value describes only the measured fibres.",
+                            "es": f"No se declara incertidumbre ({why}); el valor describe solo las fibras medidas."},
+                           {"en": "Fix the red items above and measure again.",
+                            "es": "Corrige los puntos en rojo de arriba y vuelve a medir."}))
+    else:
+        top = c.get("dominant_source") or ""
+        items.append(_item("statement", "ok", q,
+                           {"en": f"Yes: sampling, scale, edge definition and blur were evaluated (largest: {top.replace('_', ' ')}).",
+                            "es": f"Sí: se evaluaron muestreo, escala, definición del borde y desenfoque (la mayor: {SOURCE_ES.get(top, top.replace('_', ' '))})."}))
+    return items
+
+
 def trust(certificate: dict, rows=None, shape_summary: dict | None = None) -> dict:
     """Traffic light from a certificate. rows: particle table (dicts, as in
     particles.csv) for the particle size in pixels; shape_summary: the
     ``summary`` of ``shape.summarize`` for mixed shapes."""
     c = certificate
+    if c.get("mode") == "fibres":
+        items = _fibre_items(c)
+        overall = _worst([i["level"] for i in items])
+        return {"overall": overall, "headline": HEAD[overall], "items": items}
     w = c.get("warnings") or []
     items = [_detection(c), _scale(c, w), _resolution(c, rows or []), _selection(c, w),
              _zone(c), _sampling(c), _population(c, rows or [], shape_summary), _statement(c)]

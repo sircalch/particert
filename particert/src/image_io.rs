@@ -25,6 +25,35 @@ pub struct LoadedImage {
     pub notes: Vec<String>,
     /// Data are calibrated AFM heights in nm (native AFM file).
     pub afm_height: bool,
+    /// Strongly coloured pixels of a grey micrograph (frames, arrows, boxes
+    /// drawn in colour), same size as `image`.
+    pub colour_marks: Option<Vec<bool>>,
+}
+
+/// A pixel is a colour mark when its channels differ by more than this
+/// fraction of the full scale (grey micrographs: 0; JPEG chroma noise: a few
+/// percent).
+const COLOUR_CHROMA: f32 = 0.25;
+/// Colour marks are annotations only if they cover less than this fraction
+/// of the image (otherwise the image is a colour picture).
+const COLOUR_MAX_FRACTION: f64 = 0.2;
+
+/// Strongly coloured pixels of an RGB image that is otherwise grey.
+fn colour_marks(raw: &[f32], ch: usize, n: usize) -> Option<Vec<bool>> {
+    let full = if raw.iter().any(|&v| v > 255.0) {
+        65535.0
+    } else {
+        255.0
+    };
+    let m: Vec<bool> = (0..n)
+        .map(|i| {
+            let p = &raw[i * ch..i * ch + 3];
+            let (lo, hi) = (p[0].min(p[1]).min(p[2]), p[0].max(p[1]).max(p[2]));
+            hi - lo > COLOUR_CHROMA * full
+        })
+        .collect();
+    let c = m.iter().filter(|&&b| b).count();
+    (c > 0 && (c as f64) < COLOUR_MAX_FRACTION * n as f64).then_some(m)
 }
 
 const TAG_FEI: u16 = 34682;
@@ -504,6 +533,7 @@ fn finish(
     if n == 0 || raw.len() != n * ch {
         return Err(format!("{}: unexpected pixel buffer size", path.display()));
     }
+    let mut marks = None;
     let gray: Vec<f32> = if ch == 1 {
         raw
     } else if let Some((g, name)) = (ch >= 3).then(|| colormap_order(&raw, ch, n)).flatten() {
@@ -513,6 +543,7 @@ fn finish(
         g
     } else if ch >= 3 {
         notes.push("color image converted to luminance".to_string());
+        marks = colour_marks(&raw, ch, n);
         (0..n)
             .map(|i| 0.299 * raw[i * ch] + 0.587 * raw[i * ch + 1] + 0.114 * raw[i * ch + 2])
             .collect()
@@ -642,6 +673,7 @@ fn finish(
         ));
     }
     let data = gray[..rows * w].to_vec();
+    let colour_marks = marks.map(|m| m[..rows * w].to_vec());
 
     let file_name = path
         .file_name()
@@ -655,6 +687,7 @@ fn finish(
         metadata_source: meta_src,
         notes,
         afm_height: false,
+        colour_marks,
     })
 }
 

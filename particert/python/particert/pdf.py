@@ -198,6 +198,12 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
     with open(os.path.join(out_dir, "certificate.json"), encoding="utf-8") as f:
         c = json.load(f)
     R = c["result"]
+    fib = c.get("mode") == "fibres"
+    if fib:
+        # Fibre mode: same layout, its own quantities.
+        R = dict(R, mean_ecd_nm=R.get("mean_diameter_nm"), n_particles=R.get("n_fibres", 0))
+    Q = "mean fibre diameter" if fib else "mean ECD"
+    NOUN = "fibre pieces" if fib else "particles"
     certified = R.get("certified", True) is not False
     st = R.get("statement", "")
     reason = st[st.index("(") + 1: st.index(")")] if st.startswith("NOT CERTIFIED (") else ""
@@ -221,10 +227,11 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
 
     # Title block.
     doc.y -= 6
-    doc.text(x0, doc.y, "Particle size measurement report", "F2", 15)
+    doc.text(x0, doc.y, "Fibre diameter measurement report" if fib else "Particle size measurement report", "F2", 15)
     doc.text_right(xr, doc.y, f"Report {rid}", "F1", 9)
     doc.y -= 14
-    doc.text(x0, doc.y, "Mean equivalent circular diameter from electron micrographs", "F1", 9.5, MUTE)
+    doc.text(x0, doc.y, "Mean fibre diameter from electron micrographs" if fib else
+             "Mean equivalent circular diameter from electron micrographs", "F1", 9.5, MUTE)
     doc.text_right(xr, doc.y, when, "F1", 9, MUTE)
     doc.y -= 10
     doc.line(x0, doc.y, xr, doc.y, INK, 0.8)
@@ -236,12 +243,14 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
     row("Images", f"{len(files)} ({flist})")
     row("Measurand", c.get("measurand", "")[:1].upper() + c.get("measurand", "")[1:])
     pm = c.get("parameters", {})
-    seg = (f"segmentation by {pm['external_masks_source']}" if pm.get("external_masks_source")
+    seg = ("fibre centrelines from the image ridges, diameter from cross profiles" if fib
+           else f"segmentation by {pm['external_masks_source']}" if pm.get("external_masks_source")
            else "external segmentation supplied by the user" if pm.get("external_masks")
            else "automatic segmentation with separation of touching particles")
-    row("Method", f"Image analysis with PartiCert {ver}: {seg}; particle edge at {round(100 * c.get('parameters', {}).get('edge_level', 0.5))} % of the local contrast; "
-                  "uncertainty evaluated according to JCGM 100:2008 (GUM) and checked by Monte Carlo "
-                  "propagation according to JCGM 101:2008.")
+    row("Method", f"Image analysis with PartiCert {ver}: {seg}; {'fibre' if fib else 'particle'} edge at {round(100 * c.get('parameters', {}).get('edge_level', 0.5))} % of the local contrast; "
+                  + ("uncertainty evaluated according to JCGM 100:2008 (GUM)." if fib else
+                     "uncertainty evaluated according to JCGM 100:2008 (GUM) and checked by Monte Carlo "
+                     "propagation according to JCGM 101:2008."))
     row("Result status", "Certified: an uncertainty statement is issued." if certified
         else f"Not certified ({reason}): no uncertainty statement is issued.", "F2")
     doc.y -= 2
@@ -252,14 +261,14 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
     if certified:
         doc.need(30)
         doc.y -= 18
-        doc.text(x0 + 20, doc.y, f"mean ECD  =  ( {_f(R['mean_ecd_nm'], 2)}  ±  {_f(R['expanded_uncertainty_nm'], 2)} )  nm", "F2", 12)
+        doc.text(x0 + 20, doc.y, f"{Q}  =  ( {_f(R['mean_ecd_nm'], 2)}  ±  {_f(R['expanded_uncertainty_nm'], 2)} )  nm", "F2", 12)
         doc.y -= 6
         k = R["coverage_factor"]
         doc.para(f"The reported expanded uncertainty of measurement is stated as the standard uncertainty of measurement "
                  f"multiplied by the coverage factor k = {_f(k, 2)}, which for a t-distribution with "
                  f"{'more than 10 000' if not R.get('effective_degrees_of_freedom') or R['effective_degrees_of_freedom'] > 1e4 else round(R['effective_degrees_of_freedom'])} "
                  f"effective degrees of freedom corresponds to a coverage probability of approximately 95 %. "
-                 f"N = {R['n_particles']} particles were measured in {R['n_images']} image(s).", x0, W, "F1", 9)
+                 f"N = {R['n_particles']} {NOUN} were measured in {R['n_images']} image(s).", x0, W, "F1", 9)
     else:
         doc.need(30)
         doc.y -= 18
@@ -272,10 +281,10 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
                      f"selection term. Mean ECD of the {R['n_particles']} measured particles: {_f(R['mean_ecd_nm'], 2)} nm.",
                      x0, W, "F1", 9)
         else:
-            doc.text(x0 + 20, doc.y, f"mean ECD of the measured particles  =  {_f(R['mean_ecd_nm'], 2)}  nm", "F2", 12)
+            doc.text(x0 + 20, doc.y, f"{Q} of the measured {NOUN}  =  {_f(R['mean_ecd_nm'], 2)}  nm", "F2", 12)
             doc.y -= 6
             doc.para(f"No uncertainty statement is issued because {_REASON.get(reason, reason)}. The value above "
-                     f"describes the {R['n_particles']} measured particles only and is not a result for the sample.",
+                     f"describes the {R['n_particles']} measured {NOUN} only and is not a result for the sample.",
                      x0, W, "F1", 9)
 
     # Can I trust this result? (plain-language traffic light)
@@ -284,7 +293,7 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
 
     rows = []
     pcsv = os.path.join(out_dir, "particles.csv")
-    if os.path.exists(pcsv):
+    if os.path.exists(pcsv) and not fib:
         with open(pcsv, encoding="utf-8") as f:
             rows = list(csv.DictReader(f))
     T = trust(c, rows, summarize([r for r in rows if r.get("included") == "true"])["summary"])
@@ -379,7 +388,11 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
                        f"{_f(100 * ua['area_fraction'])} %", "not passed" if ua["exceeded"] else "passed"))
     checks.append(("Uncertainty budget", "all components evaluated",
                    f"{len(c['uncertainty_budget'])} components", "passed" if R.get("budget_complete", True) else "not passed"))
-    checks.append(("Number of particles", "N >= 30", str(R["n_particles"]), "passed" if R["n_particles"] >= 30 else "not passed"))
+    checks.append((f"Number of {NOUN}", "N >= 30", str(R["n_particles"]), "passed" if R["n_particles"] >= 30 else "not passed"))
+    if fib:
+        mw = R.get("median_width_px")
+        checks.append(("Fibre width in the image", "median >= 3 px (>= 6 px advised)", f"{_f(mw)} px" if mw else "-",
+                       "passed" if mw and mw >= 3 else "not passed"))
     ck = [x0, x0 + 165, x0 + 330, xr]
     doc.need(20)
     doc.y -= 12
@@ -402,11 +415,13 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
     doc.line(x0, doc.y, xr, doc.y, INK, 0.5)
 
     # 4 Size distribution.
-    nd = c.get("distribution_nm", {}).get("nominal", {})
-    doc.heading("4  Size distribution of the measured particles")
+    nd = c.get("distribution_nm", {}).get("nominal", {}) if not fib else dict(c.get("distribution_nm", {}), geometric_sd=float("nan"))
+    doc.heading(f"4  Size distribution of the measured {NOUN}")
     items = [("N", str(R["n_particles"])), ("median", _f(nd.get("median", 0)) + " nm"), ("D10", _f(nd.get("d10", 0)) + " nm"),
              ("D90", _f(nd.get("d90", 0)) + " nm"), ("standard deviation", _f(nd.get("sd", 0)) + " nm"),
              ("geometric standard deviation", _f(nd.get("geometric_sd", 0), 3))]
+    if fib:
+        items = items[:-1]
     for j in range(0, len(items), 2):
         doc.need(13)
         doc.y -= 12
@@ -417,7 +432,8 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
     ex = c.get("excluded", {})
     doc.y -= 4
     doc.para("Objects not measured: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in ex.items())
-             + ". Particles cut by the image border are excluded and the mean is corrected for their loss (Miles-Lantuejoul).",
+             + (". Each fibre piece runs between two crossings; a long fibre gives several pieces." if fib else
+                ". Particles cut by the image border are excluded and the mean is corrected for their loss (Miles-Lantuejoul)."),
              x0, W, "F1", 8, MUTE)
 
     # 5 Remarks.
@@ -440,7 +456,7 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
         doc.y -= 12
         doc.text(x0, doc.y, inp["file"], "F2", 8.5)
         doc.text_right(xr, doc.y, f"pixel size {_sig(inp.get('pixel_size_nm'), 4)} nm; {inp.get('width_px')} x "
-                                  f"{inp.get('height_px_analyzed')} px analysed; {inp.get('particles_included', '')} particles",
+                                  f"{inp.get('height_px_analyzed')} px analysed; {inp.get('fibre_pieces', '') if fib else inp.get('particles_included', '')} {'fibre pieces' if fib else 'particles'}",
                        "F1", 8, MUTE)
         doc.para("Scale: " + str(inp.get("scale_source", "")), x0, W, "F1", 8, MUTE, 1.25)
         doc.para("SHA-256  " + inp.get("sha256", ""), x0, W, "F3", 7.5, MUTE, 1.25)
@@ -451,7 +467,7 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
     doc.para("Result hash (SHA-256 over input files, parameters and results):", x0, W, "F1", 8.5)
     doc.para(c.get("result_hash", ""), x0, W, "F3", 8)
     doc.para(f"Running PartiCert {ver} on the same files with the same parameters reproduces this hash. The complete record "
-             "is certificate.json; every detected object is listed in particles.csv.", x0, W, "F1", 8, MUTE)
+             f"is certificate.json; every detected object is listed in {'fibres.csv' if fib else 'particles.csv'}.", x0, W, "F1", 8, MUTE)
     doc.y -= 10
     doc.para("This report was produced automatically by software. It is not a calibration certificate issued by an "
              "accredited laboratory.", x0, W, "F1", 7.5, MUTE)

@@ -16,6 +16,13 @@ use std::path::{Path, PathBuf};
 /// and the comparison is not made.
 pub const ZONE_MIN_OUTSIDE: usize = 10;
 
+/// Share of the foreground covered by measurable fibre pieces from which an
+/// image left in unresolved aggregates may be a fibre mat (an electrospun
+/// mat: 0.11; agglomerated BAM TiO2 <= 0.055 in 24 images; nNPipe Pd/C up
+/// to 0.06, one image 0.10). A hint, worded as one: it does not separate
+/// every case.
+pub const FIBRE_HINT: f64 = 0.08;
+
 /// Is the user's analysis region representative of its image? The images
 /// that were cropped to a region are measured again whole (same ignored
 /// zones and manual corrections), and the included particles whose centre
@@ -199,6 +206,15 @@ fn summary_json(s: &Summary) -> Value {
 /// (flattened background, detection beyond the support's noise) is tried
 /// and kept if it resolves the foreground.
 pub fn analyze_paths(inputs: &[PathBuf], p: &Params) -> Result<Analysis, String> {
+    if p.fibres {
+        p.validate()?;
+        let paths = collect_paths(inputs)?;
+        let results: Vec<ImageResult> = paths
+            .par_iter()
+            .map(|q| process_image(q, p))
+            .collect::<Result<_, _>>()?;
+        return Ok(crate::fibre_analysis::certificate(results, p));
+    }
     if p.support && !p.afm && p.masks_dir.is_none() {
         return support_analysis(inputs, p, None);
     }
@@ -682,6 +698,22 @@ fn analyze_once(
             crate::local::ROSE_K
         ));
     }
+    // A mat of fibres or wires left in unresolved aggregates: say so and
+    // point to the fibre mode instead of advice for crowded particles.
+    let fibre_cover = if agg_area_frac > MAX_UNRESOLVED_AREA_FRACTION {
+        results
+            .iter()
+            .map(|r| crate::fibre::mat_coverage(&r.loaded.image, p.sigma, p.edge_level, r.bright))
+            .fold(0.0f64, f64::max)
+    } else {
+        0.0
+    };
+    if fibre_cover >= FIBRE_HINT {
+        warnings.push(format!(
+            "much of the foreground looks like fibres or wires ({:.0} % covered by fibre-like pieces): if the sample is a mat of fibres or wires, particle sizes do not describe it; measure the fibre diameter instead (--fibres; app: kind of images Fibres)",
+            100.0 * fibre_cover
+        ));
+    }
     if agg_area_frac > MAX_UNRESOLVED_AREA_FRACTION {
         warnings.push(format!(
             "{:.0} % of the detected foreground area lies in aggregates that could not be separated and measured: the measured particles may not represent the sample (often background texture or shading segmented with the particles); use --masks with a segmentation that separates them",
@@ -932,7 +964,7 @@ fn analyze_once(
             "images_needed": if cluster { Some(img_req) } else { None },
             "note": "assumes the same per-image particle density and variability"
         },
-        "unresolved_aggregates": {"object_fraction": agg_frac, "area_fraction": agg_area_frac,
+        "unresolved_aggregates": {"object_fraction": agg_frac, "area_fraction": agg_area_frac, "fibre_like": fibre_cover >= FIBRE_HINT, "fibre_cover": fibre_cover,
                                   "max_area_fraction": MAX_UNRESOLVED_AREA_FRACTION, "exceeded": unresolved},
         "excluded": {"touching_border": n_edge, "aggregates": n_agg, "fragments": n_frag, "undetectable": n_undet, "background_texture": n_texture},
         "resolution": {"effective_blur_sigma_px_median": bl.sigma_median_px,
@@ -1142,7 +1174,12 @@ impl Analysis {
             "certificate.json",
             &serde_json::to_string_pretty(&self.certificate).map_err(|e| e.to_string())?,
         )?;
-        w("particles.csv", &self.particles_csv)?;
+        let table = if self.certificate["mode"] == "fibres" {
+            "fibres.csv"
+        } else {
+            "particles.csv"
+        };
+        w(table, &self.particles_csv)?;
         for (stem, wd, ht, lab) in &self.label_images {
             let f = std::fs::File::create(out_dir.join(format!("{stem}_labels.tif")))
                 .map_err(|e| e.to_string())?;

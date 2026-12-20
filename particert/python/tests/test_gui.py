@@ -2,6 +2,7 @@
 measurement, downloads and the access checks."""
 
 import json
+from pathlib import Path
 import threading
 import urllib.error
 import urllib.request
@@ -575,3 +576,74 @@ def test_trust_does_not_answer_when_detection_failed():
          "warnings": []}
     lv = {i["id"]: i["level"] for i in trust(c, [], {"counts": {"irregular": 1}})["items"]}
     assert lv["detection"] == "problem" and lv["selection"] == "caution" and lv["population"] == "caution"
+
+
+def _bars(path):
+    """Grid of tilted bars 7 px wide (anti-aliased) as a PNG."""
+    import numpy as np
+    from PIL import Image
+
+    n = 360
+    yy, xx = np.mgrid[:n, :n].astype(float)
+    cov = np.zeros((n, n))
+    for sy in range(4):
+        for sx in range(4):
+            px, py = xx + (sx + 0.5) / 4 - 0.5, yy + (sy + 0.5) / 4 - 0.5
+            a = np.mod(py - 0.08 * px, 40.0)
+            b = np.mod(px + 0.05 * py, 40.0)
+            cov += ((np.abs(a - 20) <= 3.5) | (np.abs(b - 20) <= 3.5)) / 16
+    Image.fromarray((30 + 170 * cov).astype(np.uint8)).save(path)
+    return path
+
+
+def test_fibre_mode_report_pdf_and_trust(tmp_path):
+    import particert
+    from particert.trust import trust
+
+    # 2 nm per pixel: diameter 14 nm.
+    f = _bars(tmp_path / "mat.png")
+    out = tmp_path / "out"
+    res = particert.analyze(f, out_dir=out, pixel_size_nm=2.0, fibres=True, save_masks=True, bootstrap=200)
+    c = res.certificate
+    assert c["mode"] == "fibres" and abs(res.mean_nm - 14.0) < 0.8, res.summary
+    assert (out / "fibres.csv").exists() and not (out / "particles.csv").exists()
+    import jsonschema
+
+    schema = Path(__file__).resolve().parents[2] / "schema" / "fibre_certificate.schema.json"
+    jsonschema.validate(c, json.loads(schema.read_text(encoding="utf-8")))
+    t = trust(c)
+    ids = [i["id"] for i in t["items"]]
+    assert ids[0] == "detection" and "resolution" in ids and all(i["q"]["es"] for i in t["items"])
+    html = open(particert.report(out, f), encoding="utf-8").read()
+    assert "Fibre diameter report" in html and "Can I trust this result?" in html
+    pdf = particert.certificate_pdf(out)
+    from pypdf import PdfReader
+
+    text = PdfReader(pdf).pages[0].extract_text()
+    assert "Fibre diameter measurement report" in text and "mean fibre diameter" in text
+
+
+def test_fibre_like_particle_run_is_flagged():
+    from particert.trust import trust
+
+    c = {"result": {"n_particles": 11, "n_images": 1, "certified": False,
+                    "statement": "NOT CERTIFIED (mostly unresolved aggregates). Mean ECD = 3687 nm"},
+         "inputs": [{"file": "f.jpg", "pixel_size_nm": 463.0, "scale_source": "user value (no metadata found)"}],
+         "excluded": {"aggregates": 84}, "unresolved_aggregates": {"area_fraction": 0.98, "exceeded": True, "fibre_like": True},
+         "warnings": ["the image looks like a mat of fibres or wires (11 % of it covered by fibre pieces): particle sizes do not describe it; "
+                      "measure the fibre diameter instead (--fibres; app: kind of images Fibres)"]}
+    det = trust(c)["items"][0]
+    assert det["level"] == "problem" and "fibr" in det["todo"]["es"].lower(), det
+
+
+def test_fibre_mode_in_the_app(app, tmp_path):
+    f = upload(app, _bars(tmp_path / "mat.png"))
+    params = {"pixel_size_nm": 2.0, "fibres": True, "selection_test": False, "bootstrap": 200}
+    code, body, _ = call(app, "/api/run", body={"ids": [f["id"]], "params": params, "preview": True})
+    j = json.loads(body)
+    assert code == 200 and j["fibres"] and j["img"] and j["n"] >= 30 and abs(j["mean"] - 14) < 0.8, j.get("statement")
+    code, body, _ = call(app, "/api/run", body={"ids": [f["id"]], "params": params})
+    j = json.loads(body)
+    assert code == 200 and j["trust"]["items"][0]["id"] == "detection"
+    code, csvb, _ = call(app, f"/run/{j['run']}/fibres.csv?t={app.token}")
+    assert code == 200 and csvb.startswith(b"image,fibre,")

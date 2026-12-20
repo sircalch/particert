@@ -70,6 +70,45 @@ const GUTTER_MAX_EXTREME: f64 = 0.5;
 const INSET_MIN: f64 = 0.04;
 const INSET_MAX: f64 = 0.5;
 
+/// Colour marks (frames, arrows, boxes drawn in colour on a grey
+/// micrograph): grown by GROW px, each filled with the median of the grey
+/// ring around it. Returns the masked zone (objects touching it are left
+/// out) and a note.
+pub fn mask_colour(img: &mut GrayImage, marks: &[bool]) -> Option<(Vec<bool>, String)> {
+    let (w, h) = (img.w, img.h);
+    if marks.len() != w * h || !marks.iter().any(|&b| b) {
+        return None;
+    }
+    let mask = grow(marks, w, h, GROW);
+    let ring = grow(&mask, w, h, GROW + 4);
+    for comp in components(&mask, w, h) {
+        let (x0, y0, x1, y1) = bbox(&comp, w);
+        let pad = GROW + 4;
+        let (x0, y0) = (x0.saturating_sub(pad), y0.saturating_sub(pad));
+        let (x1, y1) = ((x1 + pad).min(w - 1), (y1 + pad).min(h - 1));
+        let mut around: Vec<f32> = (y0..=y1)
+            .flat_map(|y| (x0..=x1).map(move |x| y * w + x))
+            .filter(|&i| ring[i] && !mask[i])
+            .map(|i| img.data[i])
+            .collect();
+        if around.is_empty() {
+            continue;
+        }
+        let m = around.len() / 2;
+        let fill = *around
+            .select_nth_unstable_by(m, |a, b| a.partial_cmp(b).unwrap())
+            .1;
+        for &i in &comp {
+            img.data[i] = fill;
+        }
+    }
+    let n = mask.iter().filter(|&&b| b).count();
+    Some((
+        mask,
+        format!("colour marks ignored (frame, arrows or boxes drawn in colour): {n} pixels; objects touching them are left out"),
+    ))
+}
+
 /// Mask annotations in place. Returns a note describing what was masked, or
 /// None if nothing was found.
 pub fn mask_annotations(img: &mut GrayImage) -> Option<String> {
