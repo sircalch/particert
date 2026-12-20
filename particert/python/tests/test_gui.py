@@ -561,3 +561,17 @@ def test_trust_traffic_light():
     assert t["overall"] == "caution" and lv["scale"] == lv["sampling"] == "caution"
     tiny = [dict(r, ecd_nm="5", feret_max_nm="5.5", feret_min_nm="5") for r in rows]
     assert {i["id"]: i["level"] for i in trust(base, tiny)["items"]}["resolution"] == "problem"
+
+
+def test_trust_does_not_answer_when_detection_failed():
+    from particert.trust import trust
+
+    c = {"result": {"n_particles": 11, "n_images": 1, "certified": False,
+                    "statement": "NOT CERTIFIED (mostly unresolved aggregates). Mean ECD = 3687 nm"},
+         "inputs": [{"file": "f.jpg", "pixel_size_nm": 463.0, "scale_source": "user value (no metadata found)"}],
+         "excluded": {"aggregates": 84, "fragments": 45},
+         "unresolved_aggregates": {"area_fraction": 0.98, "exceeded": True},
+         "selection_test": {"capture_ratio_d90_d10": 1.24, "capture_ratio_ci95": [0.8, 1.9], "size_selective": False},
+         "warnings": []}
+    lv = {i["id"]: i["level"] for i in trust(c, [], {"counts": {"irregular": 1}})["items"]}
+    assert lv["detection"] == "problem" and lv["selection"] == "caution" and lv["population"] == "caution"

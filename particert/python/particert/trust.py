@@ -279,5 +279,14 @@ def trust(certificate: dict, rows=None, shape_summary: dict | None = None) -> di
     items = [_detection(c), _scale(c, w), _resolution(c, rows or []), _selection(c, w),
              _zone(c), _sampling(c), _population(c, rows or [], shape_summary), _statement(c)]
     items = [i for i in items if i]
+    # When detection failed, questions about the measured particles have no
+    # meaningful answer: say so instead of a misleading green.
+    if items[0]["level"] == "problem":
+        for i in items:
+            if i["id"] in ("selection", "population") and i["level"] == "ok":
+                i["level"] = "caution"
+                i["a"] = {"en": "Cannot be judged: the particles were not found properly (first point).",
+                          "es": "No se puede evaluar: las partículas no se encontraron bien (primer punto)."}
+                i["todo"] = None
     overall = _worst([i["level"] for i in items])
     return {"overall": overall, "headline": HEAD[overall], "items": items}
