@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Cellpose in the app**: a "Densely agglomerated particles (Cellpose)"
+  check box (English/Spanish) shown when Cellpose is installed; preview,
+  measurement and zones work with it. Not in the standalone executables.
+- External masks (`--masks`) now work with an analysis region ("measure
+  only here" zone, figure panels): a mask of the whole image is cut to the
+  region. Cellpose segments only the region.
+- The report and PDF name the tool that segmented the particles (for
+  Cellpose: model and diameter) instead of "supplied by the user".
+
 ## 0.10.0 (2026-12-18)
 
 ### New

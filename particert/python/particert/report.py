@@ -308,7 +308,7 @@ $('rid').textContent='Report '+(D.hash||'').slice(0,12).toUpperCase();
 $('date').textContent=D.generated?new Date(D.generated*1000).toISOString().slice(0,10):'';
 const files=D.inputs.map(i=>i.file);
 const meas=D.measurand?D.measurand[0].toUpperCase()+D.measurand.slice(1):'';
-const seg=D.parameters.external_masks?'external segmentation supplied by the user':'automatic segmentation with separation of touching particles';
+const seg=D.parameters.external_masks_source?'segmentation by '+esc(D.parameters.external_masks_source):D.parameters.external_masks?'external segmentation supplied by the user':'automatic segmentation with separation of touching particles';
 $('info0').innerHTML=[
  ['Item',esc(D.title)],
  ['Images',`${files.length} (${esc(files.slice(0,4).join(', '))}${files.length>4?` and ${files.length-4} more`:''})`],

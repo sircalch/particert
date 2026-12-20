@@ -52,7 +52,15 @@ ALLOWED = {
     "cal_rel_u": float, "segmentation_u": float, "edge_level": float, "edge_level_u": float,
     "texture_filter": bool, "small_object_check": bool, "crop_bottom": int, "bootstrap": int,
     "seed": int, "split_touching": bool, "selection_test": bool, "afm": bool, "support": bool, "auto_support": bool,
+    "segmenter": str,
 }
+
+
+def has_cellpose() -> bool:
+    """True if the optional Cellpose segmenter can be used (particert[cellpose])."""
+    import importlib.util
+
+    return importlib.util.find_spec("cellpose") is not None
 
 
 def _safe_name(name: str) -> str:
@@ -73,6 +81,10 @@ def _clean_params(raw: dict) -> dict:
             raise ValueError(f"invalid value for {k}: {v!r}")
     if out.get("polarity") not in (None, "auto", "bright", "dark"):
         raise ValueError("polarity must be auto, bright or dark")
+    if out.get("segmenter") not in (None, "particert", "cellpose"):
+        raise ValueError("segmenter must be particert or cellpose")
+    if out.get("segmenter") == "cellpose" and not has_cellpose():
+        raise ValueError('Cellpose is not installed: pip install "particert[cellpose]"')
     return out
 
 
@@ -385,7 +397,8 @@ def _handler(app: App):
                 from ._gui_page import PAGE
                 from . import __version__
 
-                page = PAGE.replace("__TOKEN__", app.token).replace("__VERSION__", __version__)
+                page = (PAGE.replace("__TOKEN__", app.token).replace("__VERSION__", __version__)
+                        .replace("__CELLPOSE__", "1" if has_cellpose() else "0"))
                 self._send(200, page.encode("utf-8"), "text/html; charset=utf-8",
                            {"Content-Security-Policy": "default-src 'self' 'unsafe-inline' data: blob:; frame-ancestors 'self'"})
                 return

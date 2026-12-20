@@ -73,6 +73,7 @@ pub(crate) fn load_external_labels(
     image: &Path,
     w: usize,
     h: usize,
+    crop: Option<(usize, usize, usize)>,
 ) -> Result<(Vec<u32>, usize, String), String> {
     let stem = image
         .file_stem()
@@ -83,7 +84,18 @@ pub(crate) fn load_external_labels(
         .flat_map(|suf| ["tif", "tiff"].map(|e| dir.join(format!("{stem}{suf}.{e}"))))
         .find(|q| q.is_file() && q != image)
         .ok_or_else(|| format!("no mask for {stem} in {}", dir.display()))?;
-    let m = load_tiff(&cand, 0, false)?;
+    let mut m = load_tiff(&cand, 0, false)?;
+    // A mask of the whole image when only a region is analysed (crop =
+    // offset x0, y0 and the full image width): cut the same region.
+    if let Some((x0, y0, full_w)) = crop {
+        if m.image.w == full_w && m.image.w != w && m.image.h >= y0 + h && full_w >= x0 + w {
+            let mut data = Vec::with_capacity(w * h);
+            for y in y0..y0 + h {
+                data.extend_from_slice(&m.image.data[y * full_w + x0..y * full_w + x0 + w]);
+            }
+            m.image = crate::image_io::GrayImage { w, h, data };
+        }
+    }
     if m.image.w != w || m.image.h < h {
         return Err(format!(
             "{}: mask size {}x{} does not match image {}x{}",
@@ -293,6 +305,8 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     let mut region = None;
     let mut own_px = None;
     let mut edits_region: Option<crate::regions::Region> = None;
+    // Offset and full width of the analysis region, for external masks.
+    let mut ext_crop: Option<(usize, usize, usize)> = None;
     let user = match &p.regions_file {
         Some(f) => crate::regions::load(f)?.remove(&loaded.file_name),
         None => None,
@@ -312,11 +326,8 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     }
     if let Some(r) = &eff {
         {
-            if p.masks_dir.is_some() && r.crop.is_some() {
-                return Err(format!(
-                    "{}: an analysis region cannot be combined with external masks",
-                    loaded.file_name
-                ));
+            if let Some([x0, y0, _, _]) = r.crop {
+                ext_crop = Some((x0, y0, loaded.image.w));
             }
             let (m, note) = crate::regions::apply(&mut loaded.image, r)
                 .map_err(|e| format!("{}: {e}", loaded.file_name))?;
@@ -488,7 +499,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
     };
     let fracs = edge_fractions(p.edge_level, p.edge_range);
     let ext = match &p.masks_dir {
-        Some(d) => Some(load_external_labels(d, path, img.w, img.h)?),
+        Some(d) => Some(load_external_labels(d, path, img.w, img.h, ext_crop)?),
         None => None,
     };
     let clip = ext.as_ref().map(|_| 3usize);
@@ -772,7 +783,7 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         // same measurement (local edge, clip) on each alternative labelling.
         let mut out = Vec::new();
         for d in &p.masks_alt {
-            let (lab2, n2, _) = load_external_labels(d, path, img.w, img.h)?;
+            let (lab2, n2, _) = load_external_labels(d, path, img.w, img.h, ext_crop)?;
             let pix2 = pixel_lists(&lab2, n2);
             let drop2 = ignored
                 .as_ref()

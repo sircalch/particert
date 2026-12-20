@@ -404,3 +404,17 @@ def test_afm_colour_map_picture(tmp_path):
     assert c1["result"]["n_particles"] == c0["result"]["n_particles"]
     assert abs(c1["result"]["mean_ecd_nm"] / c0["result"]["mean_ecd_nm"] - 1) < 0.02
     assert "afm_height" not in c1
+
+
+def test_cellpose_option_follows_installation(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(gui, "has_cellpose", lambda: False)
+    assert b"const CP='0'==='1'" in call(app, f"/?t={app.token}", token=False)[1]
+    p = tmp_path / "d.tif"
+    disks(p, n=12, seed=4)
+    f = upload(app, p)
+    code, body, _ = call(app, "/api/run", body={"ids": [f["id"]], "params": {"segmenter": "cellpose"}})
+    assert code == 400 and b"Cellpose is not installed" in body
+    code, body, _ = call(app, "/api/run", body={"ids": [f["id"]], "params": {"segmenter": "magic"}})
+    assert code == 400 and b"segmenter" in body
+    monkeypatch.setattr(gui, "has_cellpose", lambda: True)
+    assert b"const CP='1'==='1'" in call(app, f"/?t={app.token}", token=False)[1]

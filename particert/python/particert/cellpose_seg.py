@@ -81,11 +81,21 @@ def isolated_diameter_px(paths, **kwargs) -> float | None:
 
 
 def segment(paths, out_dir: str | os.PathLike, diameter_px: float | None = None, model_type: str = MODEL,
-            spread: float = DIAMETER_SPREAD, crop_bottom: int = 0, progress=None) -> tuple[list[str], float | None]:
+            spread: float = DIAMETER_SPREAD, crop_bottom: int = 0, progress=None,
+            regions_file: str | os.PathLike | None = None) -> tuple[list[str], float | None]:
     """Cellpose label images for every image of ``paths`` at the diameter and
     at diameter x (1 -/+ spread). Writes <out_dir>/{nominal,smaller,larger}/
-    <stem>_labels.tif; returns the three folders and the diameter used."""
+    <stem>_labels.tif; returns the three folders and the diameter used.
+    With an analysis region ("crop" in ``regions_file``) only that region is
+    segmented; the label image keeps the size of the whole image."""
+    import json
+
     import tifffile
+
+    regions = {}
+    if regions_file:
+        with open(regions_file, encoding="utf-8") as fh:
+            regions = json.load(fh)
 
     files = collect_paths([os.fspath(p) for p in paths])
     model = _model(model_type)
@@ -97,12 +107,16 @@ def segment(paths, out_dir: str | os.PathLike, diameter_px: float | None = None,
     for i, f in enumerate(files):
         w, h, raw, *_ = load_image(f, crop_bottom)
         img = np.frombuffer(raw, dtype="<f4").reshape(h, w)
+        crop = (regions.get(Path(f).name) or {}).get("crop")
+        x0, y0, x1, y1 = (0, 0, w, h) if not crop else (crop[0], crop[1], min(crop[2], w), min(crop[3], h))
         for d, dn in zip(dirs, diams):
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", UserWarning)
                 warnings.simplefilter("ignore", FutureWarning)
-                lab = model.eval(img, diameter=dn, channels=[0, 0])[0]
-            tifffile.imwrite(d / f"{Path(f).stem}_labels.tif", lab.astype(np.uint32))
+                part = model.eval(img[y0:y1, x0:x1], diameter=dn, channels=[0, 0])[0]
+            lab = np.zeros((h, w), np.uint32)
+            lab[y0:y1, x0:x1] = part
+            tifffile.imwrite(d / f"{Path(f).stem}_labels.tif", lab)
         if progress:
             progress(i + 1, len(files))
     return [str(d) for d in dirs[: len(diams)]], diameter_px
@@ -130,7 +144,7 @@ def analyze_cellpose(paths, out_dir=None, diameter_px: float | None = None, mode
         masks_out = tmp.name
     try:
         dirs, d = segment(paths, masks_out, diameter_px, model_type, crop_bottom=kwargs.get("crop_bottom", 0),
-                          progress=progress)
+                          progress=progress, regions_file=kwargs.get("regions_file"))
         if d is None:
             src = f"Cellpose {model_type} at the diameter Cellpose estimated, as PartiCert found too few isolated particles"
         else:

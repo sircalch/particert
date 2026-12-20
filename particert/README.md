@@ -56,6 +56,11 @@ along the scale bar in the image and type its length. It removes SEM data
 bars, ignores scale bars and text drawn into the image, and has presets for
 SEM/TEM, high-resolution TEM, fluorescence and AFM images.
 
+* **Densely agglomerated particles (Cellpose)**: a check box that appears
+  when Cellpose is installed (`pip install "particert[cellpose]"`, then
+  `particert-gui`); see *Dense agglomerates* below. Works with zones, panels
+  and the preview. The standalone executables do not include Cellpose (it
+  would make them larger than 1 GB).
 * **Zones**: draw the part of the image to measure and the zones to ignore
   (a label, a support film, a damaged area); particles touching an ignored
   zone are left out and counted.

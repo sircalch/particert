@@ -196,3 +196,17 @@ def test_masks_alt_needs_masks_dir(tmp_path):
 def test_unknown_segmenter_is_rejected(tmp_path):
     with pytest.raises(ValueError):
         particert.analyze(tmp_path, segmenter="nope")
+
+
+def test_external_masks_of_the_whole_image_with_an_analysis_region(tmp_path):
+    imgs = tmp_path / "imgs"
+    imgs.mkdir()
+    nom = tmp_path / "nom"
+    _disks_with_labels(imgs, [(nom, 10)])
+    whole = particert.analyze(imgs, pixel_size_nm=2.0, bootstrap=200, masks_dir=str(nom)).certificate
+    reg = tmp_path / "regions.json"
+    reg.write_text(json.dumps({"ext.tif": {"crop": [0, 0, 320, 200], "exclude": []}}))
+    part = particert.analyze(imgs, pixel_size_nm=2.0, bootstrap=200, masks_dir=str(nom),
+                             regions_file=str(reg)).certificate
+    assert 0 < part["result"]["n_particles"] < whole["result"]["n_particles"]
+    assert part["result"]["mean_ecd_nm"] == pytest.approx(whole["result"]["mean_ecd_nm"], rel=0.03)
