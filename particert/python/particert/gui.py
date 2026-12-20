@@ -12,6 +12,7 @@ Needs numpy and Pillow (``pip install "particert[gui]"``).
 from __future__ import annotations
 
 import argparse
+import csv
 import io
 import json
 import os
@@ -291,15 +292,18 @@ class App:
             seconds = time.perf_counter() - t0
             cert = res.certificate
             r = cert["result"]
+            from .shape import summarize
+            from .trust import trust
+
+            prow = list(csv.DictReader(res.particles_csv.splitlines()))
+            tr = trust(cert, prow, summarize([x for x in prow if x["included"] == "true"])["summary"])
             base = {"statement": r.get("statement", ""), "n": r.get("n_particles"),
                     "mean": r.get("mean_ecd_nm"), "U": r.get("expanded_uncertainty_nm"),
                     "certified": r.get("certified", False), "seconds": round(seconds, 1),
                     "k": r.get("coverage_factor"),
                     "warnings": cert.get("warnings", []),
-                    "zone": cert.get("zone_check")}
+                    "trust": tr}
             if preview:
-                import csv
-
                 inp = cert["inputs"][0]
                 stem = os.path.splitext(inp["file"])[0]
                 from PIL import Image

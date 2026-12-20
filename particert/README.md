@@ -104,6 +104,12 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
   densely packed particles that cover most of the image are recognised as
   the particles (not the gaps between them); grainy or JPEG images get more
   smoothing automatically, never more than a quarter of the particle radius.
+* **"Can I trust this result?"**: the report, the PDF and the app open with
+  a plain-language traffic light (English/Spanish) over eight questions —
+  were the particles found, is the scale right, are they large enough in
+  the image, were small and large ones found equally, is the measured area
+  representative, enough particles and images, one kind of particle, is the
+  uncertainty statement sound — each with what was found and what to do.
 * **Shape**: the report classifies particles as round, square/cube,
   triangle, hexagon, rod or irregular, gives the edge length of faceted
   particles, the aspect ratio and the roundness, and its histogram can show

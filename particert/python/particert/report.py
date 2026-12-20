@@ -118,6 +118,7 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
     views = []
     for inp in cert["inputs"]:
         name = inp["file"]
+        px = float(inp.get("pixel_size_nm") or 0)
         stem = os.path.splitext(name)[0]
         lab_path = os.path.join(out_dir, f"{stem}_labels.tif")
         if not os.path.exists(lab_path):
@@ -137,7 +138,8 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
                       "fragment" if r.get("fragment") == "true" else "excluded")
             from .shape import classify
 
-            shp, edge = classify(float(r["ecd_nm"]), float(r["feret_max_nm"]), float(r["feret_min_nm"]))
+            shp, edge = classify(float(r["ecd_nm"]), float(r["feret_max_nm"]), float(r["feret_min_nm"]),
+                                 ecd_px=float(r["ecd_nm"]) / px if px else None)
             parts[int(r["label"])] = {
                 "shape": shp, "edge": edge,
                 "s": status,
@@ -156,6 +158,9 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
             "parts": parts,
         })
 
+    from .trust import trust
+
+    shape = _shape([r for r in rows if r["included"] == "true"], cert)
     data = {
         "title": title or "not specified",
         "result": cert["result"],
@@ -170,7 +175,8 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
         "version": cert.get("version", ""),
         "hash": cert.get("result_hash", ""),
         "included": [float(r["ecd_nm"]) for r in rows if r["included"] == "true"],
-        "shape": _shape([r for r in rows if r["included"] == "true"], cert),
+        "shape": shape,
+        "trust": trust(cert, rows, shape["summary"]),
         "views": views,
         "mc": cert.get("monte_carlo_check"),
         "unresolved": cert.get("unresolved_aggregates"),
@@ -218,6 +224,13 @@ h2{font-size:15px;margin:26px 0 8px}
 .basis{color:var(--mute);font-size:12px}
 .note{color:var(--mute);font-size:12px;margin-top:6px}
 .fail{font-weight:bold}
+.trust{margin:14px 0 0;border:1px solid var(--rule);padding:10px 14px}
+.trust .head{font-weight:bold;margin-bottom:6px}
+.trust table td{padding:4px 8px 4px 0;vertical-align:top}
+.tl{white-space:nowrap;font-weight:bold}
+.tl i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px;background:var(--c)}
+.tl.ok{--c:#1a7f37}.tl.caution{--c:#9a6700}.tl.problem{--c:#b42318}
+.todo{color:var(--mute);font-size:12px}
 figure{margin:14px 0 0}
 figcaption{font-size:12px;color:var(--mute);margin-top:6px}
 .tabs{margin:0 0 6px;font-size:12.5px}
@@ -246,6 +259,7 @@ svg text{fill:#333;font:11px Arial,Helvetica,sans-serif}
 
 <h2>1&nbsp; Result</h2>
 <div id="result"></div>
+<div class="trust" id="trust"></div>
 <div id="afmh"></div>
 
 <h2>2&nbsp; Images and measured particles</h2>
@@ -339,6 +353,13 @@ D.budget.forEach((b,i)=>tb.insertAdjacentHTML('beforeend',`<tr><td>${i+1}</td><t
 tb.insertAdjacentHTML('beforeend',`<tr class="sum"><td></td><td>Combined standard uncertainty u<sub>c</sub></td><td></td><td class="n">${sig(R.combined_standard_uncertainty_nm)}</td><td></td></tr>
 <tr><td></td><td>Coverage factor k</td><td></td><td class="n">${f2(R.coverage_factor)}</td><td></td></tr>
 <tr><td></td><td>Expanded uncertainty U = k u<sub>c</sub></td><td></td><td class="n">${sig(R.expanded_uncertainty_nm)}</td><td></td></tr>`);
+
+// Can I trust this result? (traffic light, plain language)
+(function(){const T=D.trust;if(!T){$('trust').style.display='none';return}
+ const L={ok:['✓','OK'],caution:['!','Caution'],problem:['✗','Problem']};
+ const tl=l=>`<span class="tl ${l}"><i></i>${L[l][0]} ${L[l][1]}</span>`;
+ $('trust').innerHTML=`<div class="head">Can I trust this result? ${tl(T.overall)} ${esc(T.headline.en)}</div><table>${T.items.map(i=>
+  `<tr><td>${tl(i.level)}</td><td><b>${esc(i.q.en)}</b> ${esc(i.a.en)}${i.todo?`<div class="todo">What to do: ${esc(i.todo.en)}</div>`:''}</td></tr>`).join('')}</table>`})();
 
 // Checks.
 const C=[];
@@ -439,7 +460,7 @@ $('ov').addEventListener('change',draw);
 if(views.length>1)views.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.name;b.onclick=()=>show(i);$('tabs').appendChild(b)});
 
 // Section 5: shape.
-const SN={round:'round',square:'square / cube',triangle:'triangle',hexagon:'hexagon',rod:'rod / wire',irregular:'irregular'};
+const SN={round:'round',square:'square / cube',triangle:'triangle',hexagon:'hexagon',rod:'rod / wire',irregular:'irregular',unresolved:'too small to tell'};
 (function(){const S=D.shape.summary,tb=$('shape').querySelector('tbody');if(!S.n){$('shape').style.display='none';return}
  const UN=S.uncertainty||{};
  const ms=(s,key,unit=' nm',d=f1)=>{if(!s)return'';const u=UN[key];

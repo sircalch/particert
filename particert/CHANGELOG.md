@@ -17,6 +17,14 @@
   expanded uncertainty (`particert.shape.summarize(rows, certificate)`,
   shown in the report), validated on synthetic particles
   (`validation/shape_study.py`).
+- **"Can I trust this result?"** (`particert.trust`): a traffic light in
+  plain language (EN/ES) over eight checks the analysis already makes, with
+  what to do for each amber or red point; first thing in the report, the
+  PDF and the app's result card.
+- Shape classes account for the pixel grid: each ideal point moves with the
+  particle size in pixels (fitted per class on synthetic particles), so
+  small discs are no longer "irregular"; below 12 px the shape is
+  "unresolved" (too small to tell).
 - **Zone check**: when an image is measured only inside a drawn region, the
   whole image is measured again (same ignored zones and corrections) and the
   particles outside the region are compared with those inside (Welch

@@ -515,3 +515,49 @@ def test_zone_check_in_certificate_report_and_pdf(tmp_path):
     off = analyze(tmp_path / "z.tif", pixel_size_nm=1.0, regions_file=str(reg), selection_test=False,
                   bootstrap=100, zone_check=False)
     assert "zone_check" not in off.certificate
+
+
+def test_small_discs_are_round_or_unresolved_not_hexagons():
+    import math
+
+    from particert.shape import classify
+
+    # Measured discs of D px sit ~(1.0, 1.4) / D below (1, 1); with the size
+    # in pixels known they are still round, and below 12 px unresolved.
+    for d in (14.0, 20.0, 40.0):
+        w, r = 1 - 1.04 / d, 1 - 1.37 / d
+        fmax = d / math.sqrt(r)
+        assert classify(d, fmax, w * fmax, ecd_px=d)[0] == "round"
+    assert classify(8.0, 8.5, 8.0, ecd_px=8.0)[0] == "unresolved"
+    assert classify(8.0, 8.5, 8.0)[0] in ("round", "hexagon", "irregular")  # no pixel size: no shift
+
+
+def test_trust_traffic_light():
+    from particert.trust import trust
+
+    base = {"result": {"n_particles": 200, "n_images": 4, "certified": True,
+                       "statement": "Mean ECD = 30 nm"},
+            "inputs": [{"file": "a.tif", "pixel_size_nm": 1.0, "scale_source": "FEI metadata (PixelWidth)"}],
+            "excluded": {"aggregates": 5, "fragments": 0, "undetectable": 0, "background_texture": 0},
+            "unresolved_aggregates": {"area_fraction": 0.02, "exceeded": False},
+            "selection_test": {"capture_ratio_d90_d10": 1.05, "capture_ratio_ci95": [0.9, 1.2],
+                               "size_selective": False},
+            "monte_carlo_check": {"expanded_uncertainty_enlarged": False},
+            "dominant_source": "segmentation", "warnings": []}
+    rows = [{"image": "a.tif", "ecd_nm": "30", "feret_max_nm": "31", "feret_min_nm": "29.5",
+             "included": "true"}] * 50
+    t = trust(base, rows, {"counts": {"round": 50}})
+    assert t["overall"] == "ok" and len(t["items"]) == 8, t
+    assert all(i["q"]["es"] and i["a"]["es"] for i in t["items"])
+    sel = dict(base, zone_check={"verdict": "selective", "n_inside": 40, "n_outside": 60,
+                                 "mean_inside_nm": 14.0, "mean_outside_nm": 32.0})
+    t = trust(sel, rows)
+    z = next(i for i in t["items"] if i["id"] == "zone")
+    assert t["overall"] == "problem" and z["level"] == "problem" and z["todo"]
+    few = dict(base, result=dict(base["result"], n_images=1))
+    few["inputs"] = [dict(base["inputs"][0], scale_source="user value (no metadata found)")]
+    t = trust(few, rows)
+    lv = {i["id"]: i["level"] for i in t["items"]}
+    assert t["overall"] == "caution" and lv["scale"] == lv["sampling"] == "caution"
+    tiny = [dict(r, ecd_nm="5", feret_max_nm="5.5", feret_min_nm="5") for r in rows]
+    assert {i["id"]: i["level"] for i in trust(base, tiny)["items"]}["resolution"] == "problem"

@@ -10,6 +10,7 @@ prints on A4.
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import time
@@ -276,6 +277,38 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
             doc.para(f"No uncertainty statement is issued because {_REASON.get(reason, reason)}. The value above "
                      f"describes the {R['n_particles']} measured particles only and is not a result for the sample.",
                      x0, W, "F1", 9)
+
+    # Can I trust this result? (plain-language traffic light)
+    from .shape import summarize
+    from .trust import trust
+
+    rows = []
+    pcsv = os.path.join(out_dir, "particles.csv")
+    if os.path.exists(pcsv):
+        with open(pcsv, encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+    T = trust(c, rows, summarize([r for r in rows if r.get("included") == "true"])["summary"])
+    TL = {"ok": ("OK", (0.10, 0.50, 0.22)), "caution": ("Caution", (0.60, 0.40, 0.0)),
+          "problem": ("Problem", (0.71, 0.14, 0.09))}
+    doc.need(40)
+    doc.y -= 18
+    lab, col = TL[T["overall"]]
+    doc.rect(x0, doc.y - 1, 7, 7, fill=col)
+    doc.text(x0 + 11, doc.y, f"Can I trust this result?  {lab}: {T['headline']['en']}", "F2", 9.5)
+    doc.y -= 4
+    for it in T["items"]:
+        lab, col = TL[it["level"]]
+        body = f"{it['q']['en']} {it['a']['en']}" + (f" What to do: {it['todo']['en']}" if it["todo"] else "")
+        lines = _wrap(body, "F1", 8.5, W - 70)
+        doc.need(11 * len(lines) + 3)
+        doc.y -= 11
+        doc.rect(x0, doc.y - 0.5, 6, 6, fill=col)
+        doc.text(x0 + 10, doc.y, lab, "F2", 8.5, col)
+        for k, ln in enumerate(lines):
+            if k:
+                doc.y -= 11
+            doc.text(x0 + 70, doc.y, ln, "F1", 8.5)
+    doc.y -= 4
 
     # 2 Uncertainty budget.
     doc.heading("2  Uncertainty budget" if certified else "2  Uncertainty budget (for information only)")

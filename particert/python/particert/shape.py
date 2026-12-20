@@ -38,19 +38,35 @@ IDEAL = {
 }
 # Maximum distance in (w, r) to an ideal shape.
 MAX_DIST = 0.09
+# The pixel grid (and blur) moves small outlines away from their ideal
+# point, differently for each shape: measured (w, r) ~ ideal - (a, b) / D
+# with D the ECD in pixels. (a, b) fitted on synthetic particles of each
+# class, D 10-70 px, random orientation, blur 1 px (residual SD ~0.025).
+# With the pixel size known, each ideal point is moved before comparing.
+PIXEL_SHIFT = {"round": (1.04, 1.37), "square": (-1.23, -1.54),
+               "triangle": (0.27, -1.62), "hexagon": (-0.41, -0.36)}
+# Below this ECD in pixels the outline cannot tell the classes apart
+# (synthetic: 1-88 % correct at 8 px, 61-98 % at 12 px, >= 88 % from 18 px):
+# such particles are "unresolved".
+MIN_SHAPE_PX = 12.0
 ROD_W = 0.6
 
 
 def classify(ecd: float, fmax: float, fmin: float, max_dist: float = MAX_DIST,
-             rod_w: float = ROD_W) -> tuple[str, float | None]:
-    """(shape class, edge length in the units of the inputs or None)."""
+             rod_w: float = ROD_W, ecd_px: float | None = None) -> tuple[str, float | None]:
+    """(shape class, edge length in the units of the inputs or None).
+    ecd_px: the ECD in pixels, for the pixel-grid shift of the ideal points."""
+    inv = 1.0 / ecd_px if ecd_px and ecd_px > 0 else 0.0
+    if ecd_px and 0 < ecd_px < MIN_SHAPE_PX:
+        return "unresolved", None
     if not (fmax > 0 and ecd > 0):
         return "irregular", None
     w = fmin / fmax
     r = (ecd / fmax) ** 2
     best, dist = None, 9.0
     for k, (wi, ri) in IDEAL.items():
-        d = math.hypot(w - wi, r - ri)
+        aw, ar = PIXEL_SHIFT[k]
+        d = math.hypot(w - (wi - aw * inv), r - (ri - ar * inv))
         if d < dist:
             best, dist = k, d
     area = math.pi * ecd * ecd / 4
@@ -94,11 +110,15 @@ def summarize(rows, certificate: dict | None = None) -> dict:
     """Shape summary of the included particles. rows: dicts with ecd_nm,
     feret_max_nm, feret_min_nm, aspect_ratio. With the certificate the
     summary gains an "uncertainty" entry (see ``budget``)."""
+    px = {i.get("file"): float(i.get("pixel_size_nm") or 0)
+          for i in (certificate or {}).get("inputs") or []}
     per = []
     for r in rows:
         ecd, fmax, fmin = float(r["ecd_nm"]), float(r["feret_max_nm"]), float(r["feret_min_nm"])
-        s, e = classify(ecd, fmax, fmin)
-        q = {"shape": s, "edge": e, "ecd": ecd, "fmax": fmax, "fmin": fmin,
+        p_nm = px.get(r.get("image"))
+        epx = ecd / p_nm if p_nm else None
+        s, e = classify(ecd, fmax, fmin, ecd_px=epx)
+        q = {"shape": s, "edge": e, "ecd": ecd, "fmax": fmax, "fmin": fmin, "ecd_px": epx,
              "ar": float(r["aspect_ratio"]), "round": (ecd / fmax) ** 2 if fmax > 0 else 0.0}
         if s == "rod":
             q["width"] = rod_width(math.pi * ecd * ecd / 4, fmax)
@@ -168,7 +188,7 @@ def _values(per, key, max_dist=MAX_DIST, rod_w=ROD_W, ends="round"):
     """Per-particle values of measurand key under the given class thresholds."""
     xs, ls, ws = [], [], []
     for p in per:
-        s, e = classify(p["ecd"], p["fmax"], p["fmin"], max_dist, rod_w)
+        s, e = classify(p["ecd"], p["fmax"], p["fmin"], max_dist, rod_w, p.get("ecd_px"))
         if key.startswith("edge_nm:"):
             if s == key[8:]:
                 xs.append(e)
