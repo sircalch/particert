@@ -136,6 +136,9 @@ enum Cmd {
         /// Skip the spike-in test for size-selective capture.
         #[arg(long)]
         no_selection_test: bool,
+        /// Do not compare an analysis region with the rest of its image.
+        #[arg(long)]
+        no_zone_check: bool,
         /// Minimum spike-in rounds per image (more are added to reach 400 spikes).
         #[arg(long, default_value_t = 4)]
         spike_rounds: usize,
@@ -187,6 +190,7 @@ fn main() {
         support,
         no_auto_support,
         no_selection_test,
+        no_zone_check,
         spike_rounds,
         spikes_per_image,
         quiet,
@@ -231,6 +235,8 @@ fn main() {
             selection_test: !no_selection_test,
             spike_rounds,
             spikes_per_image,
+            zone_check: !no_zone_check,
+            full_image: false,
         };
         let a = analyze_paths(&inputs, &p)?;
         particert_core::prof::report();

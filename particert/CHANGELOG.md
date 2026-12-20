@@ -17,6 +17,14 @@
   expanded uncertainty (`particert.shape.summarize(rows, certificate)`,
   shown in the report), validated on synthetic particles
   (`validation/shape_study.py`).
+- **Zone check**: when an image is measured only inside a drawn region, the
+  whole image is measured again (same ignored zones and corrections) and the
+  particles outside the region are compared with those inside (Welch
+  difference of means). Verdict in the certificate (`zone_check`, schema
+  updated), the report's checks table, the PDF and the app: consistent,
+  differs slightly (within U), selective (warning: the result describes the
+  region, not the image) or not checked (fewer than 10 particles outside).
+  Off with `--no-zone-check` / `zone_check=False`.
 
 ### Fixed
 

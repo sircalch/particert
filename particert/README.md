@@ -63,7 +63,11 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
   would make them larger than 1 GB).
 * **Zones**: draw the part of the image to measure and the zones to ignore
   (a label, a support film, a damaged area); particles touching an ignored
-  zone are left out and counted.
+  zone are left out and counted. When only part of an image is measured, the
+  rest of it is measured too and compared (zone check): the certificate,
+  report and app say whether the chosen part is representative, differs
+  slightly (within U), or is selective (the result then describes only that
+  part). `--no-zone-check` / `zone_check=False` skips it.
 * **Figures with several panels** (as in journal figures) are split into
   one image per panel, each with its own scale bar. A zoomed inset framed
   by a white or black line in a corner of the image is left out (it has its

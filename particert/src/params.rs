@@ -128,6 +128,12 @@ pub struct Params {
     pub selection_test: bool,
     pub spike_rounds: usize,
     pub spikes_per_image: usize,
+    /// When an image is cropped to an analysis region, also measure the
+    /// rest of the image and compare (is the region representative?).
+    pub zone_check: bool,
+    /// Internal: ignore the analysis regions' crop (keep ignored zones and
+    /// manual corrections); used by the zone check.
+    pub full_image: bool,
 }
 
 impl Default for Params {
@@ -171,6 +177,8 @@ impl Default for Params {
             selection_test: true,
             spike_rounds: 4,
             spikes_per_image: 12,
+            zone_check: true,
+            full_image: false,
         }
     }
 }

@@ -12,6 +12,119 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+/// Zone check: fewer particles than this outside the analysis regions
+/// and the comparison is not made.
+pub const ZONE_MIN_OUTSIDE: usize = 10;
+
+/// Is the user's analysis region representative of its image? The images
+/// that were cropped to a region are measured again whole (same ignored
+/// zones and manual corrections), and the included particles whose centre
+/// lies outside the region are compared with those measured inside it
+/// (Welch difference of means). Verdicts: "consistent" (|d| <= 2 u_d),
+/// "differs_slightly" (clear difference, but within U of the result),
+/// "selective" (clear difference larger than U: the result describes the
+/// region, not the image), "not_checked" (too few particles outside).
+fn zone_check(
+    paths: &[PathBuf],
+    results: &[ImageResult],
+    groups: &[Vec<f64>],
+    p: &Params,
+    big_u: f64,
+) -> Option<Value> {
+    let regions = crate::regions::load(p.regions_file.as_ref()?).ok()?;
+    let crop_of = |r: &ImageResult| regions.get(&r.loaded.file_name).and_then(|g| g.crop);
+    let idx: Vec<usize> = (0..results.len())
+        .filter(|&i| crop_of(&results[i]).is_some())
+        .collect();
+    if idx.is_empty() {
+        return None;
+    }
+    let q = Params {
+        full_image: true,
+        zone_check: false,
+        selection_test: false,
+        save_masks: false,
+        ..p.clone()
+    };
+    let full: Vec<(usize, Result<ImageResult, String>)> = idx
+        .par_iter()
+        .map(|&i| (i, process_image(&paths[i], &q)))
+        .collect();
+    let (mut inside, mut outside) = (Vec::new(), Vec::new());
+    let mut n_img = 0;
+    for (i, f) in full {
+        let c = crop_of(&results[i]).unwrap();
+        inside.extend_from_slice(&groups[i]);
+        let Ok(f) = f else { continue };
+        n_img += 1;
+        // Offset of the analysed area (uniform figure margins) in the file.
+        let off = f
+            .region
+            .as_ref()
+            .and_then(|j| j["crop"].as_array().cloned())
+            .map(|a| (a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0)))
+            .unwrap_or((0.0, 0.0));
+        for t in f.nominal().filter(|t| included(t, p)) {
+            let (x, y) = (t.cx + off.0, t.cy + off.1);
+            let in_c = x >= c[0] as f64 && x < c[2] as f64 && y >= c[1] as f64 && y < c[3] as f64;
+            if !in_c {
+                outside.push(t.ecd_px * f.pixel_size_nm);
+            }
+        }
+    }
+    let ms = |v: &[f64]| {
+        let n = v.len() as f64;
+        let m = v.iter().sum::<f64>() / n;
+        let s2 = v.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (n - 1.0).max(1.0);
+        (m, s2)
+    };
+    let (n_in, n_out) = (inside.len(), outside.len());
+    let mut z = json!({
+        "images_with_region": idx.len(), "images_remeasured": n_img,
+        "n_inside": n_in, "n_outside": n_out,
+        "method": "images measured again without the analysis region (same ignored zones and corrections); included particles with their centre outside the region vs those measured inside; Welch difference of mean ECD",
+    });
+    if n_in < 2 || n_out < ZONE_MIN_OUTSIDE {
+        z["verdict"] = json!("not_checked");
+        z["note"] = json!(format!(
+            "{n_out} measurable particle(s) outside the analysis region(s): too few to compare (at least {ZONE_MIN_OUTSIDE})"
+        ));
+        return Some(z);
+    }
+    let ((mi, vi), (mo, vo)) = (ms(&inside), ms(&outside));
+    let d = mo - mi;
+    let ud = (vi / n_in as f64 + vo / n_out as f64).sqrt();
+    let zs = if ud > 0.0 { d / ud } else { 0.0 };
+    let verdict = if zs.abs() <= 2.0 {
+        "consistent"
+    } else if d.abs() <= big_u {
+        "differs_slightly"
+    } else {
+        "selective"
+    };
+    z["mean_inside_nm"] = json!(mi);
+    z["mean_outside_nm"] = json!(mo);
+    z["difference_nm"] = json!(d);
+    z["u_difference_nm"] = json!(ud);
+    z["z"] = json!(zs);
+    z["expanded_uncertainty_nm"] = json!(big_u);
+    z["verdict"] = json!(verdict);
+    let desc = format!(
+        "particles outside the analysis region(s) (n = {n_out}, mean ECD {mo:.2} nm) vs inside (n = {n_in}, {mi:.2} nm): difference {d:+.2} nm ({:.1} standard uncertainties)",
+        zs.abs()
+    );
+    match verdict {
+        "selective" => z["warning"] = json!(format!(
+            "analysis region looks selective: {desc}, larger than U = {big_u:.2} nm. The result describes the chosen region, not the whole image(s): enlarge the region, add images, or state why the region was chosen"
+        )),
+        "differs_slightly" => z["warning"] = json!(format!(
+            "analysis region differs slightly from the rest of the image(s): {desc}, within U = {big_u:.2} nm"
+        )),
+        _ => z["note"] = json!(format!("analysis region consistent with the rest of the image(s): {desc}")),
+    }
+    Some(z)
+}
+
 /// Version of schema/certificate.schema.json that certificates follow.
 pub const CERTIFICATE_SCHEMA_VERSION: &str = "1.0";
 /// Monte Carlo draws for the GUM framework check.
@@ -137,6 +250,7 @@ fn support_analysis(
         let q = Params {
             support_k: k,
             selection_test: false,
+            zone_check: false,
             bootstrap: p.bootstrap.min(200),
             save_masks: false,
             ..p.clone()
@@ -480,8 +594,19 @@ fn analyze_once(
     let n_req = (n as f64 * ratio).ceil() as usize;
     let img_req = (n_img as f64 * ratio).ceil() as usize;
 
+    let zone = if p.zone_check && !p.full_image {
+        crate::prof::time("zone check", || {
+            zone_check(&paths, &results, &groups, p, big_u)
+        })
+    } else {
+        None
+    };
+
     // Warnings.
     let mut warnings = Vec::new();
+    if let Some(w) = zone.as_ref().and_then(|z| z["warning"].as_str()) {
+        warnings.push(w.to_string());
+    }
     if let Some(n) = &auto_note {
         warnings.push(n.clone());
     }
@@ -818,6 +943,9 @@ fn analyze_once(
     if n_ignored > 0 {
         core["excluded"]["touching_ignored_zones"] = json!(n_ignored);
     }
+    if let Some(z) = zone {
+        core["zone_check"] = z;
+    }
     if p.regions_file.is_some() {
         core["excluded"]["touching_ignored_zones"] = json!(n_ignored);
         core["excluded"]["removed_by_hand"] =
@@ -1049,6 +1177,83 @@ mod tests {
     use crate::image::probit;
 
     use crate::testutil::{tmpdir, write, Scene};
+
+    /// Two 256 x 256 scenes side by side (radii r_left, r_right), written as
+    /// one TIFF, with a regions file cropping it to the left half.
+    fn halves(dir: &Path, r_left: f64, r_right: f64) -> (PathBuf, PathBuf) {
+        let scene = |r: f64, seed: u64| Scene {
+            r,
+            n: if r < 8.0 { 60 } else { 25 },
+            seed,
+            ..Scene::default()
+        };
+        let (a, _) = crate::testutil::render(&scene(r_left, 3));
+        let (b, _) = crate::testutil::render(&scene(r_right, 4));
+        let mut px = Vec::with_capacity(512 * 256);
+        for y in 0..256 {
+            px.extend_from_slice(&a[y * 256..(y + 1) * 256]);
+            px.extend_from_slice(&b[y * 256..(y + 1) * 256]);
+        }
+        let path = dir.join("halves.tif");
+        let f = std::fs::File::create(&path).unwrap();
+        tiff::encoder::TiffEncoder::new(std::io::BufWriter::new(f))
+            .unwrap()
+            .write_image::<tiff::encoder::colortype::Gray8>(512, 256, &px)
+            .unwrap();
+        let reg = dir.join("regions.json");
+        std::fs::write(&reg, r#"{"halves.tif": {"crop": [0, 0, 256, 256]}}"#).unwrap();
+        (path, reg)
+    }
+
+    #[test]
+    fn zone_check_flags_a_selective_region() {
+        let d = tmpdir("zone_sel");
+        let (img, reg) = halves(&d, 6.0, 12.0);
+        let p = Params {
+            pixel_size_nm: Some(1.0),
+            regions_file: Some(reg),
+            selection_test: false,
+            bootstrap: 200,
+            ..Params::default()
+        };
+        let a = analyze_paths(&[img], &p).unwrap();
+        let z = &a.certificate["zone_check"];
+        assert_eq!(z["verdict"], json!("selective"), "{z}");
+        assert!(
+            z["mean_outside_nm"].as_f64().unwrap() > 1.5 * z["mean_inside_nm"].as_f64().unwrap()
+        );
+        let w = a.certificate["warnings"].as_array().unwrap();
+        assert!(w.iter().any(|s| s.as_str().unwrap().contains("selective")));
+        // Without the check: no entry.
+        let a = analyze_paths(
+            &[d.join("halves.tif")],
+            &Params {
+                zone_check: false,
+                ..p
+            },
+        )
+        .unwrap();
+        assert!(a.certificate.get("zone_check").is_none());
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn zone_check_accepts_a_representative_region() {
+        let d = tmpdir("zone_ok");
+        let (img, reg) = halves(&d, 9.0, 9.0);
+        let p = Params {
+            pixel_size_nm: Some(1.0),
+            regions_file: Some(reg),
+            selection_test: false,
+            bootstrap: 200,
+            ..Params::default()
+        };
+        let a = analyze_paths(&[img], &p).unwrap();
+        let z = &a.certificate["zone_check"];
+        assert_eq!(z["verdict"], json!("consistent"), "{z}");
+        assert!(z["n_outside"].as_u64().unwrap() >= 15);
+        std::fs::remove_dir_all(&d).ok();
+    }
 
     fn synth(dir: &Path, name: &str, r: f64, n: usize, seed: u64) -> PathBuf {
         write(

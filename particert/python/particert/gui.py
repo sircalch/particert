@@ -295,7 +295,8 @@ class App:
                     "mean": r.get("mean_ecd_nm"), "U": r.get("expanded_uncertainty_nm"),
                     "certified": r.get("certified", False), "seconds": round(seconds, 1),
                     "k": r.get("coverage_factor"),
-                    "warnings": cert.get("warnings", [])}
+                    "warnings": cert.get("warnings", []),
+                    "zone": cert.get("zone_check")}
             if preview:
                 import csv
 

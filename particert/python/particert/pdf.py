@@ -332,6 +332,14 @@ def certificate_pdf(out_dir: PathLike, pdf_path: PathLike | None = None, title: 
                        "not passed" if s["size_selective"] else "passed"))
     else:
         checks.append(("Size-selective capture (spike-in)", "-", "not run", "not applicable"))
+    z = c.get("zone_check")
+    if z:
+        verdict = {"consistent": "passed", "differs_slightly": "passed (small difference)",
+                   "selective": "not passed", "not_checked": "not applicable"}.get(z["verdict"], z["verdict"])
+        obs = (f"{z['n_outside']} particles outside: too few" if z["verdict"] == "not_checked" else
+               f"outside {_f(z['mean_outside_nm'], 2)} nm (n = {z['n_outside']}) vs inside "
+               f"{_f(z['mean_inside_nm'], 2)} nm (n = {z['n_inside']}); {_f(abs(z['z']))} u")
+        checks.append(("Analysis region representative", "outside mean within 2 u, or difference <= U", obs, verdict))
     ua = c.get("unresolved_aggregates")
     if ua:
         checks.append(("Unresolved aggregates", f"area fraction <= {round(100 * ua['max_area_fraction'])} %",

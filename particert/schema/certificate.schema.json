@@ -141,6 +141,16 @@
       "additionalProperties": { "type": "integer", "minimum": 0 }
     },
     "resolution": { "type": "object" },
+    "zone_check": {
+      "description": "present when images were cropped to an analysis region: the rest of each image measured and compared",
+      "type": "object",
+      "required": ["verdict", "n_inside", "n_outside"],
+      "properties": {
+        "verdict": { "enum": ["consistent", "differs_slightly", "selective", "not_checked"] },
+        "n_inside": { "type": "integer", "minimum": 0 },
+        "n_outside": { "type": "integer", "minimum": 0 }
+      }
+    },
     "warnings": { "type": "array", "items": { "type": "string" } },
     "result_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "generated_unix_time": { "type": "integer", "minimum": 0 }

@@ -484,3 +484,34 @@ def test_cellpose_option_follows_installation(app, tmp_path, monkeypatch):
     assert code == 400 and b"segmenter" in body
     monkeypatch.setattr(gui, "has_cellpose", lambda: True)
     assert b"const CP='1'==='1'" in call(app, f"/?t={app.token}", token=False)[1]
+
+
+def test_zone_check_in_certificate_report_and_pdf(tmp_path):
+    """A region holding only the small particles of an image is flagged as
+    selective in the certificate, the report and the PDF."""
+    import json
+
+    import numpy as np
+    from PIL import Image
+
+    from particert import analyze, certificate_pdf, report
+
+    left = [(y, x) for y in range(25, 300, 40) for x in range(25, 200, 40)]
+    right = [(y, x) for y in range(30, 300, 60) for x in range(260, 480, 60)]
+    a = np.maximum(_discs((320, 500), left, 7, 40, 200, 4, seed=2),
+                   _discs((320, 500), right, 16, 40, 200, 4, seed=3))
+    Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(tmp_path / "z.tif")
+    reg = tmp_path / "regions.json"
+    reg.write_text(json.dumps({"z.tif": {"crop": [0, 0, 215, 320]}}), encoding="utf-8")
+    out = tmp_path / "out"
+    res = analyze(tmp_path / "z.tif", out_dir=out, pixel_size_nm=1.0, regions_file=str(reg),
+                  selection_test=False, bootstrap=200, save_masks=True)
+    z = res.certificate["zone_check"]
+    assert z["verdict"] == "selective", z
+    assert z["mean_outside_nm"] > 1.8 * z["mean_inside_nm"]
+    html = open(report(out, tmp_path / "z.tif"), encoding="utf-8").read()
+    assert "Analysis region representative of its image" in html and '"zone"' in html
+    certificate_pdf(out)
+    off = analyze(tmp_path / "z.tif", pixel_size_nm=1.0, regions_file=str(reg), selection_test=False,
+                  bootstrap=100, zone_check=False)
+    assert "zone_check" not in off.certificate

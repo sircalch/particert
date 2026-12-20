@@ -163,6 +163,7 @@ def report(out_dir: PathLike, images: Union[PathLike, Iterable[PathLike]],
         "dominant": cert.get("dominant_source", ""),
         "warnings": cert.get("warnings", []),
         "selection": cert.get("selection_test"),
+        "zone": cert.get("zone_check"),
         "afm_height": cert.get("afm_height"),
         "distribution": cert.get("distribution_nm", {}).get("nominal", {}),
         "measurand": cert.get("measurand", ""),
@@ -344,6 +345,9 @@ const C=[];
 if(D.mc){const [a,b]=D.mc.interval_95_nm;C.push(['Monte Carlo propagation (JCGM 101)','MC 95 % interval within mean ± U',`${f2(a)} to ${f2(b)} nm`+(D.mc.expanded_uncertainty_enlarged?' (U enlarged)':''),D.mc.gum_interval_covers?'passed':'not passed'])}
 if(D.selection){const S=D.selection;C.push(['Size-selective capture (spike-in)','capture ratio D90/D10 ≤ 1.5 or its 95 % CI includes 1',`${f2(S.capture_ratio_d90_d10)} (95 % CI ${f2(S.capture_ratio_ci95[0])} to ${f2(S.capture_ratio_ci95[1])})`,S.size_selective?'not passed':'passed'])}
 else C.push(['Size-selective capture (spike-in)','–','not run','not applicable']);
+if(D.zone){const Z=D.zone,V={consistent:'passed',differs_slightly:'passed (small difference)',selective:'not passed',not_checked:'not applicable'};
+ C.push(['Analysis region representative of its image','particles outside the region: mean within 2 u of the inside mean, or difference ≤ U',
+  Z.verdict==='not_checked'?`${Z.n_outside} particles outside: too few`:`outside ${f2(Z.mean_outside_nm)} nm (n = ${Z.n_outside}) vs inside ${f2(Z.mean_inside_nm)} nm (n = ${Z.n_inside}); ${f1(Math.abs(Z.z))} u`,V[Z.verdict]||Z.verdict])}
 if(D.unresolved){const u=D.unresolved;C.push(['Unresolved aggregates',`foreground area fraction ≤ ${Math.round(100*u.max_area_fraction)} %`,`${f1(100*u.area_fraction)} %`,u.exceeded?'not passed':'passed'])}
 C.push(['Uncertainty budget','all components evaluated',`${D.budget.length} components`,R.budget_complete?'passed':'not passed']);
 C.push(['Number of particles','N ≥ 30',String(R.n_particles),R.n_particles>=30?'passed':'not passed']);

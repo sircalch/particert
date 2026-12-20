@@ -311,6 +311,14 @@ pub(crate) fn process_image(path: &Path, p: &Params) -> Result<ImageResult, Stri
         Some(f) => crate::regions::load(f)?.remove(&loaded.file_name),
         None => None,
     };
+    // Zone check: the whole image, with the user's ignored zones and
+    // corrections but without the crop.
+    let user = user.map(|mut r| {
+        if p.full_image {
+            r.crop = None;
+        }
+        r
+    });
     // Uniform margins around the micrograph (a figure cut from a page):
     // analysed as if the user had cropped them.
     let mut eff = user.clone();
