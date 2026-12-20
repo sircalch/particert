@@ -2,12 +2,19 @@
 //!
 //! * ECD from the pixel count.
 //! * Feret diameters from the convex hull of boundary pixel centres, plus a
-//!   digitisation correction (`FERET_CORRECTION_PX`).
+//!   digitisation correction: `FERET_CORRECTION_PX` for the maximum; for the
+//!   minimum, measured across a hull edge, the spacing of the lattice lines
+//!   parallel to that edge when the edge is long (a straight side, as on a
+//!   rod or a tilted facet), `FERET_CORRECTION_PX` when it is short (a curved
+//!   outline). A fixed 1 px overstated the width of tilted rods by ~0.9 px.
 //! * Digital solidity = area / (lattice points inside the hull), computed
 //!   exactly with Pick's theorem. It equals 1 for digitally convex particles
 //!   of any size, so small particles are not mistaken for aggregates.
 
 pub const FERET_CORRECTION_PX: f64 = 1.0;
+/// A hull edge at least this fraction of the width it measures is a
+/// straight side (lattice-spacing correction).
+pub const STRAIGHT_EDGE_FRAC: f64 = 0.5;
 
 #[derive(Clone, Debug)]
 pub struct Particle {
@@ -122,6 +129,34 @@ pub fn feret_min(hull: &[P]) -> f64 {
     best
 }
 
+/// Minimum Feret diameter with the digitisation correction (module doc).
+pub fn feret_min_corrected(hull: &[P]) -> f64 {
+    let n = hull.len();
+    if n < 3 {
+        return FERET_CORRECTION_PX;
+    }
+    let mut best = f64::INFINITY;
+    for i in 0..n {
+        let (a, b) = (hull[i], hull[(i + 1) % n]);
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let len = ((dx * dx + dy * dy) as f64).sqrt();
+        if len == 0.0 {
+            continue;
+        }
+        let width = hull
+            .iter()
+            .map(|&p| cross(a, b, p).abs() as f64 / len)
+            .fold(0.0, f64::max);
+        let corr = if len >= STRAIGHT_EDGE_FRAC * width {
+            gcd(dx.abs(), dy.abs()) as f64 / len
+        } else {
+            FERET_CORRECTION_PX
+        };
+        best = best.min(width + corr);
+    }
+    best
+}
+
 /// Measure one region given its pixel indices and a membership test.
 pub fn measure_region(
     pix: &[usize],
@@ -154,7 +189,7 @@ pub fn measure_region(
         area_px: area,
         ecd_px: 2.0 * (area as f64 / std::f64::consts::PI).sqrt(),
         feret_max_px: feret_max(&hull) + FERET_CORRECTION_PX,
-        feret_min_px: feret_min(&hull) + FERET_CORRECTION_PX,
+        feret_min_px: feret_min_corrected(&hull),
         solidity: if lattice > 0.0 {
             (area as f64 / lattice).min(1.0)
         } else {
@@ -219,6 +254,33 @@ mod tests {
             assert!(p.solidity > 0.999, "r={r} solidity={}", p.solidity);
             assert!((p.ecd_px - 2.0 * r).abs() < 0.6, "r={r} ecd={}", p.ecd_px);
         }
+    }
+
+    #[test]
+    fn tilted_rod_width_is_unbiased() {
+        // Spherocylinders 60 x 12 px at many angles: the mean minimum Feret
+        // must match the width (a fixed 1 px correction gave ~ +0.9 px).
+        let (w, h) = (120, 120);
+        let (len, wd) = (60.0, 12.0);
+        let mut err = 0.0;
+        let k = 24;
+        for j in 0..k {
+            let th = std::f64::consts::PI * (j as f64 + 0.37) / k as f64;
+            let (c, s) = (th.cos(), th.sin());
+            let m: Vec<bool> = (0..w * h)
+                .map(|i| {
+                    let (x, y) = ((i % w) as f64 - 60.2, (i / w) as f64 - 59.6);
+                    let (u, v) = (c * x + s * y, -s * x + c * y);
+                    let du = (u.abs() - (len - wd) / 2.0).max(0.0);
+                    du * du + v * v <= (wd / 2.0) * (wd / 2.0)
+                })
+                .collect();
+            let (lab, n) = label(&m, w, h);
+            let p = measure(&lab, w, h, n, 1);
+            err += p[0].feret_min_px - wd;
+        }
+        let bias = err / k as f64;
+        assert!(bias.abs() < 0.3, "bias {bias}");
     }
 
     #[test]

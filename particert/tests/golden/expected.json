@@ -123,7 +123,7 @@
       "blur_correction": 0.0,
       "border_exclusion": 0.00037201675039952146,
       "calibration": 0.2169088837007891,
-      "diameter_definition": 0.07184999488608532,
+      "diameter_definition": 0.0492615819103102,
       "edge_criterion": 0.0,
       "particle_splitting": 0.0,
       "sampling": 0.07008201201734372,
@@ -134,13 +134,13 @@
     "budget_complete": false,
     "capture_ratio": 1.0,
     "certified": false,
-    "combined_standard_uncertainty_nm": 0.49529927085712977,
+    "combined_standard_uncertainty_nm": 0.4925298462009994,
     "coverage_factor": 2.0,
     "dominant_source": "segmentation",
-    "expanded_uncertainty_nm": 0.9905985417142595,
+    "expanded_uncertainty_nm": 0.9850596924019988,
     "mc_interval_95_nm": [
-      9.8596663053239,
-      11.83112947158497
+      9.861719746760429,
+      11.824041865661592
     ],
     "mc_interval_covered": true,
     "mean_ecd_nm": 10.845444185039455,
@@ -153,7 +153,7 @@
       "blur_correction": 0.09995565267095956,
       "border_exclusion": 0.0058895620964547705,
       "calibration": 0.7273080090614356,
-      "diameter_definition": 0.28420115082506464,
+      "diameter_definition": 0.268334293739358,
       "edge_criterion": 0.01925488060220795,
       "particle_splitting": 0.005578364790530057,
       "sampling": 0.21769403323788628,
@@ -164,13 +164,13 @@
     "budget_complete": true,
     "capture_ratio": 1.2964947464741492,
     "certified": true,
-    "combined_standard_uncertainty_nm": 1.672429222404978,
+    "combined_standard_uncertainty_nm": 1.6698061273753992,
     "coverage_factor": 2.0,
     "dominant_source": "segmentation",
-    "expanded_uncertainty_nm": 3.344858444809956,
+    "expanded_uncertainty_nm": 3.3396122547507985,
     "mc_interval_95_nm": [
-      33.051854748183274,
-      39.69894876479372
+      33.06127061404587,
+      39.70621656933651
     ],
     "mc_interval_covered": true,
     "mean_ecd_nm": 36.36540045307178,

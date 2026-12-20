@@ -694,6 +694,7 @@ fn analyze_once(
         "external_masks": p.masks_dir.is_some(), "external_masks_source": p.masks_source,
         "external_masks_alternatives": p.masks_alt.len(), "external_masks_u": p.masks_u, "external_masks_min_px": p.masks_min_px,
         "feret_correction_px": crate::measure::FERET_CORRECTION_PX,
+        "feret_min_correction": "lattice spacing on straight hull edges",
     });
     if p.support && !p.afm && !external {
         params["support_film"] = json!(if auto_note.is_some() {

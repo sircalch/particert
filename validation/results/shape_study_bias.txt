@@ -1,0 +1,6 @@
+Shape measurands, synthetic (sample means vs the true means of the drawn particles)
+  rod       class rate 100.0 %  length  +0.9 %  width  +2.5 %
+  rod_thin  class rate 100.0 %  length  +0.7 %  width  +6.4 %
+  square    class rate  99.2 %  edge  +0.2 %
+  triangle  class rate 100.0 %  edge  +0.1 %
+  hexagon   class rate 100.0 %  edge  -0.0 %
