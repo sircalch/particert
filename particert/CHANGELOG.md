@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Scale calibration from the scale bar** (app: *Calibrar con la barra de
+  escala*): trace the bar, type what it is worth; the ends are snapped.
+- **Shape of each clicked object**: sphere, cube, rod (length and diameter),
+  triangle, faceted, oval, star/branched or irregular, and what is inside
+  (hollow centre or core: inner diameter and wall). Objects under 10 px are
+  not classified.
+- **Rounded objects on grainy or textured images** are outlined along rays
+  from the click.
 - **Areas with one click** (app: *Medir a mano* → *Área*; Python:
   `particert.manual.measure_areas`): click inside an object and it is
   outlined up to the edge, holes filled: area, equivalent circle diameter and

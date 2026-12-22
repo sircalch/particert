@@ -9,14 +9,14 @@ PAGE = r"""<!doctype html>
 body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--ink)}
 header{display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 h1{font-size:18px;margin:0}a{color:var(--acc)}
-main{display:grid;grid-template-columns:300px 1fr;gap:12px;padding:12px}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;padding:12px}
 @media (max-width:800px){main{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
 label{display:block;margin:8px 0 2px;color:var(--mut)}
 input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 input[type=number],select{width:100%;box-sizing:border-box}
 button{cursor:pointer}button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
-#wrap{overflow:auto;max-height:80vh}canvas{cursor:crosshair;touch-action:none;display:block}
+#wrap{overflow:auto;max-height:80vh}canvas{cursor:crosshair;touch-action:none;display:block;max-width:100%;height:auto}
 #res{margin-top:10px;font-weight:600}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid var(--line);padding:2px 6px}
 ul{padding-left:18px;color:#b06a00}
 </style></head><body>
@@ -24,7 +24,9 @@ ul{padding-left:18px;color:#b06a00}
 <span style="flex:1"></span><a id="back" href="/?t=__TOKEN__">← Volver</a></header>
 <main>
 <div class="card">
- <label>Qué medir</label><select id="tool"><option value="lines">Línea: ancho, espesor, distancia</option><option value="areas">Área: un clic dentro del objeto</option></select>
+ <label>Qué medir</label><select id="tool"><option value="lines">Línea: ancho, espesor, distancia</option><option value="areas">Área: un clic dentro del objeto</option><option value="scale">Calibrar con la barra de escala</option></select>
+ <div id="areaopts"><label>Forma</label><select id="shape"><option value="auto">Automática</option><option value="round">Redondeada (imagen granulada o con fondo)</option><option value="any">Cualquiera (fondo liso)</option></select></div>
+ <div id="scaleopts"><label>La barra de la imagen vale</label><div style="display:flex;gap:6px"><input type="number" id="barv" step="any" min="0" placeholder="ej. 10"><select id="baru" style="width:90px"><option value="1">nm</option><option value="1000" selected>µm</option><option value="1000000">mm</option></select></div><div id="barinfo" style="color:var(--mut);margin-top:4px"></div></div>
  <label>Imagen</label><select id="img"></select>
  <input type="file" id="pick" accept=".tif,.tiff,.dm3,.dm4,.png,.jpg,.jpeg,.bmp,.gif,.webp" style="margin-top:6px;width:100%">
  <label>Tamaño de píxel (nm por píxel)</label><input type="number" id="px" step="any" min="0">
@@ -37,21 +39,27 @@ ul{padding-left:18px;color:#b06a00}
 <div class="card"><div id="wrap"><canvas id="cv"></canvas></div></div>
 </main>
 <script>
+const ES={'sphere / disc':'esfera / disco','cube / square':'cubo / cuadrado','rod':'barra (rod)','star or branched':'estrella o ramificada','irregular / amorphous':'irregular / amorfa','elongated, irregular':'alargada irregular','triangle':'triángulo','hexagon or faceted':'hexágono o facetada','ellipse / oval':'elipse / óvalo','too small to tell (under 10 px)':'muy pequeña para saberlo (<10 px)'};
 const TOKEN='__TOKEN__',$=id=>document.getElementById(id);
 let files=[],img=null,scale=1,lines=[],fitted=[],drag=null;
-const areas=()=>$('tool').value==='areas';
+const areas=()=>$('tool').value==='areas',scaling=()=>$('tool').value==='scale';let bar=null;
+function applyBar(){if(!bar)return;const v=+$('barv').value,u=+$('baru').value;if(!v){$('barinfo').textContent=`Barra: ${bar.length_px} px. Escribe cuánto vale.`;return}
+ $('px').value=+(v*u/bar.length_px).toPrecision(5);$('barinfo').textContent=`Barra: ${bar.length_px} px = ${v} ${$('baru').selectedOptions[0].text} → ${$('px').value} nm por píxel`}
 function reset(){lines=[];fitted=[];$('res').textContent='';$('warn').innerHTML='';$('dl').innerHTML=''}
-function help(){$('help').textContent=areas()?'Haz un clic dentro de cada objeto; PartiCert lo delinea solo.':'Traza una línea cruzando lo que quieres medir; PartiCert ajusta los extremos al borde.';$('lineopts').hidden=areas()}
+function help(){$('help').textContent=areas()?'Haz un clic dentro de cada objeto; PartiCert lo delinea solo.':'Traza una línea cruzando lo que quieres medir; PartiCert ajusta los extremos al borde.';$('lineopts').hidden=areas()||scaling();$('areaopts').hidden=!areas();$('scaleopts').hidden=!scaling();
+ if(scaling())$('help').textContent='Arrastra sobre la barra de escala, de un extremo al otro; los extremos se ajustan solos.'}
 $('tool').onchange=()=>{reset();help();draw()};help();
 async function api(u,opt={}){opt.headers={'X-PartiCert-Token':TOKEN,...(opt.headers||{})};const r=await fetch(u,opt),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
 async function refresh(sel){files=await api('/api/files');$('img').innerHTML=files.map(f=>`<option value="${f.id}">${f.name.replace(/[<&]/g,'')}</option>`).join('');
  if(sel)$('img').value=sel;if(files.length)await load()}
-async function load(){const f=files.find(f=>f.id===$('img').value);if(!f)return;reset();
+async function load(){const f=files.find(f=>f.id===$('img').value);if(!f)return;reset();bar=null;$('barinfo').textContent='';
  if(f.px)$('px').value=+f.px.toPrecision(5);else $('px').value='';
  const j=await api('/api/image?id='+f.id);img=new Image();img.src='data:image/png;base64,'+j.png;await img.decode();
- scale=img.width/j.w;const cv=$('cv');cv.width=img.width;cv.height=img.height;cv.style.width=Math.min(img.width,$('wrap').clientWidth||img.width)+'px';draw()}
+ scale=img.width/j.w;const cv=$('cv');cv.width=img.width;cv.height=img.height;draw()}
 function draw(){const cv=$('cv'),c=cv.getContext('2d');if(!img)return;c.drawImage(img,0,0);const lw=Math.max(1,cv.width/Math.max(300,cv.clientWidth)*1.5);c.lineWidth=lw;
  const seg=(l,col)=>{c.strokeStyle=col;c.beginPath();c.moveTo(l[0]*scale,l[1]*scale);c.lineTo(l[2]*scale,l[3]*scale);c.stroke()};
+ if(bar){c.strokeStyle='#ff3df5';c.beginPath();[[bar.x0,bar.x1],[bar.x0,bar.x0],[bar.x1,bar.x1]].forEach(([p,q],i)=>{const y=(bar.y+.5)*scale,t=i?6*lw:0;c.moveTo(p*scale,y-t);c.lineTo((q+(i?0:1))*scale,y+t)});c.stroke()}
+ if(scaling()){if(drag)seg([...drag.a,...drag.b],'#ff3df5');$('count').textContent='';return}
  if(areas()){const r=lw*2.5;c.fillStyle='#00c7ff';lines.forEach(p=>{c.beginPath();c.arc(p[0]*scale,p[1]*scale,r,0,7);c.fill()});
   c.strokeStyle='#ffd400';fitted.forEach(m=>{if(!m)return;c.beginPath();m.outline.forEach((p,i)=>c[i?'lineTo':'moveTo']((p[0]+.5)*scale,(p[1]+.5)*scale));c.closePath();c.stroke()});
   $('count').textContent=lines.length+' objeto(s)';return}
@@ -61,14 +69,17 @@ function draw(){const cv=$('cv'),c=cv.getContext('2d');if(!img)return;c.drawImag
 const pt=e=>{const r=$('cv').getBoundingClientRect();return[(e.clientX-r.left)*$('cv').width/r.width/scale,(e.clientY-r.top)*$('cv').height/r.height/scale]};
 $('cv').onpointerdown=e=>{if(!img)return;if(areas()){lines.push(pt(e).map(v=>Math.round(v)));fitted=[];draw();return}$('cv').setPointerCapture(e.pointerId);drag={a:pt(e),b:pt(e)}};
 $('cv').onpointermove=e=>{if(drag){drag.b=pt(e);draw()}};
-$('cv').onpointerup=e=>{if(!drag)return;const b=pt(e),a=drag.a;drag=null;if(Math.hypot(b[0]-a[0],b[1]-a[1])>2){lines.push([...a,...b].map(v=>Math.round(v*100)/100));fitted.push(null)}draw()};
+$('barv').oninput=applyBar;$('baru').onchange=applyBar;
+$('cv').onpointerup=async e=>{if(!drag)return;const b=pt(e),a=drag.a;drag=null;
+ if(scaling()){try{bar=await api('/api/scalebar',{method:'POST',body:JSON.stringify({id:$('img').value,line:[...a,...b]})});applyBar()}catch(err){bar=null;$('barinfo').textContent=err.message}draw();return}if(Math.hypot(b[0]-a[0],b[1]-a[1])>2){lines.push([...a,...b].map(v=>Math.round(v*100)/100));fitted.push(null)}draw()};
 $('undo').onclick=()=>{lines.pop();if(areas())fitted=[];else fitted.pop();draw()};$('clear').onclick=()=>{reset();draw()};
 $('img').onchange=load;
 $('pick').onchange=async()=>{const f=$('pick').files[0];if(!f)return;try{const j=await api('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});await refresh(j.id)}catch(e){$('res').textContent=e.message}};
-$('run').onclick=async()=>{try{const j=await api('/api/manual',{method:'POST',body:JSON.stringify({id:$('img').value,tool:$('tool').value,lines:areas()?[]:lines,points:areas()?lines:[],pixel_size_nm:+$('px').value||null,across:$('across').checked,snap:$('snap').checked})});
+$('run').onclick=async()=>{try{const j=await api('/api/manual',{method:'POST',body:JSON.stringify({id:$('img').value,tool:$('tool').value,shape:$('shape').value,lines:areas()?[]:lines,points:areas()?lines:[],pixel_size_nm:+$('px').value||null,across:$('across').checked,snap:$('snap').checked})});
  fitted=j.measurements;draw();const r=j.result,f=v=>v.toFixed(1);
  $('res').textContent=(r.certified?'Certificado. ':'NO certificado (menos de 30 medidas). ')+`${areas()?'Diámetro equivalente medio':'Media'}: ${f(r.mean_nm)} ± ${f(r.expanded_uncertainty_nm)} nm (k = ${r.coverage_factor.toFixed(2)}), ${r.n} ${areas()?'objetos':'medidas'}. Mediana ${f(r.median_nm)}, DE ${f(r.sd_nm)} nm.`
   +(areas()?` Área media: ${(j.measurements.reduce((s,m)=>s+m.area_nm2,0)/r.n).toPrecision(4)} nm².`:'');
+ if(areas())$('res').insertAdjacentHTML('beforeend','<table style="font-weight:400;margin-top:8px"><tr><td>#</td><td>forma</td><td>largo × ancho (nm)</td><td>adentro / pared</td></tr>'+j.measurements.map((m,i)=>`<tr><td>${i+1}</td><td>${ES[m.shape]||m.shape}</td><td>${f(m.length_nm)} × ${f(m.width_nm)}</td><td>${m.inner?f(m.inner.diameter_nm)+' / '+f(m.inner.wall_nm):'-'}</td></tr>`).join('')+'</table>');
  $('warn').innerHTML=j.warnings.map(w=>'<li>'+w.replace(/[<&]/g,'')+'</li>').join('');
  const b=`/run/${j.run}/`,q='?t='+encodeURIComponent(TOKEN);$('dl').innerHTML=`<a href="${b}report.html${q}" target="_blank" rel="noopener">Reporte</a> · <a href="${b}measurements.csv${q}">CSV</a> · <a href="${b}certificate.json${q}">JSON</a>`}
  catch(e){$('res').textContent=e.message}};

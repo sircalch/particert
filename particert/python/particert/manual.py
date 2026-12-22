@@ -296,10 +296,12 @@ def write(cert: dict, out_dir: str) -> str:
         w = csv.writer(f)
         if cert["mode"] == "areas":
             w.writerow(["number", "x_px", "y_px", "equivalent_diameter_nm", "expanded_uncertainty_nm", "area_nm2",
-                        "feret_max_nm", "feret_min_nm"])
+                        "feret_max_nm", "feret_min_nm", "shape", "length_nm", "width_nm", "inner_diameter_nm", "wall_nm"])
             for i, m in enumerate(cert["measurements"], 1):
                 w.writerow([i, *m["point"], f"{m['value_nm']:.3f}", f"{m['expanded_uncertainty_nm']:.3f}",
-                            f"{m['area_nm2']:.3f}", f"{m['feret_max_nm']:.3f}", f"{m['feret_min_nm']:.3f}"])
+                            f"{m['area_nm2']:.3f}", f"{m['feret_max_nm']:.3f}", f"{m['feret_min_nm']:.3f}", m["shape"],
+                            f"{m['length_nm']:.3f}", f"{m['width_nm']:.3f}",
+                            *([f"{m['inner']['diameter_nm']:.3f}", f"{m['inner']['wall_nm']:.3f}"] if "inner" in m else ["", ""])])
         else:
             w.writerow(["number", "x0_px", "y0_px", "x1_px", "y1_px", "value_nm", "expanded_uncertainty_nm", "edges_found", "in_mean"])
             for i, m in enumerate(cert["measurements"], 1):
@@ -348,11 +350,13 @@ def report_html(cert: dict, image_path: str) -> str:
                      f'<td>{t["contribution_percent"]:.0f} %</td><td>{esc(t["basis"])}</td></tr>'
                      for t in cert["uncertainty_budget"])
     areas = cert["mode"] == "areas"
-    cols = "<th>Diameter (nm)</th><th>U (nm)</th><th>Area (nm²)</th><th>Feret max / min (nm)</th>" if areas else "<th>nm</th><th>U (nm)</th><th>In mean</th>"
+    cols = "<th>Diameter (nm)</th><th>U (nm)</th><th>Area (nm²)</th><th>Shape</th><th>Length × width (nm)</th><th>Inside: diameter / wall (nm)</th>" if areas else "<th>nm</th><th>U (nm)</th><th>In mean</th>"
     how = ("objects picked by the user and outlined by PartiCert (equivalent circle diameter)" if areas else
            "lines drawn by the user, ends snapped to the edge by PartiCert" + (" (direction corrected)" if cert["across"] else ""))
     rows = "".join(f'<tr><td>{i}</td><td>{m["value_nm"]:.1f}</td><td>±{m["expanded_uncertainty_nm"]:.1f}</td>'
-                   + (f'<td>{m["area_nm2"]:.4g}</td><td>{m["feret_max_nm"]:.1f} / {m["feret_min_nm"]:.1f}</td></tr>' if areas else
+                   + (f'<td>{m["area_nm2"]:.4g}</td><td>{m["shape"]}</td><td>{m["length_nm"]:.1f} × {m["width_nm"]:.1f}</td>'
+                      + (f'<td>{m["inner"]["diameter_nm"]:.1f} / {m["inner"]["wall_nm"]:.1f} ({m["inner"]["tone"]})</td></tr>'
+                         if "inner" in m else "<td>-</td></tr>") if areas else
                       f'<td>{"yes" if m["used"] else "no edge: left out"}</td></tr>')
                    for i, m in enumerate(cert["measurements"], 1))
     warns = "".join(f"<li>{esc(x)}</li>" for x in cert["warnings"])
@@ -456,6 +460,267 @@ def _outline_one(a, x, y, frac, noise):
     return result[1], (x0, y0)
 
 
+# -- rounded objects: the edge found along rays from the click ----------------
+# For grainy images or objects lying on a textured background, where growing a
+# region from the click leaks or fails.
+
+_STEPS = (-2, -1, 0, 1, 2)
+
+
+def _ring_path(score):
+    """Radius index per angle: the closed, smooth path of largest total score."""
+    n, m = score.shape
+    s3 = np.concatenate([score] * 3)
+    acc = s3[0].copy()
+    back = np.zeros((len(s3), m), dtype=np.int8)
+    for i in range(1, len(s3)):
+        cand = np.stack([np.roll(acc, d) - 3.0 * abs(d) for d in _STEPS])
+        for j, d in enumerate(_STEPS):
+            if d > 0:
+                cand[j, :d] = -np.inf
+            if d < 0:
+                cand[j, d:] = -np.inf
+        best = cand.argmax(axis=0)
+        back[i] = np.array(_STEPS)[best]
+        acc = cand.max(axis=0) + s3[i]
+    path = np.zeros(len(s3), dtype=int)
+    path[-1] = int(acc.argmax())
+    for i in range(len(s3) - 1, 0, -1):
+        path[i - 1] = path[i] - back[i, path[i]]
+    return path[n:2 * n]
+
+
+def _rays(a, x, y, rmax, sign, n=90, band=4):
+    """Outline around (x, y) within ``rmax``: centre, angles, radius and edge
+    contrast per angle, and the profiles (angle x radius)."""
+    from scipy import ndimage as ndi
+
+    r = np.arange(0, rmax + band + 1.0)
+    th = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    cx, cy = float(x), float(y)
+    k = np.arange(3, int(rmax))
+    lo = np.maximum(0, k - band)
+    for it in range(3):
+        prof = sign * ndi.map_coordinates(a, [cy + np.outer(np.sin(th), r), cx + np.outer(np.cos(th), r)],
+                                          order=1, mode="nearest")
+        c = np.concatenate([np.zeros((n, 1)), np.cumsum(prof, axis=1)], axis=1)
+        score = (c[:, k] - c[:, lo]) / (k - lo) - (c[:, k + band] - c[:, k]) / band
+        idx = _ring_path(score)
+        if it == 2:  # trim what sticks out (a fibre, a small neighbour)
+            med = np.median(k[idx])
+            allowed = (k >= 0.7 * med) & (k <= 1.15 * med)
+            idx = _ring_path(np.where(allowed[None, :], score, -1e9))
+        rad = k[idx].astype(float)
+        cx_new, cy_new = cx + float(np.mean(rad * np.cos(th))), cy + float(np.mean(rad * np.sin(th)))
+        if it < 2:
+            cx, cy = cx_new, cy_new
+    return cx, cy, th, rad, score[np.arange(n), idx], prof
+
+
+def _round_one(a, x, y, frac, noise):
+    """Like _outline_one for a roughly round object."""
+    from PIL import Image, ImageDraw
+    from scipy import ndimage as ndi
+
+    h, w = a.shape
+    if not (0 <= x < w and 0 <= y < h):
+        return "outside the image"
+    b = ndi.gaussian_filter(a, 1.2)
+    limit = min(400, max(h, w) // 2)
+    best, rmax = None, 16
+    while True:
+        for sign in (1.0, -1.0):
+            res = _rays(b, x, y, rmax, sign)
+            strength = float(np.median(res[4]))
+            inside_window = np.percentile(res[3], 90) < 0.9 * rmax
+            if inside_window and (best is None or strength > 1.1 * best[0]):
+                best = (strength, res, sign)
+        if rmax >= limit:
+            break
+        rmax = min(limit, rmax * 2)
+    if best is None:
+        return "no rounded object found at this point"
+    strength, (cx, cy, th, rad, sc, prof), sign = best
+    if strength < max(1.0 * noise, 1e-9) or np.mean(sc > 0.3 * strength) < 0.75:
+        return "no closed edge around this point"
+    # Sub-pixel edge and its width from the profiles lined up at the edge.
+    off = np.arange(-8, 9)
+    cols = np.clip(rad[:, None].astype(int) + off[None, :], 0, prof.shape[1] - 1)
+    edge = np.median(prof[np.arange(len(rad))[:, None], cols], axis=0)
+    inner, outer = np.median(edge[:5]), np.median(edge[-5:])
+    shifts = []
+    for f in (frac, max(0.05, frac - 0.15), min(0.95, frac + 0.15)):
+        level = outer + f * (inner - outer)
+        hit = np.flatnonzero((edge[:-1] >= level) & (edge[1:] < level))
+        if not hit.size:
+            return "no closed edge around this point"
+        i = hit[np.argmin(np.abs(off[hit]))]
+        shifts.append(off[i] + (edge[i] - level) / (edge[i] - edge[i + 1]) - 0.5)
+    masks = []
+    pad = int(rad.max() + 12)
+    x0, y0 = max(0, int(cx) - pad), max(0, int(cy) - pad)
+    size = (min(w, int(cx) + pad) - x0, min(h, int(cy) + pad) - y0)
+    for s in shifts:
+        rr = np.maximum(rad + s, 1.0)
+        pts = list(zip((cx - x0 + rr * np.cos(th)) * 4 + 2, (cy - y0 + rr * np.sin(th)) * 4 + 2))
+        im = Image.new("L", (size[0] * 4, size[1] * 4), 0)
+        ImageDraw.Draw(im).polygon(pts, fill=1)
+        masks.append(np.asarray(im)[2::4, 2::4] > 0)
+    if (x0 == 0 and masks[0][:, 0].any()) or (y0 == 0 and masks[0][0].any()) \
+            or (x0 + size[0] == w and masks[0][:, -1].any()) or (y0 + size[1] == h and masks[0][-1].any()):
+        return "the object is cut by the image border"
+    return masks, (x0, y0), float(rad.std() / rad.mean())
+
+
+# -- scale bar ----------------------------------------------------------------
+
+def scale_bar(image, x0, y0, x1, y1) -> dict:
+    """Exact length, in pixels, of a horizontal scale bar roughly traced from
+    (x0, y0) to (x1, y1): each end is moved to the outermost pixel of the bar.
+    ``image`` must include the data bar."""
+    a = np.asarray(image, dtype=np.float64)
+    h, w = a.shape
+    xa, xb = sorted((int(round(x0)), int(round(x1))))
+    ym = int(round((y0 + y1) / 2))
+    reach = max(10, int(0.1 * (xb - xa)))
+    if not (0 <= ym < h) or xb - xa < 5:
+        raise ValueError("trace along the scale bar from one end to the other")
+    rows = range(max(0, ym - 6), min(h, ym + 7))
+    around = a[max(0, ym - 25):min(h, ym + 26), max(0, xa - reach):min(w, xb + reach + 1)]
+    base = float(np.median(around))
+    seg = a[rows.start:rows.stop, max(0, xa):min(w, xb + 1)]
+    found = []
+    for colour in (float(np.percentile(seg, 98)), float(np.percentile(seg, 2))):
+        if abs(colour - base) < 40:
+            continue
+        match = np.abs(a[rows.start:rows.stop] - colour) < 0.4 * abs(colour - base)
+        cover = match[:, max(0, xa):min(w, xb + 1)].sum(axis=1)
+        i = int(cover.argmax())
+        if cover[i] < 0.25 * (xb - xa):
+            continue
+        row, ends = match[i], []
+        for x, out in ((xa, -1), (xb, 1)):
+            near = np.flatnonzero(row[max(0, x - reach):min(w, x + reach + 1)]) + max(0, x - reach)
+            if not near.size:
+                break
+            k = int(near[np.argmin(np.abs(near - x))])
+            while 0 <= k + out < w and row[k + out]:
+                k += out
+            ends.append(k)
+        if len(ends) == 2:
+            found.append((int(cover[i]), ends, rows.start + i))
+    if not found:
+        raise ValueError("no scale bar found along that line")
+    found.sort(key=lambda f: -f[0])
+    _, ends, yb = found[0]
+    if len(found) == 2:
+        # A bar inside a box of the opposite tone: keep the bar, not the box.
+        short, long_ = sorted(found, key=lambda f: f[1][1] - f[1][0])
+        if (long_[1][0] <= short[1][0] and short[1][1] <= long_[1][1]
+                and short[1][1] - short[1][0] >= 0.6 * (long_[1][1] - long_[1][0])):
+            _, ends, yb = short
+    return {"length_px": ends[1] - ends[0] + 1, "x0": ends[0], "x1": ends[1], "y": yb}
+
+
+# -- shape of an outlined object ------------------------------------------------
+
+def _rect(points):
+    """Length and width (px) of the smallest rectangle around outline pixels."""
+    best = None
+    for th in np.linspace(0, math.pi / 2, 90, endpoint=False):
+        u = points @ np.array([math.cos(th), math.sin(th)])
+        v = points @ np.array([-math.sin(th), math.cos(th)])
+        a, b = u.max() - u.min() + 1.0, v.max() - v.min() + 1.0
+        if best is None or a * b < best[0]:
+            best = (a * b, max(a, b), min(a, b))
+    return best[1], best[2]
+
+
+def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
+    """Shape class, length and width, and what is inside."""
+    from scipy import ndimage as ndi
+    from scipy.spatial import ConvexHull
+
+    pts = np.array(edge, dtype=float)
+    area = float(mask.sum())
+    length, width = _rect(pts)
+    corners = np.concatenate([pts + np.array(d) for d in ((-.5, -.5), (.5, -.5), (-.5, .5), (.5, .5))])
+    solidity = min(1.0, area / ConvexHull(corners).volume)
+    fill = min(1.0, area / (length * width))
+    ys, xs = np.nonzero(mask)
+    rad = np.hypot(pts[:, 0] - pts[:, 0].mean(), pts[:, 1] - pts[:, 1].mean())
+    th = np.arctan2(ys - ys.mean(), xs - xs.mean())
+    reach = np.zeros(72)
+    np.maximum.at(reach, ((th + math.pi) / (2 * math.pi) * 72).astype(int) % 72, np.hypot(ys - ys.mean(), xs - xs.mean()))
+    reach = ndi.uniform_filter1d(reach, 3, mode="wrap")
+    peaks = int(np.sum((reach > np.roll(reach, 1)) & (reach >= np.roll(reach, -1)) & (reach > 1.1 * np.median(reach))))
+    aspect = length / width
+    round_cv = float(rad.std() / rad.mean())
+    if width < 10:
+        kind = "too small to tell (under 10 px)"
+    elif solidity < 0.85:
+        kind = "star or branched" if peaks >= 4 and aspect < 1.6 else "irregular / amorphous"
+    elif aspect >= 1.8:
+        kind = "rod" if fill > 0.7 else "elongated, irregular"
+    elif solidity < 0.93:
+        kind = "irregular / amorphous"
+    elif aspect < 1.25 and fill > 0.89:
+        kind = "cube / square"
+    elif fill < 0.64 and solidity > 0.93:
+        kind = "triangle"
+    elif aspect < 1.15 and round_cv < 0.035:
+        kind = "sphere / disc"
+    elif aspect < 1.2 and fill < 0.86:
+        kind = "hexagon or faceted"
+    elif solidity > 0.95 and fill < 0.85:
+        kind = "ellipse / oval"
+    else:
+        kind = "irregular / amorphous"
+    if rays and width >= 10 and aspect < 1.2 and solidity > 0.93:
+        kind = "sphere / disc"  # a grainy outline cannot tell facets from roughness
+    out = {"shape": kind, "length_nm": length * px, "width_nm": width * px, "aspect_ratio": aspect,
+           "solidity": solidity}
+
+    # What is inside: a part with a clearly different grey level that does not
+    # reach the edge (hollow centre, core of a core-shell particle).
+    core = ndi.binary_erosion(mask, iterations=3)
+    vals = crop[core]
+    if vals.size < 60 or np.ptp(vals) < 20.0:
+        return out
+    hist, bins = np.histogram(vals, 128)
+    mid = (bins[:-1] + bins[1:]) / 2
+    n1 = np.cumsum(hist)
+    s1 = np.cumsum(hist * mid)
+    n2 = n1[-1] - n1
+    with np.errstate(invalid="ignore", divide="ignore"):
+        between = n1 * n2 * (s1 / n1 - (s1[-1] - s1) / n2) ** 2
+    cut = mid[int(np.nanargmax(between))]
+    if not (vals > cut).any() or not (vals <= cut).any():
+        return out
+    step = abs(vals[vals > cut].mean() - vals[vals <= cut].mean())
+    if step < max(2.0 * noise, 20.0):
+        return out
+    rim = core & ~ndi.binary_erosion(core, iterations=2)
+    for side in (crop > cut, crop <= cut):
+        lab, k = ndi.label(ndi.binary_opening(side & core, iterations=1))
+        if not k:
+            continue
+        big = 1 + int(np.argmax(np.bincount(lab.ravel())[1:]))
+        inner = ndi.binary_fill_holes(lab == big)
+        frac = inner.sum() / area
+        if not 0.06 <= frac <= 0.8 or (inner & rim).sum() > 0.05 * rim.sum():
+            continue
+        iy, ix = np.nonzero(inner & ~ndi.binary_erosion(inner))
+        il, iw = _rect(np.stack([ix, iy], axis=1).astype(float))
+        if inner.sum() / (il * iw) < 0.55:
+            continue
+        out["inner"] = {"diameter_nm": 2 * math.sqrt(inner.sum() / math.pi) * px, "width_nm": iw * px,
+                        "length_nm": il * px, "wall_nm": (width - iw) / 2 * px,
+                        "tone": "brighter" if side[inner].all() and crop[inner].mean() > cut else "darker"}
+        break
+    return out
+
+
 def _contour(mask, off):
     """Outline of a mask as one ordered list of boundary pixels (x, y)."""
     ys, xs = np.nonzero(mask)
@@ -478,13 +743,19 @@ def _contour(mask, off):
     return [[int(px_ + off[0]), int(py_ + off[1])] for px_, py_ in path]
 
 
-def measure_areas(image, points, pixel_size_nm=None, *, edge_level=0.5, pixel_size_u=DEFAULT_PIXEL_U) -> dict:
+def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level=0.5,
+                  pixel_size_u=DEFAULT_PIXEL_U) -> dict:
     """Area and equivalent circle diameter of the object under each point.
 
     ``points``: (x, y) in pixels of the analysed image, one inside each object.
     The object is grown from the point up to the edge (``edge_level`` of the
     local contrast, sub-pixel by counting at that level) and holes are filled.
-    Objects that touch each other are outlined together."""
+    Objects that touch each other are outlined together.
+
+    ``shape``: "any" grows the region from the point; "round" looks for the
+    edge along rays (for grainy images or a textured background; convex,
+    roughly round objects only); "auto" uses "any" and, where that fails,
+    "round"."""
     arr, px, name, sha, from_file = _open(image, pixel_size_nm)
     if not points:
         raise ValueError("no points to measure")
@@ -493,14 +764,19 @@ def measure_areas(image, points, pixel_size_nm=None, *, edge_level=0.5, pixel_si
     d = np.abs(np.diff(raw, axis=1))
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
 
-    meas, warnings, seen = [], [], []
+    meas, warnings, seen, by_rays = [], [], [], []
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
-        res = _outline_one(a, x, y, edge_level, noise)
+        rays = shape == "round"
+        res = _round_one(a, x, y, edge_level, noise) if rays else _outline_one(a, x, y, edge_level, noise)
+        if isinstance(res, str) and shape == "auto":
+            res2 = _round_one(a, x, y, edge_level, noise)
+            if not isinstance(res2, str):
+                res, rays = res2, True
         if isinstance(res, str):
             warnings.append(f"point ({x}, {y}): {res}; left out")
             continue
-        regs, off = res
+        regs, off = res[0], res[1]
         main, lo, hi = regs
         inside = [i for i, (sx, sy) in enumerate(seen, 1)
                   if 0 <= sy - off[1] < main.shape[0] and 0 <= sx - off[0] < main.shape[1]
@@ -509,6 +785,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, edge_level=0.5, pixel_si
             warnings.append(f"point ({x}, {y}): same object as number {inside[0]}; counted once")
             continue
         seen.append((x, y))
+        if rays and res[2] > 0.12:
+            warnings.append(f"object {len(seen)}: irregular outline for a round object; check it on the image")
+        by_rays.append(rays)
         area_px = int(main.sum())
         ecd = 2 * math.sqrt(area_px / math.pi)
         # Larger region (lower level) and smaller region (higher level).
@@ -524,9 +803,24 @@ def measure_areas(image, points, pixel_size_nm=None, *, edge_level=0.5, pixel_si
         meas.append({"point": [x, y], "value_nm": ecd * px, "low_nm": ecd_lo * px, "high_nm": ecd_hi * px,
                      "u_rep_nm": u_rep * px, "expanded_uncertainty_nm": 2 * u1, "area_nm2": area_px * px * px,
                      "feret_max_nm": float(feret.max()) * px, "feret_min_nm": float(feret.min()) * px,
-                     "outline": edge, "edges_found": True, "used": True, "px": ecd})
+                     "outline": edge, "edges_found": True, "used": True, "px": ecd,
+                     **_describe(main, edge, a[off[1]:off[1] + main.shape[0], off[0]:off[0] + main.shape[1]],
+                                 noise * 0.4, px, rays)})
     if not meas:
         raise ValueError("no object found under the points; click inside objects with a clear edge")
+    if shape == "auto" and any(by_rays):
+        warnings.append(f"{sum(by_rays)} of {len(meas)} objects were outlined as rounded shapes (grainy image or textured background)")
+    shapes = {}
+    for m in meas:
+        s = shapes.setdefault(m["shape"], {"n": 0, "mean_length_nm": 0.0, "mean_width_nm": 0.0})
+        s["n"] += 1
+        s["mean_length_nm"] += m["length_nm"]
+        s["mean_width_nm"] += m["width_nm"]
+    for s in shapes.values():
+        s["mean_length_nm"] /= s["n"]
+        s["mean_width_nm"] /= s["n"]
+    if len(shapes) > 1:
+        warnings.append("objects of different shapes are in the same mean; measure each kind on its own")
     return _certificate(meas, warnings, len(points), what="equivalent diameter", px=px, name=name, sha=sha,
                         edge_level=edge_level, pixel_size_u=pixel_size_u, from_file=from_file,
-                        extra={"mode": "areas"}, rep_basis="pixel counting along the outline", rep_type="B")
+                        extra={"mode": "areas", "shapes": shapes}, rep_basis="pixel counting along the outline", rep_type="B")

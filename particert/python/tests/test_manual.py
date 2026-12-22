@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from particert.manual import measure_areas, measure_lines, report_html, write
+from particert.manual import measure_areas, measure_lines, report_html, scale_bar, write
 
 
 def _bar(width=30, size=160, blur=1.0, noise=4.0, seed=1):
@@ -74,3 +74,67 @@ def test_click_in_the_middle_of_a_large_object():
     img += np.random.default_rng(1).normal(0, 6, img.shape)
     d = [m["value_nm"] for m in measure_areas(img, [(90, 100), (300, 200)], 1.0)["measurements"]]
     assert abs(d[0] - 100) < 1.5 and abs(d[1] - 220) < 2, d
+
+
+def _textured_sphere(r=18, noise=25.0, seed=2):
+    """A grainy sphere on a background crossed by bright fibres."""
+    from scipy import ndimage as ndi
+
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[:200, :200].astype(float)
+    img = np.full(xx.shape, 65.0)
+    for _ in range(30):
+        a, c = rng.uniform(0, np.pi), rng.uniform(-150, 150)
+        img[np.abs((xx - 100) * np.sin(a) - (yy - 100) * np.cos(a) - c) <= 0.7] = 120
+    img[np.hypot(xx - 100, yy - 100) <= r] = 135
+    return ndi.gaussian_filter(img, 0.8) + rng.normal(0, noise, img.shape)
+
+
+@pytest.mark.parametrize("r", [10, 18, 40])
+def test_round_shape_on_a_grainy_textured_background(r):
+    c = measure_areas(_textured_sphere(r), [(100 + r // 3, 100 - r // 4)], 1.0, shape="round")
+    assert abs(c["result"]["mean_nm"] / (2 * r) - 1) < 0.05, c["result"]["mean_nm"]
+
+
+def test_round_shape_refuses_plain_noise():
+    img = np.random.default_rng(3).normal(80, 25, (200, 200))
+    with pytest.raises(ValueError):
+        measure_areas(img, [(100, 100)], 1.0)
+
+
+def test_scale_bar_ends_are_found_from_a_rough_trace():
+    img = np.zeros((100, 400))
+    img[70:78, 200:300] = 255  # 100 px bar
+    for x in (196, 204):
+        assert scale_bar(img, x, 75, 297, 72)["length_px"] == 100
+    with pytest.raises(ValueError):
+        scale_bar(img, 20, 20, 120, 20)
+
+
+def test_shapes_rods_and_what_is_inside():
+    yy, xx = np.mgrid[:400, :600].astype(float)
+    th = np.arctan2(yy - 300, xx - 300)
+    img = np.full(xx.shape, 40.0)
+    img[np.hypot(xx - 80, yy - 80) <= 40] = 180  # sphere
+    img[(np.abs(xx - 220) <= 35) & (np.abs(yy - 80) <= 35)] = 180  # cube
+    img[(np.abs(xx - 420) <= 80) & (np.abs(yy - 80) <= 16)] = 180  # rod
+    img[np.hypot(xx - 300, yy - 300) <= 55 * (1 + 0.55 * np.cos(5 * th))] = 180  # star
+    img[np.hypot(xx - 90, yy - 290) <= 60] = 180  # shell ...
+    img[np.hypot(xx - 90, yy - 290) <= 28] = 100  # ... and core
+    img += np.random.default_rng(4).normal(0, 4, img.shape)
+    pts = [(80, 80), (220, 80), (420, 80), (300, 300), (135, 290)]
+    m = measure_areas(img, pts, 1.0)["measurements"]
+    assert [x["shape"] for x in m] == ["sphere / disc", "cube / square", "rod", "star or branched", "sphere / disc"], [x["shape"] for x in m]
+    assert abs(m[2]["width_nm"] - 33) < 2 and abs(m[2]["length_nm"] - 161) < 3
+    inner = m[4]["inner"]
+    assert abs(inner["diameter_nm"] - 56) < 4 and abs(inner["wall_nm"] - 32) < 3 and inner["tone"] == "darker", inner
+    assert all("inner" not in x for x in m[:4])
+
+
+def test_scale_line_inside_a_black_box():
+    img = np.full((100, 500), 130.0)
+    img[60:90, 100:430] = 0
+    img[74:77, 124:407] = 255
+    img[70:80, 220:300] = 0  # label over the middle of the line
+    img[72:79, 240:250] = 255
+    assert scale_bar(img, 128, 75, 402, 76)["length_px"] == 283

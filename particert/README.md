@@ -151,6 +151,13 @@ bars with sloppy clicks the scatter of single lines was 0.1-2.4 % against 6-43 %
 for the clicks themselves. Lines much longer than the object are handled too
 (mean within 1.2 %).
 
+Set the scale first with *Calibrar con la barra de escala*: trace the bar and
+type its value. Each clicked object is also given a shape (sphere, cube, rod
+with length and diameter, star, irregular...) and, if it has a hollow centre
+or a core, its inner diameter and wall. Shape names are a suggestion to check
+by eye, and clumps of touching particles are not separated: draw lines across
+single particles there.
+
 For areas, choose *Área* and click inside each object (particle, pore, grain,
 plate): it is outlined on its own and you get area, equivalent diameter and
 Feret diameters. On synthetic shapes the diameter was within 1 % on average

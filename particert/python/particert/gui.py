@@ -277,7 +277,8 @@ class App:
             points = [[float(v) for v in pt] for pt in body.get("points", [])][:2000]
             if not points or any(len(pt) != 2 for pt in points):
                 raise ValueError("click inside at least one object")
-            cert = measure_areas(info["path"], points, px)
+            shape = body.get("shape") if body.get("shape") in ("auto", "any", "round") else "auto"
+            cert = measure_areas(info["path"], points, px, shape=shape)
         else:
             lines = [[float(v) for v in ln] for ln in body.get("lines", [])][:2000]
             if not lines or any(len(ln) != 4 for ln in lines):
@@ -292,6 +293,18 @@ class App:
             f.write(report_html(cert, info["path"]))
         self.runs[rid] = out
         return {"run": rid, **cert}
+
+    def bar(self, body: dict) -> dict:
+        """Length in pixels of the scale bar the user traced."""
+        from .manual import scale_bar
+        from .report import load_gray
+
+        with self.lock:
+            info = self.files.get(str(body.get("id", "")))
+        line = [float(v) for v in body.get("line", [])]
+        if not info or len(line) != 4:
+            raise ValueError("trace along the scale bar")
+        return scale_bar(load_gray(info["path"], 0, False)[0], *line)
 
     # -- analysis ---------------------------------------------------------
     def run(self, ids: list, params: dict, preview: bool, title: str) -> dict:
@@ -515,7 +528,9 @@ def _handler(app: App):
                     self._json(200, app.add_image(name, _Limited(self.rfile, n)))
                     return
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if u.path == "/api/manual":
+                if u.path == "/api/scalebar":
+                    self._json(200, app.bar(body))
+                elif u.path == "/api/manual":
                     self._json(200, app.manual(body))
                 elif u.path == "/api/region":
                     self._json(200, app.set_region(str(body.get("id", "")),
