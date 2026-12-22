@@ -72,31 +72,58 @@ def _edges(a, x0, y0, x1, y1, fracs, noise):
     outer = s[(t < -win / 2) | (t > length + win / 2)]  # beyond a sloppy end
     bright = np.median(inner) >= np.median(outer)
     v = s if bright else -s
-    out = []
+    # Object and background levels. A first guess from the clicked line (the
+    # object may fill only a small part of it), then measured again from the
+    # edges found: inside the chord and just beyond each end.
+    body = v[(t >= 0) & (t <= length)]
+    top = np.percentile(body, 95)
     ends = []
     for end, sign in ((0.0, -1), (length, +1)):
-        # Object level: just inside this end; background: just outside it.
-        in_w = v[(sign * (t - end) <= -min(1.0, 0.2 * length)) & (sign * (t - end) >= -max(win, 0.4 * length))]
-        out_w = v[(sign * (t - end) >= 0) & (sign * (t - end) <= win + 3)]
-        if in_w.size < 2 or out_w.size < 2:
+        out_w = v[(sign * (t - end) >= -0.2 * length) & (sign * (t - end) <= win + 3)]
+        bg = np.percentile(out_w, 10)
+        if top - bg < max(3.0 * noise, 1e-9):
             return None
-        fg, bg = np.percentile(in_w, 75), np.percentile(out_w, 15)
-        if fg - bg < max(4.0 * noise, 1e-9):
+        ends.append((end, sign, top, bg))
+    # The object is the bright run nearest the middle of the line.
+    half = (top + max(e[3] for e in ends)) / 2
+    idx = np.flatnonzero((v >= half) & (t >= 0) & (t <= length))
+    if not idx.size:
+        return None
+    runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+    run = min(runs, key=lambda r: 0.0 if t[r[0]] <= length / 2 <= t[r[-1]] else
+              min(abs(t[r[0]] - length / 2), abs(t[r[-1]] - length / 2)))
+    i0, i1 = run[0], run[-1]
+    while i0 > 0 and v[i0 - 1] >= half:
+        i0 -= 1
+    while i1 < v.size - 1 and v[i1 + 1] >= half:
+        i1 += 1
+    t0, t1 = t[i0], t[i1]
+    w = t1 - t0
+    core = v[(t >= t0 + 0.2 * w) & (t <= t1 - 0.2 * w)]
+    fg = np.median(core) if core.size else top
+    reach = max(5.0, 0.5 * w)
+    levels = []
+    for edge, sign, (_, _, _, bg0) in zip((t0, t1), (-1, +1), ends):
+        near = v[(sign * (t - edge) >= 2.0) & (sign * (t - edge) <= reach)]
+        near = near[near < half]
+        bg = np.median(near) if near.size else bg0
+        if fg - bg < max(3.0 * noise, 1e-9):  # not an edge, only noise
             return None
-        ends.append((end, sign, fg, bg))
+        levels.append((edge, sign, fg, bg))
+    out = []
     for f in fracs:
         pos = []
-        for end, sign, fg, bg in ends:
-            level = bg + f * (fg - bg)
-            # Downward crossings going outwards; keep the one nearest the click.
+        for edge, sign, fg_, bg in levels:
+            level = bg + f * (fg_ - bg)
+            # Downward crossings going outwards; keep the one nearest the run end.
             a_, b_ = (v[:-1], v[1:]) if sign > 0 else (v[1:], v[:-1])
             ta, tb = (t[:-1], t[1:]) if sign > 0 else (t[1:], t[:-1])
             hit = np.flatnonzero((a_ >= level) & (b_ < level))
             if not hit.size:
                 return None
             tc = ta[hit] + (a_[hit] - level) / (a_[hit] - b_[hit]) * (tb[hit] - ta[hit])
-            best = tc[np.argmin(np.abs(tc - end))]
-            if abs(best - end) > win:
+            best = tc[np.argmin(np.abs(tc - edge))]
+            if abs(best - edge) > max(4.0, 0.3 * w):
                 return None
             pos.append(float(best))
         if pos[1] - pos[0] <= 0.5:
@@ -174,8 +201,9 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
         raise ValueError("pixel size unknown: give pixel_size_nm or use a file that stores it")
     if not lines:
         raise ValueError("no lines to measure")
-    a = _smooth(np.asarray(arr, dtype=np.float64))
-    d = np.abs(np.diff(a, axis=1))
+    raw = np.asarray(arr, dtype=np.float64)
+    a = _smooth(raw)
+    d = np.abs(np.diff(raw, axis=1))  # noise of the unsmoothed image
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
 
     meas, warnings = [], []

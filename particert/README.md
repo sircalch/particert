@@ -147,9 +147,10 @@ length, grain size, odd shapes), open **Medir a mano / Manual** in the app and
 draw a line across it. As in ImageJ you choose what to measure, but each end
 is snapped to the edge, so the value does not depend on how carefully you
 clicked, and the mean comes with its uncertainty and a report. On synthetic
-bars with sloppy clicks the scatter of single lines was 0.1-4 % against 6-43 %
-for the clicks themselves; for objects 8 px wide the mean can be off by up to
-4 %. Not yet validated against manual measurements on real images.
+bars with sloppy clicks the scatter of single lines was 0.1-2.4 % against 6-43 %
+for the clicks themselves. Lines much longer than the object are handled too
+(mean within 1.2 %).
+Not yet validated against manual measurements on real images.
 
 ## What it does
 

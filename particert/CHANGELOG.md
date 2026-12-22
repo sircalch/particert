@@ -11,7 +11,8 @@
   Fewer than 30 lines are not certified; lines with no clear edge are left
   out. Synthetic check with clicks off by 2.5 px and up to 12 degrees
   (`validation/manual_study.py`): scatter of single lines drops from 6-43 %
-  to 0.1-4 %.
+  to 0.1-2.4 %. With lines overshooting the object by up to two widths per
+  end, the mean stays within 1.2 % (clicks alone: 3 times the true width).
 
 ## 0.11.0 (2026-12-20)
 
