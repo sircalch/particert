@@ -264,20 +264,27 @@ class App:
             shutil.rmtree(os.path.dirname(info["path"]), ignore_errors=True)
 
     def manual(self, body: dict) -> dict:
-        """Measure the lines the user drew (particert.manual)."""
-        from .manual import measure_lines, report_html, write
+        """Measure the lines the user drew or the objects clicked (particert.manual)."""
+        from .manual import measure_areas, measure_lines, report_html, write
 
         with self.lock:
             info = self.files.get(str(body.get("id", "")))
         if not info:
             raise ValueError("unknown image")
-        lines = [[float(v) for v in ln] for ln in body.get("lines", [])][:2000]
-        if not lines or any(len(ln) != 4 for ln in lines):
-            raise ValueError("draw at least one line")
         px = body.get("pixel_size_nm")
-        cert = measure_lines(info["path"], lines, float(px) if px else None,
-                             across=bool(body.get("across", True)), snap=bool(body.get("snap", True)),
-                             what="width" if body.get("across", True) else "distance")
+        px = float(px) if px else None
+        if body.get("tool") == "areas":
+            points = [[float(v) for v in pt] for pt in body.get("points", [])][:2000]
+            if not points or any(len(pt) != 2 for pt in points):
+                raise ValueError("click inside at least one object")
+            cert = measure_areas(info["path"], points, px)
+        else:
+            lines = [[float(v) for v in ln] for ln in body.get("lines", [])][:2000]
+            if not lines or any(len(ln) != 4 for ln in lines):
+                raise ValueError("draw at least one line")
+            cert = measure_lines(info["path"], lines, px, across=bool(body.get("across", True)),
+                                 snap=bool(body.get("snap", True)),
+                                 what="width" if body.get("across", True) else "distance")
         rid = secrets.token_hex(6)
         out = os.path.join(self.root, "runs", rid)
         write(cert, out)

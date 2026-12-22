@@ -132,6 +132,25 @@ def _edges(a, x0, y0, x1, y1, fracs, noise):
     return out
 
 
+def _open(image, pixel_size_nm):
+    """(array, pixel size nm, name, sha256, size came from the file)."""
+    if isinstance(image, (str, os.PathLike)):
+        from .report import load_gray
+
+        path = os.fspath(image)
+        arr, meta_px = load_gray(path)
+        name = os.path.basename(path)
+        with open(path, "rb") as f:
+            sha = hashlib.sha256(f.read()).hexdigest()
+    else:
+        arr, meta_px, name = np.asarray(image, dtype=np.float32), None, "array"
+        sha = hashlib.sha256(arr.tobytes()).hexdigest()
+    px = float(pixel_size_nm) if pixel_size_nm else meta_px
+    if not px:
+        raise ValueError("pixel size unknown: give pixel_size_nm or use a file that stores it")
+    return arr, px, name, sha, not pixel_size_nm
+
+
 def _rotate(x0, y0, x1, y1, angle):
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     c, s = math.cos(angle), math.sin(angle)
@@ -185,20 +204,7 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
     thickness, so their direction is corrected too (set False for lengths
     or centre distances). Returns a certificate dict with ``result``,
     ``uncertainty_budget``, ``measurements`` and ``warnings``."""
-    if isinstance(image, (str, os.PathLike)):
-        from .report import load_gray
-
-        path = os.fspath(image)
-        arr, meta_px = load_gray(path)
-        name = os.path.basename(path)
-        with open(path, "rb") as f:
-            sha = hashlib.sha256(f.read()).hexdigest()
-    else:
-        arr, meta_px, name = np.asarray(image, dtype=np.float32), None, "array"
-        sha = hashlib.sha256(arr.tobytes()).hexdigest()
-    px = float(pixel_size_nm) if pixel_size_nm else meta_px
-    if not px:
-        raise ValueError("pixel size unknown: give pixel_size_nm or use a file that stores it")
+    arr, px, name, sha, from_file = _open(image, pixel_size_nm)
     if not lines:
         raise ValueError("no lines to measure")
     raw = np.asarray(arr, dtype=np.float64)
@@ -226,9 +232,22 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
                      "high_nm": m["high"] * px, "u_rep_nm": u_px, "expanded_uncertainty_nm": 2 * u1,
                      "edges_found": snapped, "px": m["width"]})
 
-    used = [m for m in meas if m["used"]]
-    if not used:
+    if not_found:
+        warnings.append(f"{not_found} of {len(meas)} lines had no clear edge at both ends and are not in the mean")
+    if not snap:
+        warnings.append("edges not snapped: the result depends on where each end was clicked")
+    if not any(m["used"] for m in meas):
         raise ValueError("no line has a clear edge at both ends; draw across the edges or measure with snap=False")
+    return _certificate(meas, warnings, len(meas), what=what, px=px, name=name, sha=sha, edge_level=edge_level,
+                        pixel_size_u=pixel_size_u, from_file=from_file, extra={"mode": "manual", "across": across, "snap": snap},
+                        rep_basis="edge found again 1 px to each side" if snap else "+/-1 px per click",
+                        rep_type="A" if snap else "B", unit_name="lines")
+
+
+def _certificate(meas, warnings, n_given, *, what, px, name, sha, edge_level, pixel_size_u, from_file, extra,
+                 rep_basis, rep_type, unit_name="objects"):
+    """Mean of the used measurements with its uncertainty budget."""
+    used = [m for m in meas if m["used"]]
     v = np.array([m["value_nm"] for m in used])
     n = len(v)
     mean = float(v.mean())
@@ -242,30 +261,26 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
     terms = [("sampling", "A", u_s, f"SD of the {n} measurements / sqrt(n)", n - 1),
              ("calibration", "B", u_cal, f"relative pixel-size uncertainty {100 * pixel_size_u:.1f} %", math.inf),
              ("edge_definition", "B", u_edge, f"edge at {round(100 * (edge_level - 0.15))}-{round(100 * (edge_level + 0.15))} % of the local contrast instead of {round(100 * edge_level)} %", math.inf),
-             ("repeatability", "A" if snap else "B", u_rep, "edge found again 1 px to each side" if snap else "+/-1 px per click", math.inf)]
+             ("repeatability", rep_type, u_rep, rep_basis, math.inf)]
     uc = math.sqrt(sum(t[2] ** 2 for t in terms))
     nu = uc ** 4 / (u_s ** 4 / (n - 1)) if n > 1 and u_s > 0 else math.inf
     k = _k(nu)
     big_u = k * uc
     certified = n >= MIN_CERTIFIED
-    unit = f"{mean:.1f} nm ± {big_u:.1f} nm (U, k = {k:.2f}); N = {n} lines"
+    unit = f"{mean:.1f} nm ± {big_u:.1f} nm (U, k = {k:.2f}); N = {n} {unit_name}"
     statement = (f"Mean {what} = {unit}" if certified else
                  f"NOT CERTIFIED (only {n} measurements; {MIN_CERTIFIED} or more for a certified mean). Mean {what} = {unit}")
-    if not_found:
-        warnings.append(f"{not_found} of {len(meas)} lines had no clear edge at both ends and are not in the mean")
-    if not snap:
-        warnings.append("edges not snapped: the result depends on where each end was clicked")
     med_px = float(np.median([m["px"] for m in used]))
     if med_px < 6:
         warnings.append(f"the typical {what} is only {med_px:.1f} px: use higher magnification")
-    if not pixel_size_nm:
+    if from_file:
         warnings.append("pixel size taken from the file metadata")
     for m in meas:
         m.pop("px")
     budget = [{"source": s, "type": ty, "u_nm": u, "contribution_percent": 100 * (u / uc) ** 2 if uc else 0.0, "basis": b}
               for s, ty, u, b, _ in terms]
-    return {"tool": "PartiCert", "mode": "manual", "what": what, "image": name, "sha256": sha,
-            "pixel_size_nm": px, "across": across, "snap": snap, "edge_level": edge_level,
+    return {"tool": "PartiCert", **extra, "what": what, "image": name, "sha256": sha,
+            "pixel_size_nm": px, "edge_level": edge_level,
             "result": {"mean_nm": mean, "sd_nm": sd, "median_nm": float(np.median(v)), "n": n,
                        "combined_standard_uncertainty_nm": uc, "coverage_factor": k,
                        "expanded_uncertainty_nm": big_u, "certified": certified, "statement": statement},
@@ -279,9 +294,16 @@ def write(cert: dict, out_dir: str) -> str:
         json.dump(cert, f, indent=1, ensure_ascii=False)
     with open(os.path.join(out_dir, "measurements.csv"), "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["number", "x0_px", "y0_px", "x1_px", "y1_px", "value_nm", "expanded_uncertainty_nm", "edges_found", "in_mean"])
-        for i, m in enumerate(cert["measurements"], 1):
-            w.writerow([i, *m["line"], f"{m['value_nm']:.3f}", f"{m['expanded_uncertainty_nm']:.3f}", m["edges_found"], m["used"]])
+        if cert["mode"] == "areas":
+            w.writerow(["number", "x_px", "y_px", "equivalent_diameter_nm", "expanded_uncertainty_nm", "area_nm2",
+                        "feret_max_nm", "feret_min_nm"])
+            for i, m in enumerate(cert["measurements"], 1):
+                w.writerow([i, *m["point"], f"{m['value_nm']:.3f}", f"{m['expanded_uncertainty_nm']:.3f}",
+                            f"{m['area_nm2']:.3f}", f"{m['feret_max_nm']:.3f}", f"{m['feret_min_nm']:.3f}"])
+        else:
+            w.writerow(["number", "x0_px", "y0_px", "x1_px", "y1_px", "value_nm", "expanded_uncertainty_nm", "edges_found", "in_mean"])
+            for i, m in enumerate(cert["measurements"], 1):
+                w.writerow([i, *m["line"], f"{m['value_nm']:.3f}", f"{m['expanded_uncertainty_nm']:.3f}", m["edges_found"], m["used"]])
     return os.path.join(out_dir, "certificate.json")
 
 
@@ -299,6 +321,12 @@ def report_html(cert: dict, image_path: str) -> str:
     svg = [f'<svg viewBox="0 0 {w} {h}" style="max-width:100%;height:auto">'
            f'<image href="data:image/png;base64,{_png_b64(display8(a))}" width="{w}" height="{h}"/>']
     for i, m in enumerate(cert["measurements"], 1):
+        if cert["mode"] == "areas":
+            pts = " ".join(f"{x},{y}" for x, y in m["outline"])
+            svg.append(f'<polygon points="{pts}" fill="none" stroke="#ffd400" stroke-width="{lw:.1f}">'
+                       f'<title>{i}: {m["value_nm"]:.1f} nm</title></polygon>'
+                       f'<text x="{m["point"][0]}" y="{m["point"][1]}" fill="#00c7ff" font-size="{10 * lw:.0f}">{i}</text>')
+            continue
         x0, y0, x1, y1 = m["line"]
         col = "#ffd400" if m["used"] else "#ff4040"
         svg.append(f'<line x1="{x0}" y1="{y0}" x2="{x1}" y2="{y1}" stroke="{col}" stroke-width="{lw:.1f}">'
@@ -319,8 +347,13 @@ def report_html(cert: dict, image_path: str) -> str:
     budget = "".join(f'<tr><td>{esc(t["source"].replace("_", " "))}</td><td>{t["type"]}</td><td>{t["u_nm"]:.3g}</td>'
                      f'<td>{t["contribution_percent"]:.0f} %</td><td>{esc(t["basis"])}</td></tr>'
                      for t in cert["uncertainty_budget"])
+    areas = cert["mode"] == "areas"
+    cols = "<th>Diameter (nm)</th><th>U (nm)</th><th>Area (nm²)</th><th>Feret max / min (nm)</th>" if areas else "<th>nm</th><th>U (nm)</th><th>In mean</th>"
+    how = ("objects picked by the user and outlined by PartiCert (equivalent circle diameter)" if areas else
+           "lines drawn by the user, ends snapped to the edge by PartiCert" + (" (direction corrected)" if cert["across"] else ""))
     rows = "".join(f'<tr><td>{i}</td><td>{m["value_nm"]:.1f}</td><td>±{m["expanded_uncertainty_nm"]:.1f}</td>'
-                   f'<td>{"yes" if m["used"] else "no edge: left out"}</td></tr>'
+                   + (f'<td>{m["area_nm2"]:.4g}</td><td>{m["feret_max_nm"]:.1f} / {m["feret_min_nm"]:.1f}</td></tr>' if areas else
+                      f'<td>{"yes" if m["used"] else "no edge: left out"}</td></tr>')
                    for i, m in enumerate(cert["measurements"], 1))
     warns = "".join(f"<li>{esc(x)}</li>" for x in cert["warnings"])
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PartiCert manual measurement</title>
@@ -328,12 +361,172 @@ def report_html(cert: dict, image_path: str) -> str:
 table{{border-collapse:collapse}}td,th{{border:1px solid #ccd;padding:3px 8px;text-align:left;vertical-align:top}}
 .big{{font-size:17px;font-weight:600}}</style></head><body>
 <h1>Manual measurement report</h1>
-<p>{esc(cert["image"])} · {cert["pixel_size_nm"]:.4g} nm/px · lines drawn by the user, ends snapped to the edge by PartiCert {"(direction corrected)" if cert["across"] else ""}</p>
+<p>{esc(cert["image"])} · {cert["pixel_size_nm"]:.4g} nm/px · {how}</p>
 <p class="big">{esc(r["statement"])}</p>
 <p>Median {r["median_nm"]:.1f} nm · SD {r["sd_nm"]:.1f} nm</p>
 {f'<ul>{warns}</ul>' if warns else ''}
 {''.join(svg)}
 {hist}
 <h2>Uncertainty budget</h2><table><tr><th>Source</th><th>Type</th><th>u (nm)</th><th>Share</th><th>Basis</th></tr>{budget}</table>
-<h2>Measurements</h2><table><tr><th>#</th><th>nm</th><th>U (nm)</th><th>In mean</th></tr>{rows}</table>
+<h2>Measurements</h2><table><tr><th>#</th>{cols}</tr>{rows}</table>
 </body></html>"""
+
+
+# -- areas: one click inside an object ----------------------------------------
+
+def _mean_around(a, x, y, r=2):
+    h, w = a.shape
+    return float(np.median(a[max(0, y - r):min(h, y + r + 1), max(0, x - r):min(w, x + r + 1)]))
+
+
+def _region(crop, seed, level, bright):
+    """Connected region on the seed's side of ``level``, holes filled."""
+    from scipy import ndimage as ndi
+
+    mask = crop >= level if bright else crop <= level
+    lab, _ = ndi.label(mask)
+    k = lab[seed]
+    return ndi.binary_fill_holes(lab == k) if k else None
+
+
+def _outline_one(a, x, y, frac, noise):
+    """(masks at the three edge levels, offset) of the object at (x, y), or a
+    reason why it cannot be outlined."""
+    from scipy import ndimage as ndi
+
+    h, w = a.shape
+    if not (0 <= x < w and 0 <= y < h):
+        return "outside the image"
+    half = 32
+    while True:
+        y0, y1 = max(0, y - half), min(h, y + half + 1)
+        x0, x1 = max(0, x - half), min(w, x + half + 1)
+        crop = a[y0:y1, x0:x1]
+        seed = (y - y0, x - x0)
+        fg = _mean_around(a, x, y)
+        result = None
+        for bright in (True, False):
+            tail = np.percentile(crop, 5 if bright else 95)
+            contrast = fg - tail if bright else tail - fg
+            if contrast < max(3.0 * noise, 1e-9):
+                continue
+            # Refine both levels from the region itself: core of the object and
+            # a ring just outside it.
+            obj, bg = fg, float(tail)
+            reg = None
+            for _ in range(3):
+                reg = _region(crop, seed, bg + 0.5 * (obj - bg), bright)
+                if reg is None:
+                    break
+                core = ndi.binary_erosion(reg, iterations=2)
+                ring = ndi.binary_dilation(reg, iterations=7) & ~ndi.binary_dilation(reg, iterations=2)
+                obj = float(np.median(crop[core if core.any() else reg]))
+                if ring.any():
+                    side = crop[ring]
+                    side = side[side < bg + 0.5 * (obj - bg)] if bright else side[side > bg + 0.5 * (obj - bg)]
+                    if side.size:
+                        bg = float(np.median(side))
+            if reg is None or (obj - bg if bright else bg - obj) < max(3.0 * noise, 1e-9):
+                continue
+            regs = [_region(crop, seed, bg + f * (obj - bg), bright)
+                    for f in (frac, max(0.05, frac - 0.15), min(0.95, frac + 0.15))]
+            if any(r is None for r in regs):
+                continue
+            strength = abs(obj - bg)
+            if result is None or strength > result[0]:
+                result = (strength, regs)
+        if result is None:
+            if half < max(h, w):  # the window may lie wholly inside a large object
+                half *= 2
+                continue
+            return "no object with a clear edge at this point"
+        big = result[1][1]  # lowest level, largest region
+        touches = ((y0 > 0 and big[0].any()) or (y1 < h and big[-1].any())
+                   or (x0 > 0 and big[:, 0].any()) or (x1 < w and big[:, -1].any()))
+        if not touches:
+            break
+        if half >= max(h, w):
+            break
+        half *= 2
+    main = result[1][0]
+    if main[0].any() and y0 == 0 or main[-1].any() and y1 == h or main[:, 0].any() and x0 == 0 or main[:, -1].any() and x1 == w:
+        return "the object is cut by the image border"
+    if main.sum() > 0.6 * h * w:
+        return "the point is on the background"
+    return result[1], (x0, y0)
+
+
+def _contour(mask, off):
+    """Outline of a mask as one ordered list of boundary pixels (x, y)."""
+    ys, xs = np.nonzero(mask)
+    y, x = int(ys[0]), int(xs[0])
+    dirs = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)]
+    h, w = mask.shape
+    path, start, d = [(x, y)], (y, x), 6
+    for _ in range(4 * mask.size):
+        for i in range(8):
+            k = (d + 1 + i) % 8
+            ny, nx = y + dirs[k][0], x + dirs[k][1]
+            if 0 <= ny < h and 0 <= nx < w and mask[ny, nx]:
+                y, x, d = ny, nx, (k + 4) % 8
+                break
+        else:
+            break
+        if (y, x) == start:
+            break
+        path.append((x, y))
+    return [[int(px_ + off[0]), int(py_ + off[1])] for px_, py_ in path]
+
+
+def measure_areas(image, points, pixel_size_nm=None, *, edge_level=0.5, pixel_size_u=DEFAULT_PIXEL_U) -> dict:
+    """Area and equivalent circle diameter of the object under each point.
+
+    ``points``: (x, y) in pixels of the analysed image, one inside each object.
+    The object is grown from the point up to the edge (``edge_level`` of the
+    local contrast, sub-pixel by counting at that level) and holes are filled.
+    Objects that touch each other are outlined together."""
+    arr, px, name, sha, from_file = _open(image, pixel_size_nm)
+    if not points:
+        raise ValueError("no points to measure")
+    raw = np.asarray(arr, dtype=np.float64)
+    a = _smooth(raw)
+    d = np.abs(np.diff(raw, axis=1))
+    noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
+
+    meas, warnings, seen = [], [], []
+    for p in points:
+        x, y = int(round(float(p[0]))), int(round(float(p[1])))
+        res = _outline_one(a, x, y, edge_level, noise)
+        if isinstance(res, str):
+            warnings.append(f"point ({x}, {y}): {res}; left out")
+            continue
+        regs, off = res
+        main, lo, hi = regs
+        inside = [i for i, (sx, sy) in enumerate(seen, 1)
+                  if 0 <= sy - off[1] < main.shape[0] and 0 <= sx - off[0] < main.shape[1]
+                  and main[sy - off[1], sx - off[0]]]
+        if inside:
+            warnings.append(f"point ({x}, {y}): same object as number {inside[0]}; counted once")
+            continue
+        seen.append((x, y))
+        area_px = int(main.sum())
+        ecd = 2 * math.sqrt(area_px / math.pi)
+        # Larger region (lower level) and smaller region (higher level).
+        ecd_lo, ecd_hi = (2 * math.sqrt(int(r.sum()) / math.pi) for r in (lo, hi))
+        u_rep = 0.5 / math.sqrt(max(ecd, 1.0))  # pixel counting on the outline
+        u1 = math.sqrt((u_rep * px) ** 2 + (pixel_size_u * ecd * px) ** 2 + ((ecd_lo - ecd_hi) * px) ** 2 / 12)
+        ys, xs = np.nonzero(main)
+        theta = np.linspace(0, math.pi, 90, endpoint=False)
+        edge = _contour(main, off)
+        pts = np.array(edge, dtype=float)
+        proj = pts @ np.stack([np.cos(theta), np.sin(theta)])
+        feret = proj.max(axis=0) - proj.min(axis=0) + 1.0
+        meas.append({"point": [x, y], "value_nm": ecd * px, "low_nm": ecd_lo * px, "high_nm": ecd_hi * px,
+                     "u_rep_nm": u_rep * px, "expanded_uncertainty_nm": 2 * u1, "area_nm2": area_px * px * px,
+                     "feret_max_nm": float(feret.max()) * px, "feret_min_nm": float(feret.min()) * px,
+                     "outline": edge, "edges_found": True, "used": True, "px": ecd})
+    if not meas:
+        raise ValueError("no object found under the points; click inside objects with a clear edge")
+    return _certificate(meas, warnings, len(points), what="equivalent diameter", px=px, name=name, sha=sha,
+                        edge_level=edge_level, pixel_size_u=pixel_size_u, from_file=from_file,
+                        extra={"mode": "areas"}, rep_basis="pixel counting along the outline", rep_type="B")

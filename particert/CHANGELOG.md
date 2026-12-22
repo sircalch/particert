@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Areas with one click** (app: *Medir a mano* → *Área*; Python:
+  `particert.manual.measure_areas`): click inside an object and it is
+  outlined up to the edge, holes filled: area, equivalent circle diameter and
+  Feret max/min, with the same uncertainty budget and report. Synthetic
+  shapes (`validation/areas_study.py`): diameter within 1 % on average from
+  40 px up, -1 to -3 % at 10-20 px. Objects that touch are outlined together.
 - **Measure by hand** (app: *Medir a mano / Manual*; Python:
   `particert.manual.measure_lines`): for anything the automatic modes do not
   cover (thickness, pores, rods, plates, grains). Draw a line across it; the

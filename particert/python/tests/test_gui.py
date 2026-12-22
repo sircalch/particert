@@ -671,3 +671,7 @@ def test_manual_mode_in_the_app(app, tmp_path):
     assert code == 200 and j["result"]["n"] >= 20 and abs(j["result"]["mean_nm"] - 14) < 1.5, j
     for name in ("report.html", "measurements.csv", "certificate.json"):
         assert call(app, f"/run/{j['run']}/{name}?t={app.token}")[0] == 200
+    code, body, _ = call(app, "/api/manual", body={"id": f["id"], "tool": "areas", "points": [[40, 40]], "pixel_size_nm": 2.0})
+    j = json.loads(body)
+    assert code == 200 and j["mode"] == "areas" and j["result"]["n"] == 1, j
+    assert b"<polygon" in call(app, f"/run/{j['run']}/report.html?t={app.token}")[1]

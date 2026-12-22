@@ -150,6 +150,12 @@ clicked, and the mean comes with its uncertainty and a report. On synthetic
 bars with sloppy clicks the scatter of single lines was 0.1-2.4 % against 6-43 %
 for the clicks themselves. Lines much longer than the object are handled too
 (mean within 1.2 %).
+
+For areas, choose *Área* and click inside each object (particle, pore, grain,
+plate): it is outlined on its own and you get area, equivalent diameter and
+Feret diameters. On synthetic shapes the diameter was within 1 % on average
+from 40 px up and 1-3 % low at 10-20 px. Touching objects come out as one.
+
 Not yet validated against manual measurements on real images.
 
 ## What it does
