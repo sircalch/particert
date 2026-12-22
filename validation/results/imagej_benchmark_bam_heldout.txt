@@ -1,0 +1,6 @@
+BAM TiO2, 20 images not used to calibrate CELLPOSE_U; error = sample mean ECD / expert reference - 1
+  interval: PartiCert mean ± U (k~2), only certified images; ImageJ mean ± 2 SEM
+
+  PartiCert default      median |err|  24.8 %  median bias +24.8 %  certified  1/20  covers 100 %, median U 84 %
+  PartiCert + Cellpose   median |err|   9.4 %  median bias  +8.7 %  certified 20/20  covers 100 %, median U 38 %
+  ImageJ default         median |err|   7.2 %  median bias  +0.4 %  certified 20/20  covers 65 %, median U 14 %

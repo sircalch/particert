@@ -26,6 +26,11 @@ Usage
   python imagej_benchmark_real.py prep  WORKDIR
   python imagej_benchmark_real.py run   WORKDIR FIJI_EXE
   python imagej_benchmark_real.py score WORKDIR
+  python imagej_benchmark_real.py heldout WORKDIR CPWORK
+
+"heldout" compares PartiCert (default segmentation), PartiCert with Cellpose
+(rows of cellpose_validate.py in CPWORK) and ImageJ on the BAM images that
+were NOT used to calibrate CELLPOSE_U (half() == "val").
 """
 
 import csv
@@ -117,6 +122,38 @@ def prep(work: Path):
     (work / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
 
 
+def heldout(work: Path, cpwork: Path):
+    import particert
+
+    u = 0.18  # CELLPOSE_U, calibrated on the other half
+    cp = {r["sample"]: r for r in map(json.loads, (cpwork / "rows.jsonl").read_text(encoding="utf-8").splitlines())
+          if r["dataset"] == "bam" and r["half"] == "val" and "mean" in r}
+    ij = {r["sample"]: r for r in csv.DictReader(open(work / "rows_bam.csv", encoding="utf-8")) if r["sample"] in cp}
+    assert len(ij) == len(cp), "run score first"
+    methods = {"PartiCert default": [], "PartiCert + Cellpose": [], "ImageJ default": []}
+    for s, r in sorted(cp.items()):
+        ref = r["ref"]
+        R = particert.analyze(cb.IMG / f"{s}.tif", bootstrap=1000).certificate["result"]
+        methods["PartiCert default"].append((R["mean_ecd_nm"] / ref - 1, R["certified"],
+                                             abs(R["mean_ecd_nm"] - ref) <= R["expanded_uncertainty_nm"],
+                                             R["expanded_uncertainty_nm"] / R["mean_ecd_nm"]))
+        U = r["k"] * np.hypot(r["uc"], u * r["mean"])
+        methods["PartiCert + Cellpose"].append((r["mean"] / ref - 1, r["certified"], abs(r["mean"] - ref) <= U, U / r["mean"]))
+        m, um = float(ij[s]["IJ-default_mean"]), float(ij[s]["IJ-default_U"])
+        methods["ImageJ default"].append((m / ref - 1, True, abs(m - ref) <= um, um / m))
+    lines = [f"BAM TiO2, {len(cp)} images not used to calibrate CELLPOSE_U; error = sample mean ECD / expert reference - 1",
+             "  interval: PartiCert mean ± U (k~2), only certified images; ImageJ mean ± 2 SEM", ""]
+    for name, v in methods.items():
+        rel = np.array([x[0] for x in v])
+        cert = [x for x in v if x[1]]
+        cov = f"covers {100 * np.mean([x[2] for x in cert]):.0f} %, median U {100 * np.median([x[3] for x in cert]):.0f} %" if cert else "no interval"
+        lines.append(f"  {name:22s} median |err| {100 * np.median(np.abs(rel)):5.1f} %  median bias {100 * np.median(rel):+5.1f} %  "
+                     f"certified {len(cert):2d}/{len(v)}  {cov}")
+    txt = "\n".join(lines)
+    print(txt)
+    (RES / "imagej_benchmark_bam_heldout.txt").write_text(txt + "\n", encoding="utf-8")
+
+
 def run(work: Path, fiji: str):
     cmd = [fiji, "--console", "-batch", str(work / "particles.ijm"), str(work / "jobs.txt")]
     p = subprocess.run(cmd, capture_output=True, text=True)
@@ -179,4 +216,5 @@ def score(work: Path):
 
 if __name__ == "__main__":
     cmd, work = sys.argv[1], Path(sys.argv[2])
-    {"prep": lambda: prep(work), "run": lambda: run(work, sys.argv[3]), "score": lambda: score(work)}[cmd]()
+    {"prep": lambda: prep(work), "run": lambda: run(work, sys.argv[3]), "score": lambda: score(work),
+     "heldout": lambda: heldout(work, Path(sys.argv[3]))}[cmd]()
