@@ -116,6 +116,7 @@ ul.warn{margin:8px 0 0;padding-left:18px;color:var(--mute);font-size:12.5px}
  <h1>PartiCert <span class="pill">__VERSION__</span></h1>
  <span class="tag" data-i="tagline">Particle size from microscope images, with a certified uncertainty</span>
  <span class="sp"></span>
+ <a class="btn" style="flex:none;padding:5px 12px;text-decoration:none" href="/manual?t=__TOKEN__">Medir a mano / Manual</a>
  <div class="seg" role="group" aria-label="Language"><button id="lang-en">EN</button><button id="lang-es">ES</button></div>
  <button class="btn" style="flex:none;padding:5px 12px" id="quit" data-i="quit">Quit</button>
 </header>

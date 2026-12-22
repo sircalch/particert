@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Measure by hand** (app: *Medir a mano / Manual*; Python:
+  `particert.manual.measure_lines`): for anything the automatic modes do not
+  cover (thickness, pores, rods, plates, grains). Draw a line across it; the
+  ends are snapped to the edge (50 % of the local contrast) and, for widths,
+  the direction is corrected. The mean gets an uncertainty budget (sampling,
+  pixel size, edge definition, repeatability), a report, CSV and JSON.
+  Fewer than 30 lines are not certified; lines with no clear edge are left
+  out. Synthetic check with clicks off by 2.5 px and up to 12 degrees
+  (`validation/manual_study.py`): scatter of single lines drops from 6-43 %
+  to 0.1-4 %.
+
 ## 0.11.0 (2026-12-20)
 
 ### New

@@ -46,6 +46,7 @@ RUN_FILES = {
     "certificate.json": "application/json",
     "particles.csv": "text/csv; charset=utf-8",
     "fibres.csv": "text/csv; charset=utf-8",
+    "measurements.csv": "text/csv; charset=utf-8",
     "summary.txt": "text/plain; charset=utf-8",
 }
 # Settings the page may pass to analyze(); anything else is ignored.
@@ -262,6 +263,29 @@ class App:
         if info:
             shutil.rmtree(os.path.dirname(info["path"]), ignore_errors=True)
 
+    def manual(self, body: dict) -> dict:
+        """Measure the lines the user drew (particert.manual)."""
+        from .manual import measure_lines, report_html, write
+
+        with self.lock:
+            info = self.files.get(str(body.get("id", "")))
+        if not info:
+            raise ValueError("unknown image")
+        lines = [[float(v) for v in ln] for ln in body.get("lines", [])][:2000]
+        if not lines or any(len(ln) != 4 for ln in lines):
+            raise ValueError("draw at least one line")
+        px = body.get("pixel_size_nm")
+        cert = measure_lines(info["path"], lines, float(px) if px else None,
+                             across=bool(body.get("across", True)), snap=bool(body.get("snap", True)),
+                             what="width" if body.get("across", True) else "distance")
+        rid = secrets.token_hex(6)
+        out = os.path.join(self.root, "runs", rid)
+        write(cert, out)
+        with open(os.path.join(out, "report.html"), "w", encoding="utf-8") as f:
+            f.write(report_html(cert, info["path"]))
+        self.runs[rid] = out
+        return {"run": rid, **cert}
+
     # -- analysis ---------------------------------------------------------
     def run(self, ids: list, params: dict, preview: bool, title: str) -> dict:
         from . import analyze, certificate_pdf, report
@@ -431,6 +455,12 @@ def _handler(app: App):
                 self._send(403, b"forbidden", "text/plain")
                 return
             app.last_seen = time.monotonic()
+            if u.path == "/manual":
+                from ._manual_page import PAGE as MANUAL
+
+                self._send(200, MANUAL.replace("__TOKEN__", app.token).encode("utf-8"), "text/html; charset=utf-8",
+                           {"Content-Security-Policy": "default-src 'self' 'unsafe-inline' data: blob:; frame-ancestors 'self'"})
+                return
             if u.path == "/api/image":
                 try:
                     self._json(200, app.full_image((q.get("id") or [""])[0], (q.get("crop") or ["0"])[0] == "1"))
@@ -478,7 +508,9 @@ def _handler(app: App):
                     self._json(200, app.add_image(name, _Limited(self.rfile, n)))
                     return
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if u.path == "/api/region":
+                if u.path == "/api/manual":
+                    self._json(200, app.manual(body))
+                elif u.path == "/api/region":
                     self._json(200, app.set_region(str(body.get("id", "")),
                                                    {k: v for k, v in body.items() if k != "id"}))
                 elif u.path == "/api/panels":

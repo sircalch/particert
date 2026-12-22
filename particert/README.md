@@ -140,6 +140,17 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
   exercise, 90 % for rods 10 px wide and 100 % otherwise
   (`validation/shape_study.py`, results in `validation/results/`).
 
+## Measure anything by hand
+
+For what the automatic modes do not cover (film thickness, pore size, rod
+length, grain size, odd shapes), open **Medir a mano / Manual** in the app and
+draw a line across it. As in ImageJ you choose what to measure, but each end
+is snapped to the edge, so the value does not depend on how carefully you
+clicked, and the mean comes with its uncertainty and a report. On synthetic
+bars with sloppy clicks the scatter of single lines was 0.1-4 % against 6-43 %
+for the clicks themselves; for objects 8 px wide the mean can be off by up to
+4 %. Not yet validated against manual measurements on real images.
+
 ## What it does
 
 1. **Reads the scale from the file**: FEI/Thermo (`PixelWidth`), Zeiss SmartSEM

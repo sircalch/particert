@@ -659,3 +659,15 @@ def test_fibre_trust_flags_sparse_fibres():
          "excluded": {"too_few_profiles": 70, "thinner_than_blur": 0, "side_by_side": 5}, "warnings": []}
     det = trust(c)["items"][0]
     assert det["id"] == "detection" and det["level"] == "problem" and "haces" in det["todo"]["es"], det
+
+
+def test_manual_mode_in_the_app(app, tmp_path):
+    f = upload(app, _bars(tmp_path / "mat.png"))
+    code, page, _ = call(app, f"/manual?t={app.token}", token=False)
+    assert code == 200 and b"Medir a mano" in page
+    lines = [[x, 12 + 0.08 * x, x, 28 + 0.08 * x] for x in range(30, 350, 10)]  # the bars are tilted
+    code, body, _ = call(app, "/api/manual", body={"id": f["id"], "lines": lines, "pixel_size_nm": 2.0})
+    j = json.loads(body)
+    assert code == 200 and j["result"]["n"] >= 20 and abs(j["result"]["mean_nm"] - 14) < 1.5, j
+    for name in ("report.html", "measurements.csv", "certificate.json"):
+        assert call(app, f"/run/{j['run']}/{name}?t={app.token}")[0] == 200
