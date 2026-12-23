@@ -1057,6 +1057,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
                      "outline": edge, "edges_found": True, "used": True, "px": ecd,
                      **_describe(main, edge, a[off[1]:off[1] + main.shape[0], off[0]:off[0] + main.shape[1]],
                                  noise * 0.4, px, rays)})
+        if number - 1 in grown:  # the shape is named on the half-height outline
+            meas[-1]["shape"] = _describe(regs[0], _contour(regs[0], off), a[off[1]:off[1] + regs[0].shape[0],
+                                          off[0]:off[0] + regs[0].shape[1]], noise * 0.4, px, rays)["shape"]
     if not meas:
         raise ValueError("no object found under the points; click inside objects with a clear edge")
     if split:
