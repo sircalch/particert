@@ -273,20 +273,22 @@ class App:
             raise ValueError("unknown image")
         px = body.get("pixel_size_nm")
         px = float(px) if px else None
+        rel = body.get("pixel_size_u")  # from the user's marking of the scale bar
+        more = {"pixel_size_u": min(max(float(rel), 0.0), 0.5)} if rel else {}
         if body.get("tool") == "areas":
             points = [[float(v) for v in pt] for pt in body.get("points", [])][:2000]
             if not points or any(len(pt) != 2 for pt in points):
                 raise ValueError("click inside at least one object")
             shape = body.get("shape") if body.get("shape") in ("auto", "any", "round") else "auto"
             edge = 0.2 if body.get("edge_level") == 0.2 else 0.5
-            cert = measure_areas(info["path"], points, px, shape=shape, edge_level=edge)
+            cert = measure_areas(info["path"], points, px, shape=shape, edge_level=edge, **more)
         else:
             lines = [[float(v) for v in ln] for ln in body.get("lines", [])][:2000]
             if not lines or any(len(ln) != 4 for ln in lines):
                 raise ValueError("draw at least one line")
             cert = measure_lines(info["path"], lines, px, across=bool(body.get("across", True)),
                                  snap=bool(body.get("snap", True)),
-                                 what="width" if body.get("across", True) else "distance")
+                                 what="width" if body.get("across", True) else "distance", **more)
         rid = secrets.token_hex(6)
         out = os.path.join(self.root, "runs", rid)
         write(cert, out)

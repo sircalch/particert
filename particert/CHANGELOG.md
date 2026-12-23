@@ -9,6 +9,14 @@
   dragged. Each value is given in pixels and in units with its uncertainty
   (point placement and pixel size), and saved as CSV. A marked distance can be
   used as the scale (scale bar or ruler of ticks, in nm, µm or mm).
+- **One scale for every mode** (manual mode, step 1): type what the bar is
+  worth and drag along it; a solid bar is found to the pixel, on a ruler of
+  ticks the drawn ends are kept. Its uncertainty now also enters lines and
+  areas. A missing, short, tilted or file-contradicting scale is flagged.
+- Fixed: two clicks on overlapping particles gave one merged object (+37 % in
+  the diameter); they are now cut at the narrowing.
+- Fixed: touching objects that were not clicked could inflate the uncertainty
+  of the clicked ones (U of 14 nm instead of under 5 nm on a real SEM image).
 - **Touching objects are separated** by clicking on each one.
 - **Choice of edge**: half height (standard) or the outer edge, which includes
   the faint ramp around the object; the image shows outline, axes and size.

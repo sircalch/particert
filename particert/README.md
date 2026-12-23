@@ -146,8 +146,8 @@ To place every point yourself, as in ImageJ, choose *Puntos*: distance, curve
 length, radius and diameter (3 or more points of a rim or arc), angle, area and
 perimeter. Nothing is moved, each value comes in pixels and in units with its
 uncertainty, and a short arc honestly gives a large uncertainty for the radius.
-To set the scale, mark the two ends of the scale bar or ruler as a distance,
-type what it is worth and press *Usar como escala*.
+In every way of measuring, step 1 is the scale: type what the scale bar is
+worth and drag along the bar or ruler. It is kept when you change mode.
 
 For what the automatic modes do not cover (film thickness, pore size, rod
 length, grain size, odd shapes), open **Medir a mano / Manual** in the app and

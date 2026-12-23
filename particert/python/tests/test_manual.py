@@ -199,3 +199,26 @@ def test_outer_edge_includes_the_faint_ramp():
     outer = measure_areas(img, [(80, 80)], 1.0, edge_level=0.2)["measurements"][0]
     assert abs(half["width_nm"] - 60) < 3
     assert outer["width_nm"] > half["width_nm"] + 2
+
+
+def test_two_clicks_separate_overlapping_discs_but_not_one_object():
+    y, x = np.mgrid[0:200, 0:200]
+    disc = lambda cx: (x - cx) ** 2 + (y - 100) ** 2 <= 400
+    img = ndimage.gaussian_filter(np.where(disc(84) | disc(116), 180.0, 70.0), 1)  # 8 px overlap
+    r = measure_areas(img, [[84, 100], [116, 100]], 1.0)
+    assert [round(m["value_nm"]) for m in r["measurements"]] == pytest.approx([40, 40], abs=2)
+    rod = ndimage.gaussian_filter(np.where((abs(x - 100) <= 60) & (abs(y - 100) <= 12), 180.0, 70.0), 1)
+    assert len(measure_areas(rod, [[60, 100], [140, 100]], 1.0)["measurements"]) == 1
+    one = ndimage.gaussian_filter(np.where(disc(100), 180.0, 70.0), 1)
+    assert len(measure_areas(one, [[88, 100], [112, 100]], 1.0)["measurements"]) == 1
+
+
+def test_unclicked_touching_neighbours_do_not_inflate_the_uncertainty():
+    img = np.full((200, 400), 70.0)
+    for x0 in (40, 122, 204, 286):  # four squares in a row, 2 px seams
+        img[60:140, x0:x0 + 80] = 180.0
+    img = ndimage.gaussian_filter(img, 1)
+    r = measure_areas(img, [[80, 100], [162, 100]], 1.0)
+    for m in r["measurements"]:
+        assert m["value_nm"] == pytest.approx(90.3, abs=4)
+    assert r["result"]["expanded_uncertainty_nm"] < 8, r["result"]

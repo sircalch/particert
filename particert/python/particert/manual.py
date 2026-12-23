@@ -556,6 +556,31 @@ def _split(a, main, off, seeds):
     toward = sign * (fg - (ndi.minimum_filter if sign > 0 else ndi.maximum_filter)(crop, 5)) / contrast
     n = len(seeds)
     group = list(range(n + 1))
+    # Overlapping objects show no line, only a narrowing between their centres.
+    inside = ndi.distance_transform_edt(m)
+
+    def summit(p):
+        """Climb from a clicked point to the middle of the object it is on."""
+        while True:
+            ya, xa = max(0, p[0] - 2), max(0, p[1] - 2)
+            win = inside[ya:p[0] + 3, xa:p[1] + 3]
+            if not win.size or win.max() <= inside[p]:
+                return p
+            dy, dx = np.unravel_index(int(np.argmax(win)), win.shape)
+            p = (ya + int(dy), xa + int(dx))
+
+    def narrows(i, j):
+        if seeds[i - 1][0] < 0 or seeds[j - 1][0] < 0:  # only between the user's own clicks
+            return None
+        p, q = local[i - 1], local[j - 1]
+        if not (0 <= p[0] < m.shape[0] and 0 <= p[1] < m.shape[1] and 0 <= q[0] < m.shape[0] and 0 <= q[1] < m.shape[1]):
+            return None
+        p, q = summit(p), summit(q)
+        ys_ = np.linspace(p[0], q[0], 100).round().astype(int)
+        xs_ = np.linspace(p[1], q[1], 100).round().astype(int)
+        path = inside[ys_, xs_]
+        low = float(path.min())
+        return (p, q) if 0 < low < 0.9 * min(inside[p], inside[q]) else None
 
     def root(k):
         while group[k] != k:
@@ -573,7 +598,17 @@ def _split(a, main, off, seeds):
             smaller = 2 * math.sqrt(max(min(areas[i], areas[j]), 1) / math.pi)
             line = float(np.median(toward[border])) >= 0.2
             neck = length < 0.6 * smaller
-            if not (line or neck) or min(areas[i], areas[j]) < 50:
+            if (line or neck) and min(areas[i], areas[j]) >= 50:
+                continue
+            peaks = narrows(i, j)
+            if peaks:
+                pair = (lab == i) | (lab == j)
+                # Cut along the line through the two points where circles of
+                # these centres and radii would cross.
+                gy, gx = np.indices(m.shape)
+                power = [(gy - p[0]) ** 2 + (gx - p[1]) ** 2 - inside[p] ** 2 for p in peaks]
+                lab = np.where(pair, np.where(power[1] < power[0], j, i), lab)
+            else:
                 group[root(j)] = root(i)
     out = []
     for r in sorted({root(k) for k in range(1, n + 1)}):
@@ -1036,6 +1071,11 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             if j != first:
                 warnings.append(f"point ({found[j][0]}, {found[j][1]}): same object as number {number}; counted once")
         main, lo, hi = grown.get(number - 1, regs)
+        # The looser outline stays next to its object: through a thin seam it
+        # would otherwise take in touching objects.
+        from scipy import ndimage as ndi
+
+        lo = lo & ndi.binary_dilation(main, iterations=8)
         if rays and res[2] > 0.12:
             warnings.append(f"object {number}: irregular outline for a round object; check it on the image")
         by_rays.append(rays)

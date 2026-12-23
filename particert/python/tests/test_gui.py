@@ -682,3 +682,16 @@ def test_points_placed_by_hand(app, tmp_path):
     code, out, _ = call(app, "/api/points", body=body)
     assert code == 200 and json.loads(out)["values"][0]["value"] == 100.0
     assert call(app, "/api/points", body={**body, "pixel_size_nm": None})[0] == 400
+
+
+def test_the_marked_scale_reaches_every_mode(app, tmp_path):
+    f = upload(app, _bars(tmp_path / "mat.png"))
+    base = {"id": f["id"], "pixel_size_nm": 2.0}
+    for extra in ({"tool": "areas", "points": [[40, 40]]},
+                  {"lines": [[x, 12 + 0.08 * x, x, 28 + 0.08 * x] for x in range(30, 350, 10)]}):
+        u = []
+        for rel in (None, 0.10):
+            code, out, _ = call(app, "/api/manual", body={**base, **extra, "pixel_size_u": rel})
+            assert code == 200, out
+            u.append(json.loads(out)["result"]["expanded_uncertainty_nm"])
+        assert u[1] > 1.1 * u[0], u  # object-to-object spread also enters
