@@ -304,7 +304,9 @@ class App:
         if not px:
             raise ValueError("pixel size unknown: set the scale first")
         u = body.get("point_u_px")
-        return measure_points(str(body.get("kind", "")), pts, float(px), point_u_px=float(u) if u else 1.0)
+        rel = body.get("pixel_size_u")
+        more = {"pixel_size_u": float(rel)} if rel else {}
+        return measure_points(str(body.get("kind", "")), pts, float(px), point_u_px=float(u) if u else 1.0, **more)
 
     def bar(self, body: dict) -> dict:
         """Length in pixels of the scale bar the user traced."""

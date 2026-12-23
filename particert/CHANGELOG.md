@@ -7,7 +7,8 @@
   and diameter from points on a rim or arc, angle, polygon area and perimeter.
   Nothing is snapped; a magnifier helps to place each point, which can be
   dragged. Each value is given in pixels and in units with its uncertainty
-  (point placement and pixel size), and saved as CSV.
+  (point placement and pixel size), and saved as CSV. A marked distance can be
+  used as the scale (scale bar or ruler of ticks, in nm, µm or mm).
 - **Touching objects are separated** by clicking on each one.
 - **Choice of edge**: half height (standard) or the outer edge, which includes
   the faint ramp around the object; the image shows outline, axes and size.
