@@ -855,6 +855,14 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
         rays = shape == "round"
+        # A click inside a region already grown is the same region: reuse it.
+        same = None if rays else next(
+            (f for f in found if not f[2] and not isinstance(f[3], str)
+             and 0 <= y - f[3][1][1] < f[3][0][0].shape[0] and 0 <= x - f[3][1][0] < f[3][0][0].shape[1]
+             and f[3][0][0][y - f[3][1][1], x - f[3][1][0]]), None)
+        if same is not None:
+            found.append((x, y, False, same[3]))
+            continue
         res = _round_one(a, x, y, edge_level, noise) if rays else _outline_one(a, x, y, edge_level, noise)
         if isinstance(res, str) and shape == "auto":
             res2 = _round_one(a, x, y, edge_level, noise)
