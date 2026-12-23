@@ -13,6 +13,9 @@
   worth and drag along it; a solid bar is found to the pixel, on a ruler of
   ticks the drawn ends are kept. Its uncertainty now also enters lines and
   areas. A missing, short, tilted or file-contradicting scale is flagged.
+- Manual areas can use Cellpose (`pip install particert[cellpose]`): one click
+  per particle also inside clusters, with a segmentation term in the budget
+  that grows when Cellpose and the classic outline disagree.
 - Fixed (found by benchmarking against expert masks,
   `validation/manual_benchmark.py`): lines on textured or bright-rimmed
   particles stopped at inner detail and read far too short; an edge pair far

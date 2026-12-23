@@ -274,7 +274,7 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
 
 
 def _certificate(meas, warnings, n_given, *, what, px, name, sha, edge_level, pixel_size_u, from_file, extra,
-                 rep_basis, rep_type, unit_name="objects"):
+                 rep_basis, rep_type, unit_name="objects", extra_terms=()):
     """Mean of the used measurements with its uncertainty budget."""
     used = [m for m in meas if m["used"]]
     v = np.array([m["value_nm"] for m in used])
@@ -290,7 +290,7 @@ def _certificate(meas, warnings, n_given, *, what, px, name, sha, edge_level, pi
     terms = [("sampling", "A", u_s, f"SD of the {n} measurements / sqrt(n)", n - 1),
              ("calibration", "B", u_cal, f"relative pixel-size uncertainty {100 * pixel_size_u:.1f} %", math.inf),
              ("edge_definition", "B", u_edge, f"edge at {round(100 * (edge_level - 0.15))}-{round(100 * (edge_level + 0.15))} % of the local contrast instead of {round(100 * edge_level)} %", math.inf),
-             ("repeatability", rep_type, u_rep, rep_basis, math.inf)]
+             ("repeatability", rep_type, u_rep, rep_basis, math.inf), *extra_terms]
     uc = math.sqrt(sum(t[2] ** 2 for t in terms))
     nu = uc ** 4 / (u_s ** 4 / (n - 1)) if n > 1 and u_s > 0 else math.inf
     k = _k(nu)
@@ -980,6 +980,45 @@ def _solidity(mask) -> float:
     return float(ys.size / ConvexHull(corners).volume)  # .volume is the area in 2-D
 
 
+NOTCHES = ("the outline has deep notches, so it is probably several touching particles; click each one, "
+           "or outline it yourself with points (polygon). Fine if it is one irregular particle")
+
+
+def _measure_mask(main, lo, hi, off, a, noise, px, pixel_size_u, rays, point) -> dict:
+    """The measurement of one object from its mask (and a looser and a tighter
+    one, for the edge uncertainty), placed at ``off`` in the image ``a``."""
+    area_px = int(main.sum())
+    ecd = 2 * math.sqrt(area_px / math.pi)
+    # Larger region (lower level) and smaller region (higher level).
+    ecd_lo, ecd_hi = (2 * math.sqrt(int(r.sum()) / math.pi) for r in (lo, hi))
+    u_rep = 0.5 / math.sqrt(max(ecd, 1.0))  # pixel counting on the outline
+    u1 = math.sqrt((u_rep * px) ** 2 + (pixel_size_u * ecd * px) ** 2 + ((ecd_lo - ecd_hi) * px) ** 2 / 12)
+    theta = np.linspace(0, math.pi, 90, endpoint=False)
+    edge = _contour(main, off)
+    proj = np.array(edge, dtype=float) @ np.stack([np.cos(theta), np.sin(theta)])
+    feret = proj.max(axis=0) - proj.min(axis=0) + 1.0
+    return {"check": _solidity(main) < CONCAVE, "point": point, "value_nm": ecd * px,
+            "low_nm": ecd_lo * px, "high_nm": ecd_hi * px,
+            "u_rep_nm": u_rep * px, "expanded_uncertainty_nm": 2 * u1, "area_nm2": area_px * px * px,
+            "feret_max_nm": float(feret.max()) * px, "feret_min_nm": float(feret.min()) * px,
+            "outline": edge, "edges_found": True, "used": True, "px": ecd,
+            **_describe(main, edge, a[off[1]:off[1] + main.shape[0], off[0]:off[0] + main.shape[1]],
+                        noise * 0.4, px, rays)}
+
+
+def _shape_means(meas) -> dict:
+    shapes = {}
+    for m in meas:
+        s = shapes.setdefault(m["shape"], {"n": 0, "mean_length_nm": 0.0, "mean_width_nm": 0.0})
+        s["n"] += 1
+        s["mean_length_nm"] += m["length_nm"]
+        s["mean_width_nm"] += m["width_nm"]
+    for s in shapes.values():
+        s["mean_length_nm"] /= s["n"]
+        s["mean_width_nm"] /= s["n"]
+    return shapes
+
+
 def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level=0.5,
                   pixel_size_u=DEFAULT_PIXEL_U) -> dict:
     """Area and equivalent circle diameter of the object under each point.
@@ -1120,28 +1159,10 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         if rays and res[2] > 0.12:
             warnings.append(f"object {number}: irregular outline for a round object; check it on the image")
         by_rays.append(rays)
-        area_px = int(main.sum())
-        ecd = 2 * math.sqrt(area_px / math.pi)
-        # Larger region (lower level) and smaller region (higher level).
-        ecd_lo, ecd_hi = (2 * math.sqrt(int(r.sum()) / math.pi) for r in (lo, hi))
-        u_rep = 0.5 / math.sqrt(max(ecd, 1.0))  # pixel counting on the outline
-        u1 = math.sqrt((u_rep * px) ** 2 + (pixel_size_u * ecd * px) ** 2 + ((ecd_lo - ecd_hi) * px) ** 2 / 12)
-        ys, xs = np.nonzero(main)
-        theta = np.linspace(0, math.pi, 90, endpoint=False)
-        edge = _contour(main, off)
-        pts = np.array(edge, dtype=float)
-        proj = pts @ np.stack([np.cos(theta), np.sin(theta)])
-        feret = proj.max(axis=0) - proj.min(axis=0) + 1.0
-        check = _solidity(main) < CONCAVE
-        if check:
-            warnings.append(f"object {number}: the outline has deep notches, so it is probably several touching particles; "
-                            "click each one, or outline it yourself with points (polygon). Fine if it is one irregular particle")
-        meas.append({"check": check, "point": [x, y], "value_nm": ecd * px, "low_nm": ecd_lo * px, "high_nm": ecd_hi * px,
-                     "u_rep_nm": u_rep * px, "expanded_uncertainty_nm": 2 * u1, "area_nm2": area_px * px * px,
-                     "feret_max_nm": float(feret.max()) * px, "feret_min_nm": float(feret.min()) * px,
-                     "outline": edge, "edges_found": True, "used": True, "px": ecd,
-                     **_describe(main, edge, a[off[1]:off[1] + main.shape[0], off[0]:off[0] + main.shape[1]],
-                                 noise * 0.4, px, rays)})
+        m = _measure_mask(main, lo, hi, off, a, noise, px, pixel_size_u, rays, [x, y])
+        if m["check"]:
+            warnings.append(f"object {number}: {NOTCHES}")
+        meas.append(m)
         if number - 1 in grown:  # the shape is named on the half-height outline
             meas[-1]["shape"] = _describe(regs[0], _contour(regs[0], off), a[off[1]:off[1] + regs[0].shape[0],
                                           off[0]:off[0] + regs[0].shape[1]], noise * 0.4, px, rays)["shape"]
@@ -1151,15 +1172,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         warnings.append("touching objects were separated at the line between them; check their outlines")
     if shape == "auto" and any(by_rays):
         warnings.append(f"{sum(by_rays)} of {len(meas)} objects were outlined as rounded shapes (grainy image or textured background)")
-    shapes = {}
-    for m in meas:
-        s = shapes.setdefault(m["shape"], {"n": 0, "mean_length_nm": 0.0, "mean_width_nm": 0.0})
-        s["n"] += 1
-        s["mean_length_nm"] += m["length_nm"]
-        s["mean_width_nm"] += m["width_nm"]
-    for s in shapes.values():
-        s["mean_length_nm"] /= s["n"]
-        s["mean_width_nm"] /= s["n"]
+    shapes = _shape_means(meas)
     if len(shapes) > 1:
         warnings.append("objects of different shapes are in the same mean; measure each kind on its own")
     return _certificate(meas, warnings, len(points), what="equivalent diameter", px=px, name=name, sha=sha,

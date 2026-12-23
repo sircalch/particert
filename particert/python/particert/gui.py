@@ -281,7 +281,12 @@ class App:
                 raise ValueError("click inside at least one object")
             shape = body.get("shape") if body.get("shape") in ("auto", "any", "round") else "auto"
             edge = 0.2 if body.get("edge_level") == 0.2 else 0.5
-            cert = measure_areas(info["path"], points, px, shape=shape, edge_level=edge, **more)
+            if body.get("cellpose") and edge == 0.5 and has_cellpose():
+                from .cellpose_click import measure_areas_cellpose
+
+                cert = measure_areas_cellpose(info["path"], points, px, shape=shape, **more)
+            else:
+                cert = measure_areas(info["path"], points, px, shape=shape, edge_level=edge, **more)
         else:
             lines = [[float(v) for v in ln] for ln in body.get("lines", [])][:2000]
             if not lines or any(len(ln) != 4 for ln in lines):
@@ -494,7 +499,8 @@ def _handler(app: App):
             if u.path == "/manual":
                 from ._manual_page import PAGE as MANUAL
 
-                self._send(200, MANUAL.replace("__TOKEN__", app.token).encode("utf-8"), "text/html; charset=utf-8",
+                self._send(200, MANUAL.replace("__TOKEN__", app.token)
+                           .replace("__CELLPOSE__", "1" if has_cellpose() else "0").encode("utf-8"), "text/html; charset=utf-8",
                            {"Content-Security-Policy": "default-src 'self' 'unsafe-inline' data: blob:; frame-ancestors 'self'"})
                 return
             if u.path == "/api/image":

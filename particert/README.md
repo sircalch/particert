@@ -147,7 +147,8 @@ length, radius and diameter (3 or more points of a rim or arc), angle, area and
 perimeter. Nothing is moved, each value comes in pixels and in units with its
 uncertainty, and a short arc honestly gives a large uncertainty for the radius.
 Limits measured against expert masks (`validation/results/manual_benchmark.txt`):
-separate objects are within a few percent; in clusters, click every particle;
+separate objects are within a few percent; in clusters, install
+`particert[cellpose]` (8 % instead of over 100 % on TiO2) and click each particle;
 on noisy or grainy images many lines find no matching edge, and the stated
 uncertainty can be too small.
 

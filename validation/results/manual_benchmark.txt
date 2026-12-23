@@ -96,3 +96,16 @@ Outer edge option (edge_level 0.2) instead of half height, sparse clicks
 SEM nanoparticles (Zenodo)    bias +1.6 % (half height -7.9), mae 10.0 (18.5), per-image U covers 71 % (79)
 Fluorescence nuclei (BBBC039) bias +7.8 % (half height -2.0), mae 7.9 (2.7),   per-image U covers 93 % (100)
 HRTEM Au/Ge (nNPipe)          bias -3.0 % (half height -4.7), mae 3.0 (4.7),   per-image U covers 100 % (93)
+
+Cellpose 3.1.1 (cyto3) for one click per particle (validation/manual_cellpose.py, 2026-12-23)
+---------------------------------------------------------------------------------------------
+10 images to fit + 10 held out per set, 8 particles each, one click at a time.
+Held-out images, median absolute diameter error (right = IoU >= 0.5):
+                                 classic            Cellpose
+BAM TiO2 SEM (clusters)          165 % (10 %)       8 % (86 %)
+SEM nanoparticles (Zenodo)       19 % (62 %)        7 % (84 %), but finds 88 % (classic 99 %)
+Fluorescence nuclei (BBBC039)    3.1 % (91 %)       1.6 % (98 %)
+The app takes Cellpose and falls back to the classic outline where it finds
+nothing. Uncertainty model u = sqrt(0.065^2 + (0.30 D)^2), D = disagreement of
+the two outlines; fitted to 97 % coverage on 29 images; held out: nuclei 100 %,
+BAM 90 %, SEM nanoparticles 78 % (10, 10, 9 images: few, treat as indicative).
