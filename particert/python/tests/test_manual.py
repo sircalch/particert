@@ -222,3 +222,25 @@ def test_unclicked_touching_neighbours_do_not_inflate_the_uncertainty():
     for m in r["measurements"]:
         assert m["value_nm"] == pytest.approx(90.3, abs=4)
     assert r["result"]["expanded_uncertainty_nm"] < 8, r["result"]
+
+
+def test_line_across_a_particle_with_dark_inside_gives_the_outer_width():
+    y, x = np.mgrid[0:200, 0:200]
+    r = np.hypot(x - 100, y - 100)
+    img = np.full((200, 200), 40.0)
+    img[r <= 40] = 100.0  # dim interior
+    img[(r <= 40) & (r > 32)] = 220.0  # bright rim
+    img = ndimage.gaussian_filter(img, 1)
+    m = measure_lines(img, [[58, 100, 142, 100]], 1.0)["measurements"][0]
+    assert m["used"] and m["value_nm"] == pytest.approx(80, abs=4), m
+
+
+def test_a_cluster_taken_as_one_object_is_flagged():
+    y, x = np.mgrid[0:200, 0:200]
+    cluster = np.zeros((200, 200), bool)
+    for cx, cy in ((70, 100), (100, 100), (130, 100), (100, 70), (100, 130)):  # a cross of merged discs
+        cluster |= (x - cx) ** 2 + (y - cy) ** 2 <= 18 ** 2
+    img = ndimage.gaussian_filter(np.where(cluster, 180.0, 70.0), 1)
+    assert measure_areas(img, [[100, 100]], 1.0)["measurements"][0]["check"]
+    one = ndimage.gaussian_filter(np.where((x - 100) ** 2 + (y - 100) ** 2 <= 40 ** 2, 180.0, 70.0), 1)
+    assert not measure_areas(one, [[100, 100]], 1.0)["measurements"][0]["check"]

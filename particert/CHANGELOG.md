@@ -13,6 +13,12 @@
   worth and drag along it; a solid bar is found to the pixel, on a ruler of
   ticks the drawn ends are kept. Its uncertainty now also enters lines and
   areas. A missing, short, tilted or file-contradicting scale is flagged.
+- Fixed (found by benchmarking against expert masks,
+  `validation/manual_benchmark.py`): lines on textured or bright-rimmed
+  particles stopped at inner detail and read far too short; an edge pair far
+  from the drawn ends is now left out instead of reported.
+- Outlines with deep notches (probably a cluster taken as one particle) are
+  marked in orange to be reviewed.
 - Fixed: two clicks on overlapping particles gave one merged object (+37 % in
   the diameter); they are now cut at the narrowing.
 - Fixed: touching objects that were not clicked could inflate the uncertainty

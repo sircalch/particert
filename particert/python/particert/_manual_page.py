@@ -84,7 +84,7 @@ async function marked(a,b){const n=Math.hypot(b[0]-a[0],b[1]-a[1]);marking=false
     if(Math.abs(s.length_px/n-1)<.08)mark={a:[s.x0,s.y+.5],b:[s.x1+1,s.y+.5],n:s.length_px,tilt:0,end:.5}}catch(e){}
   fromBar();draw()}
 function reset(){clearTimeout(timer);turn++;again=false;done=0;out=[];cur=[];meas=[];held=null;marking=false;$('ptres').innerHTML='';lines=[];fitted=[];$('res').textContent='';$('warn').innerHTML='';$('dl').innerHTML=''}
-function help(){$('help').textContent=areas()?'Haz un clic dentro de cada objeto; PartiCert lo delinea solo. Si varios se tocan, haz clic en cada uno para separarlos.':'Traza una línea cruzando lo que quieres medir; PartiCert ajusta los extremos al borde.';$('lineopts').hidden=areas()||pointing();$('ptopts').hidden=!pointing();$('run').hidden=pointing();$('areaopts').hidden=!areas();
+function help(){$('help').textContent=areas()?'Haz un clic dentro de cada objeto; PartiCert lo delinea solo. Si varios se tocan, haz clic en cada uno para separarlos.':'Traza cada línea de borde a borde de lo que quieres medir; PartiCert afina los extremos. Si la línea queda roja, no encontró un borde que coincida: quita «Ajustar los extremos» para usar tus puntos.';$('lineopts').hidden=areas()||pointing();$('ptopts').hidden=!pointing();$('run').hidden=pointing();$('areaopts').hidden=!areas();
  if(pointing())$('help').textContent='Cada punto queda exactamente donde haces clic. Arrastra un punto para corregirlo; con las flechas mueves el último medio píxel.';}
 $('edge').onchange=$('shape').onchange=()=>{if(areas()&&lines.length)later()};
 $('tool').onchange=()=>{reset();help();draw()};help();
@@ -103,9 +103,9 @@ function box(o){let best=null;for(let d=0;d<180;d++){const a=d*Math.PI/180,ux=Ma
 const at=(b,p,q)=>[(p*b.ux-q*b.uy+.5)*scale,(p*b.uy+q*b.ux+.5)*scale];
 const round1=m=>m.shape==='sphere / disc';
 const size=v=>v>=10000?(v/1000).toFixed(1)+' µm':v>=1000?(v/1000).toFixed(2)+' µm':v.toFixed(1)+' nm';
-function object(c,m,i,lw){const col=HUE[i%HUE.length];c.beginPath();const mx=m.outline.reduce((s,p)=>s+p[0],0)/m.outline.length,my=m.outline.reduce((s,p)=>s+p[1],0)/m.outline.length;
+function object(c,m,i,lw){const col=m.check?'#ff8c00':HUE[i%HUE.length];c.beginPath();const mx=m.outline.reduce((s,p)=>s+p[0],0)/m.outline.length,my=m.outline.reduce((s,p)=>s+p[1],0)/m.outline.length;
   m.outline.forEach((p,k)=>{const dx=p[0]-mx,dy=p[1]-my,d=Math.hypot(dx,dy)||1;c[k?'lineTo':'moveTo']((p[0]+.5+.6*dx/d)*scale,(p[1]+.5+.6*dy/d)*scale)});c.closePath();
-  c.fillStyle=col+'38';c.fill();c.lineJoin='round';c.strokeStyle='#000';c.lineWidth=lw*2.6;c.stroke();c.strokeStyle=col;c.lineWidth=lw*1.4;c.stroke();
+  c.fillStyle=col+'38';c.fill();c.lineJoin='round';c.strokeStyle='#000';c.lineWidth=lw*2.6;c.stroke();c.strokeStyle=col;c.lineWidth=lw*1.4;if(m.check)c.setLineDash([lw*5,lw*3]);c.stroke();c.setLineDash([]);
   const b=box(m.outline),pm=(b.p0+b.p1)/2,qm=(b.q0+b.q1)/2;
   const axes=round1(m)?[[at(b,b.p0,qm),at(b,b.p1,qm)]]:[[at(b,b.p0,qm),at(b,b.p1,qm)],[at(b,pm,b.q0),at(b,pm,b.q1)]];
   for(const [s,e] of axes){for(const [w,k] of [[lw*2.2,'#000'],[lw,'#fff']]){c.lineWidth=w;c.strokeStyle=k;c.beginPath();c.moveTo(...s);c.lineTo(...e);c.stroke()}}
@@ -114,7 +114,7 @@ function label(c,m,i){const cv=$('cv'),k=cv.width/Math.max(300,cv.clientWidth),b
   const text=round1(m)?['⌀ '+size(m.value_nm)]:[size(Math.max(m.length_nm,m.width_nm)),'× '+size(Math.min(m.length_nm,m.width_nm))];
   const wide=Math.max(...m.outline.map(p=>p[0]))-Math.min(...m.outline.map(p=>p[0]));
   const f=Math.max(9,Math.min(13,wide*scale/k/6))*k;c.font=`600 ${f}px system-ui,sans-serif`;
-  const rows=[String(i+1),...(wide*scale/k>=55?text:[])],h=f*1.15,w=Math.max(...rows.map(r=>c.measureText(r).width))+f*.6;
+  const rows=[String(i+1)+(m.check?' ⚠ revisar':''),...(wide*scale/k>=55?text:[])],h=f*1.15,w=Math.max(...rows.map(r=>c.measureText(r).width))+f*.6;
   c.fillStyle='rgba(0,0,0,.72)';c.fillRect(x-w/2,y-h*rows.length/2,w,h*rows.length);
   c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';rows.forEach((r,n)=>c.fillText(r,x,y+h*(n-(rows.length-1)/2)));c.textAlign='start'}
 // A clicked object that was not measured, and why.
@@ -188,9 +188,11 @@ async function run(){clearTimeout(timer);if(!(+$('px').value>0)){$('res').textCo
  $('res').textContent=(r.certified?'Certificado. ':'NO certificado (menos de 30 medidas). ')+`${areas()?'Diámetro equivalente medio':'Media'}: ${f(r.mean_nm)} ± ${f(r.expanded_uncertainty_nm)} nm (k = ${r.coverage_factor.toFixed(2)}), ${r.n} ${areas()?'objetos':'medidas'}. Mediana ${f(r.median_nm)}, DE ${f(r.sd_nm)} nm.`
   +(areas()?` Área media: ${(j.measurements.reduce((s,m)=>s+m.area_nm2,0)/r.n).toPrecision(4)} nm².`:'');
  if(areas())$('res').insertAdjacentHTML('beforeend','<table style="font-weight:400;margin-top:8px"><tr><td>#</td><td>forma</td><td>largo × ancho (nm)</td><td>en píxeles</td><td>adentro / pared</td></tr>'+j.measurements.map((m,i)=>`<tr><td>${i+1}</td><td>${ES[m.shape]||m.shape}</td><td>${f(m.length_nm)} × ${f(m.width_nm)}</td><td>${f(m.length_nm/+$('px').value)} × ${f(m.width_nm/+$('px').value)}</td><td>${m.inner?f(m.inner.diameter_nm)+' / '+f(m.inner.wall_nm):'-'}</td></tr>`).join('')+'</table>');
+ const doubt=j.measurements.filter(m=>m.check).length;
+ if(areas()&&doubt){const ok=j.measurements.filter(m=>!m.check);$('res').insertAdjacentHTML('afterbegin',`<div style="color:#d08a00;margin-bottom:6px">⚠ ${doubt} de ${r.n} parecen varias partículas juntas (contorno naranja). Haz clic en cada una, o delinéalas con «Puntos → Área».${ok.length?` Media sin ellas: ${f(ok.reduce((s,m)=>s+m.value_nm,0)/ok.length)} nm.`:''}</div>`)}
  $('warn').innerHTML=j.warnings.map(w=>'<li>'+w.replace(/[<&]/g,'')+'</li>').join('');
  const b=`/run/${j.run}/`,q='?t='+encodeURIComponent(TOKEN);$('dl').innerHTML=`<a href="${b}report.html${q}" target="_blank" rel="noopener">Reporte</a> · <a href="${b}measurements.csv${q}">CSV</a> · <a href="${b}certificate.json${q}">JSON</a>`}
- catch(e){if(mine===turn){$('res').textContent=e.message;$('warn').innerHTML='';if(areas()){fitted=[];draw()}}}
+ catch(e){if(mine===turn){$('res').textContent=e.message.includes('snap=False')?'No encontré bordes que coincidan con tus líneas. Trázalas de borde a borde, o quita «Ajustar los extremos al borde» para usar tus puntos.':e.message;$('warn').innerHTML='';if(areas()){fitted=[];draw()}}}
  finally{busy=false;$('run').disabled=false;if(again){again=false;if(lines.length)run()}}}
 $('run').onclick=run;
 refresh();

@@ -62,6 +62,9 @@ def _sample(a: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
             + fy * ((1 - fx) * a[iy + 1, ix] + fx * a[iy + 1, ix + 1]))
 
 
+INSIDE = 0.15  # fraction of the contrast below which a stretch counts as background
+
+
 def _edges(a, x0, y0, x1, y1, fracs, noise):
     """Edge positions (px along the line, from the first end) at each fraction,
     for the line (x0, y0)-(x1, y1); None when no clear edge is found."""
@@ -90,12 +93,18 @@ def _edges(a, x0, y0, x1, y1, fracs, noise):
         ends.append((end, sign, top, bg))
     # The object is the bright run nearest the middle of the line.
     half = (top + max(e[3] for e in ends)) / 2
-    idx = np.flatnonzero((v >= half) & (t >= 0) & (t <= length))
+    # Texture or a bright rim leaves darker stretches inside an object, so the
+    # run is followed while it stays clearly above the background.
+    base = max(e[3] for e in ends)
+    idx = np.flatnonzero((v >= base + INSIDE * (top - base)) & (t >= 0) & (t <= length))
     if not idx.size:
         return None
     runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
     run = min(runs, key=lambda r: 0.0 if t[r[0]] <= length / 2 <= t[r[-1]] else
               min(abs(t[r[0]] - length / 2), abs(t[r[-1]] - length / 2)))
+    run = run[v[run] >= half]
+    if not run.size:
+        return None
     i0, i1 = run[0], run[-1]
     while i0 > 0 and v[i0 - 1] >= half:
         i0 -= 1
@@ -176,6 +185,13 @@ def _best_direction(a, line, noise):
     return best[1] if best else line
 
 
+# An edge pair much shorter or longer than the drawn line is not what the user
+# meant: on real textured particles this removes most wrong widths.
+MATCH = (0.5, 1.6)
+SLACK = 12.0  # px; on thin objects a line naturally overshoots by a few
+FAR = "far from the drawn ends"
+
+
 def _measure_one(a, line, frac, noise, across):
     if across:
         line = _best_direction(a, line, noise)
@@ -185,6 +201,9 @@ def _measure_one(a, line, frac, noise, across):
     if e is None:
         return None, line, length
     widths = [p1 - p0 for p0, p1 in e]
+    off = abs(widths[0] - length)
+    if off > SLACK and not MATCH[0] * length <= widths[0] <= MATCH[1] * length:
+        return FAR, line, length  # inner detail or a neighbour, not what was drawn across
     ux, uy = (line[2] - line[0]) / length, (line[3] - line[1]) / length
     p0, p1 = e[0]
     snapped = (line[0] + ux * p0, line[1] + uy * p0, line[0] + ux * p1, line[1] + uy * p1)
@@ -217,16 +236,18 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
 
     meas, warnings = [], []
-    not_found = 0
+    not_found = far = 0
     for line in lines:
         line = tuple(float(v) for v in line)
         m, seg, length = _measure_one(a, line, edge_level, noise, across) if snap else (None, line, None)
-        if m is None:
+        if m is FAR:
+            far += 1
+        if m is None or m is FAR:
             length = math.hypot(line[2] - line[0], line[3] - line[1])
             seg = line
             m = {"width": length, "low": length, "high": length, "u_rep": math.sqrt(2.0)}  # +/-1 px per click
             snapped = False
-            if snap:
+            if snap:  # counts both kinds: none of them enters the mean
                 not_found += 1
         else:
             snapped = True
@@ -236,12 +257,16 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
                      "high_nm": m["high"] * px, "u_rep_nm": u_px, "expanded_uncertainty_nm": 2 * u1,
                      "edges_found": snapped, "px": m["width"]})
 
-    if not_found:
-        warnings.append(f"{not_found} of {len(meas)} lines had no clear edge at both ends and are not in the mean")
+    if not_found - far:
+        warnings.append(f"{not_found - far} of {len(meas)} lines had no clear edge at both ends and are not in the mean")
+    if far:
+        warnings.append(f"{far} of {len(meas)} lines: the edges found did not match the ends drawn (inner detail or a "
+                        "neighbour) and are not in the mean; draw from edge to edge, or untick edge snapping to keep your ends")
     if not snap:
         warnings.append("edges not snapped: the result depends on where each end was clicked")
     if not any(m["used"] for m in meas):
-        raise ValueError("no line has a clear edge at both ends; draw across the edges or measure with snap=False")
+        raise ValueError("no line has a clear edge at both ends that matches the line drawn; "
+                         "draw from edge to edge or measure with snap=False")
     return _certificate(meas, warnings, len(meas), what=what, px=px, name=name, sha=sha, edge_level=edge_level,
                         pixel_size_u=pixel_size_u, from_file=from_file, extra={"mode": "manual", "across": across, "snap": snap},
                         rep_basis="edge found again 1 px to each side" if snap else "+/-1 px per click",
@@ -939,6 +964,22 @@ def _contour(mask, off):
     return [[int(px_ + off[0]), int(py_ + off[1])] for px_, py_ in path]
 
 
+# On real micrographs, outlines below this solidity were wrong (mostly a whole
+# cluster taken as one particle) in 85 to 100 % of cases.
+CONCAVE = 0.88
+
+
+def _solidity(mask) -> float:
+    """Area of a mask over the area of its convex hull."""
+    from scipy.spatial import ConvexHull
+
+    ys, xs = np.nonzero(mask)
+    if ys.size < 3:
+        return 1.0
+    corners = np.concatenate([np.stack([xs + dx, ys + dy], axis=1) for dx in (-0.5, 0.5) for dy in (-0.5, 0.5)])
+    return float(ys.size / ConvexHull(corners).volume)  # .volume is the area in 2-D
+
+
 def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level=0.5,
                   pixel_size_u=DEFAULT_PIXEL_U) -> dict:
     """Area and equivalent circle diameter of the object under each point.
@@ -1091,7 +1132,11 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         pts = np.array(edge, dtype=float)
         proj = pts @ np.stack([np.cos(theta), np.sin(theta)])
         feret = proj.max(axis=0) - proj.min(axis=0) + 1.0
-        meas.append({"point": [x, y], "value_nm": ecd * px, "low_nm": ecd_lo * px, "high_nm": ecd_hi * px,
+        check = _solidity(main) < CONCAVE
+        if check:
+            warnings.append(f"object {number}: the outline has deep notches, so it is probably several touching particles; "
+                            "click each one, or outline it yourself with points (polygon). Fine if it is one irregular particle")
+        meas.append({"check": check, "point": [x, y], "value_nm": ecd * px, "low_nm": ecd_lo * px, "high_nm": ecd_hi * px,
                      "u_rep_nm": u_rep * px, "expanded_uncertainty_nm": 2 * u1, "area_nm2": area_px * px * px,
                      "feret_max_nm": float(feret.max()) * px, "feret_min_nm": float(feret.min()) * px,
                      "outline": edge, "edges_found": True, "used": True, "px": ecd,

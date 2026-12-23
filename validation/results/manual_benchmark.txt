@@ -1,0 +1,98 @@
+Manual mode against expert masks (validation/manual_benchmark.py, 2026-12-22)
+=============================================================================
+A simulated user clicks inside sampled expert particles (or draws a line across
+the compact ones). "Otsu (IJ)" is a global threshold + watershed emulated with
+scikit-image and given the right polarity; it is not ImageJ itself.
+mae = median absolute diameter error (%); right = IoU >= 0.5; found = % of
+particles with a result (for lines: % of lines that give a number).
+
+Read this first
+- Clean, separate objects: median error 2.7 % (nuclei) to 4.7 % (HRTEM Au/Ge).
+- Clusters: one click per cluster is wrong (BAM SEM mae 105 %). Clicking each
+  particle: BAM 12 %. Deep notches are flagged; unflagged BAM results 7 %.
+- With sparse clicks on BAM clusters Otsu is better than PartiCert.
+- The stated U does NOT reliably contain the expert mean on difficult images
+  (20-80 %); the edge convention of each annotator alone can differ by 5-10 %.
+- Lines give a number for only 14-80 % of the attempts; those are 5-13 % off.
+- Not tested: BAM TSEM (no image/mask pairs were matched), stars, core-shell.
+
+All sets, sparse clicks (15 images, 10 particles each)
+------------------------------------------------------
+== BAM TiO2 SEM: 15 images, 150 particles, 0.34 s per click
+  area, PartiCert : n=150 found=85.3 bias=105.3 mae=105.3 w10=8.0 right=20.7 good_bias=15.5 good_mae=15.7 iou=0.7
+  area, Otsu (IJ) : n=150 found=82.0 bias=12.5 mae=28.5 w10=28.0 right=40.7 good_bias=1.5 good_mae=6.1 iou=0.8
+  flagged to review: 71 % of measured; not flagged: n=37 found=100.0 bias=32.5 mae=32.5 w10=29.7 right=51.4 good_bias=3.5 good_mae=4.5 iou=0.8
+  isolated PartiCert: n=3 found=100.0 bias=2.9 mae=2.9 w10=100.0 right=100.0 good_bias=2.9 good_mae=2.9 iou=0.9
+  isolated Otsu (IJ): n=3 found=100.0 bias=0.8 mae=1.5 w10=66.7 right=100.0 good_bias=0.8 good_mae=1.5 iou=0.9
+  touching PartiCert: n=147 found=85.0 bias=107.2 mae=107.2 w10=6.1 right=19.0 good_bias=16.9 good_mae=16.9 iou=0.7
+  touching Otsu (IJ): n=147 found=81.6 bias=13.7 mae=30.7 w10=27.2 right=39.5 good_bias=1.8 good_mae=6.3 iou=0.8
+  line, PartiCert : n=104 found=38.5 bias=-0.2 mae=7.0 w10=24.0
+  per image mean  : median |error| 106.2 %, worst 267 %, expert mean inside mean +- U in 20 % of 15 images
+== BAM TiO2 TSEM: 0 images, 0 particles, 0.00 s per click
+== SEM nanoparticles (Zenodo): 14 images, 130 particles, 0.26 s per click
+  area, PartiCert : n=130 found=95.4 bias=-7.9 mae=18.5 w10=30.0 right=56.2 good_bias=-8.7 good_mae=9.4 iou=0.8
+  area, Otsu (IJ) : n=130 found=65.4 bias=-10.2 mae=18.6 w10=21.5 right=39.2 good_bias=-8.7 good_mae=8.7 iou=0.8
+  flagged to review: 36 % of measured; not flagged: n=79 found=100.0 bias=-8.7 mae=10.9 w10=45.6 right=79.7 good_bias=-8.7 good_mae=8.7 iou=0.8
+  isolated PartiCert: n=67 found=94.0 bias=-10.1 mae=10.1 w10=46.3 right=74.6 good_bias=-6.7 good_mae=6.7 iou=0.9
+  isolated Otsu (IJ): n=67 found=73.1 bias=-8.5 mae=13.4 w10=31.3 right=46.3 good_bias=-5.9 good_mae=5.9 iou=0.9
+  touching PartiCert: n=63 found=96.8 bias=3.2 mae=30.6 w10=12.7 right=36.5 good_bias=-11.1 good_mae=13.6 iou=0.7
+  touching Otsu (IJ): n=63 found=57.1 bias=-11.7 mae=22.7 w10=11.1 right=31.7 good_bias=-13.9 good_mae=13.9 iou=0.7
+  line, PartiCert : n=121 found=56.2 bias=-8.9 mae=13.0 w10=23.1
+  per image mean  : median |error| 17.9 %, worst 111 %, expert mean inside mean +- U in 79 % of 14 images
+== Fluorescence nuclei (BBBC039): 15 images, 150 particles, 0.02 s per click
+  area, PartiCert : n=150 found=100.0 bias=-2.0 mae=2.7 w10=88.0 right=93.3 good_bias=-2.2 good_mae=2.6 iou=0.9
+  area, Otsu (IJ) : n=150 found=99.3 bias=-3.0 mae=4.2 w10=75.3 right=86.7 good_bias=-2.4 good_mae=3.0 iou=0.9
+  flagged to review: 9 % of measured; not flagged: n=137 found=100.0 bias=-2.2 mae=2.5 w10=95.6 right=98.5 good_bias=-2.2 good_mae=2.5 iou=0.9
+  isolated PartiCert: n=145 found=100.0 bias=-2.1 mae=2.9 w10=87.6 right=93.1 good_bias=-2.3 good_mae=2.6 iou=0.9
+  isolated Otsu (IJ): n=145 found=99.3 bias=-3.0 mae=4.1 w10=74.5 right=86.2 good_bias=-2.4 good_mae=3.0 iou=0.9
+  touching PartiCert: n=5 found=100.0 bias=-0.8 mae=0.8 w10=100.0 right=100.0 good_bias=-0.8 good_mae=0.8 iou=1.0
+  touching Otsu (IJ): n=5 found=100.0 bias=-2.5 mae=4.7 w10=100.0 right=100.0 good_bias=-2.5 good_mae=4.7 iou=0.9
+  line, PartiCert : n=149 found=79.9 bias=-8.2 mae=8.4 w10=53.0
+  per image mean  : median |error| 2.7 %, worst 10 %, expert mean inside mean +- U in 100 % of 15 images
+== HRTEM Au/Ge (nNPipe): 15 images, 134 particles, 1.79 s per click
+  area, PartiCert : n=134 found=82.1 bias=-4.7 mae=4.7 w10=68.7 right=79.1 good_bias=-4.6 good_mae=4.6 iou=0.9
+  area, Otsu (IJ) : n=134 found=97.8 bias=-6.6 mae=7.8 w10=56.0 right=71.6 good_bias=-6.3 good_mae=6.3 iou=0.9
+  flagged to review: 5 % of measured; not flagged: n=104 found=100.0 bias=-4.7 mae=4.7 w10=83.7 right=97.1 good_bias=-4.6 good_mae=4.6 iou=0.9
+  isolated PartiCert: n=132 found=81.8 bias=-4.7 mae=4.7 w10=68.2 right=78.8 good_bias=-4.6 good_mae=4.6 iou=0.9
+  isolated Otsu (IJ): n=132 found=97.7 bias=-6.5 mae=7.6 w10=56.8 right=72.7 good_bias=-6.3 good_mae=6.3 iou=0.9
+  touching PartiCert: n=2 found=100.0 bias=-6.0 mae=6.0 w10=100.0 right=100.0 good_bias=-6.0 good_mae=6.0 iou=0.9
+  touching Otsu (IJ): n=2 found=100.0 bias=-41.7 mae=41.7 w10=0.0 right=0.0
+  line, PartiCert : n=33 found=27.3 bias=-5.2 mae=5.2 w10=21.2
+  per image mean  : median |error| 5.9 %, worst 19 %, expert mean inside mean +- U in 93 % of 14 images
+== HRTEM Pd/C (nNPipe): 15 images, 150 particles, 2.31 s per click
+  area, PartiCert : n=150 found=76.0 bias=-16.5 mae=32.9 w10=17.3 right=34.7 good_bias=-7.5 good_mae=10.4 iou=0.7
+  area, Otsu (IJ) : n=150 found=80.0 bias=3.1 mae=58.2 w10=14.0 right=22.7 good_bias=-7.3 good_mae=9.7 iou=0.7
+  flagged to review: 34 % of measured; not flagged: n=75 found=100.0 bias=-9.7 mae=19.6 w10=32.0 right=60.0 good_bias=-7.4 good_mae=9.7 iou=0.7
+  isolated PartiCert: n=150 found=76.0 bias=-16.5 mae=32.9 w10=17.3 right=34.7 good_bias=-7.5 good_mae=10.4 iou=0.7
+  isolated Otsu (IJ): n=150 found=80.0 bias=3.1 mae=58.2 w10=14.0 right=22.7 good_bias=-7.3 good_mae=9.7 iou=0.7
+  line, PartiCert : n=120 found=14.2 bias=5.8 mae=11.3 w10=5.8
+  per image mean  : median |error| 41.4 %, worst 720 %, expert mean inside mean +- U in 47 % of 15 images
+
+The user also clicks the neighbouring particles (10 images)
+----------------------------------------------------------
+== BAM TiO2 SEM: 10 images, 100 particles, 0.17 s per click
+  area, PartiCert : n=100 found=91.0 bias=7.5 mae=12.4 w10=42.0 right=54.0 good_bias=1.8 good_mae=4.7 iou=0.8
+  area, Otsu (IJ) : n=100 found=84.0 bias=14.7 mae=22.7 w10=28.0 right=44.0 good_bias=2.4 good_mae=4.6 iou=0.8
+  flagged to review: 44 % of measured; not flagged: n=51 found=100.0 bias=3.5 mae=6.8 w10=62.7 right=76.5 good_bias=1.8 good_mae=3.9 iou=0.8
+  isolated PartiCert: n=2 found=50.0 bias=1.8 mae=1.8 w10=50.0 right=50.0 good_bias=1.8 good_mae=1.8 iou=0.9
+  isolated Otsu (IJ): n=2 found=50.0 bias=-0.3 mae=0.3 w10=50.0 right=50.0 good_bias=-0.3 good_mae=0.3 iou=1.0
+  touching PartiCert: n=98 found=91.8 bias=8.0 mae=12.5 w10=41.8 right=54.1 good_bias=1.8 good_mae=4.8 iou=0.8
+  touching Otsu (IJ): n=98 found=84.7 bias=16.8 mae=22.9 w10=27.6 right=43.9 good_bias=2.4 good_mae=4.8 iou=0.8
+  line, PartiCert : n=55 found=38.2 bias=-2.7 mae=6.5 w10=25.5
+  per image mean  : median |error| 64.4 %, worst 236 %, expert mean inside mean +- U in 40 % of 10 images
+== SEM nanoparticles (Zenodo): 10 images, 99 particles, 0.12 s per click
+  area, PartiCert : n=99 found=96.0 bias=-8.5 mae=10.6 w10=42.4 right=79.8 good_bias=-8.9 good_mae=9.7 iou=0.8
+  area, Otsu (IJ) : n=99 found=63.6 bias=-10.0 mae=33.5 w10=12.1 right=30.3 good_bias=-11.9 good_mae=11.9 iou=0.8
+  flagged to review: 20 % of measured; not flagged: n=76 found=100.0 bias=-9.1 mae=9.6 w10=53.9 right=92.1 good_bias=-8.8 good_mae=9.1 iou=0.8
+  isolated PartiCert: n=55 found=100.0 bias=-9.3 mae=9.3 w10=58.2 right=96.4 good_bias=-8.9 good_mae=8.9 iou=0.8
+  isolated Otsu (IJ): n=55 found=69.1 bias=-14.0 mae=14.0 w10=20.0 right=52.7 good_bias=-12.4 good_mae=12.4 iou=0.8
+  touching PartiCert: n=44 found=90.9 bias=-0.8 mae=17.6 w10=22.7 right=59.1 good_bias=-8.9 good_mae=12.4 iou=0.7
+  touching Otsu (IJ): n=44 found=56.8 bias=606.2 mae=606.2 w10=2.3 right=2.3 good_bias=-8.0 good_mae=8.0 iou=0.8
+  line, PartiCert : n=95 found=61.1 bias=-8.0 mae=10.0 w10=30.5
+  per image mean  : median |error| 13.5 %, worst 76 %, expert mean inside mean +- U in 20 % of 10 images
+
+Outer edge option (edge_level 0.2) instead of half height, sparse clicks
+------------------------------------------------------------------------
+SEM nanoparticles (Zenodo)    bias +1.6 % (half height -7.9), mae 10.0 (18.5), per-image U covers 71 % (79)
+Fluorescence nuclei (BBBC039) bias +7.8 % (half height -2.0), mae 7.9 (2.7),   per-image U covers 93 % (100)
+HRTEM Au/Ge (nNPipe)          bias -3.0 % (half height -4.7), mae 3.0 (4.7),   per-image U covers 100 % (93)

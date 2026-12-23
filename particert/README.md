@@ -146,6 +146,11 @@ To place every point yourself, as in ImageJ, choose *Puntos*: distance, curve
 length, radius and diameter (3 or more points of a rim or arc), angle, area and
 perimeter. Nothing is moved, each value comes in pixels and in units with its
 uncertainty, and a short arc honestly gives a large uncertainty for the radius.
+Limits measured against expert masks (`validation/results/manual_benchmark.txt`):
+separate objects are within a few percent; in clusters, click every particle;
+on noisy or grainy images many lines find no matching edge, and the stated
+uncertainty can be too small.
+
 In every way of measuring, step 1 is the scale: type what the scale bar is
 worth and drag along the bar or ruler. It is kept when you change mode.
 
