@@ -278,7 +278,8 @@ class App:
             if not points or any(len(pt) != 2 for pt in points):
                 raise ValueError("click inside at least one object")
             shape = body.get("shape") if body.get("shape") in ("auto", "any", "round") else "auto"
-            cert = measure_areas(info["path"], points, px, shape=shape)
+            edge = 0.2 if body.get("edge_level") == 0.2 else 0.5
+            cert = measure_areas(info["path"], points, px, shape=shape, edge_level=edge)
         else:
             lines = [[float(v) for v in ln] for ln in body.get("lines", [])][:2000]
             if not lines or any(len(ln) != 4 for ln in lines):

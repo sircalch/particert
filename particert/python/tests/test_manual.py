@@ -181,3 +181,21 @@ def test_object_next_to_a_black_data_bar():
     img = ndimage.gaussian_filter(img, 1.0) + np.random.default_rng(3).normal(0, 2, img.shape)
     c = measure_areas(img, [(140, 100)], 1.0)
     assert abs(c["measurements"][0]["width_nm"] - 80) < 4
+
+
+def test_one_cut_object_does_not_lose_its_group():
+    img = _squares_side_by_side()[:, :150]  # the right-hand square is now cut off
+    c = measure_areas(img, [(70, 80), (134, 80)], 1.0)
+    assert len(c["measurements"]) == 1
+    assert abs(c["measurements"][0]["width_nm"] - 60) < 5
+    assert any("image border" in w for w in c["warnings"])
+
+
+def test_outer_edge_includes_the_faint_ramp():
+    img = np.full((160, 160), 60.0)
+    img[50:110, 50:110] = 190.0
+    img = ndimage.gaussian_filter(img, 3.0) + np.random.default_rng(4).normal(0, 1, img.shape)
+    half = measure_areas(img, [(80, 80)], 1.0)["measurements"][0]
+    outer = measure_areas(img, [(80, 80)], 1.0, edge_level=0.2)["measurements"][0]
+    assert abs(half["width_nm"] - 60) < 3
+    assert outer["width_nm"] > half["width_nm"] + 2

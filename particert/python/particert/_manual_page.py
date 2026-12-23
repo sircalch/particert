@@ -25,7 +25,8 @@ ul{padding-left:18px;color:#b06a00}
 <main>
 <div class="card">
  <label>Qué medir</label><select id="tool"><option value="lines">Línea: ancho, espesor, distancia</option><option value="areas">Área: un clic dentro del objeto</option><option value="scale">Calibrar con la barra de escala</option></select>
- <div id="areaopts"><label>Forma</label><select id="shape"><option value="auto">Automática</option><option value="round">Redondeada (imagen granulada o con fondo)</option><option value="any">Cualquiera (fondo liso)</option></select></div>
+ <div id="areaopts"><label>Forma</label><select id="shape"><option value="auto">Automática</option><option value="round">Redondeada (imagen granulada o con fondo)</option><option value="any">Cualquiera (fondo liso)</option></select>
+ <label>Dónde termina el objeto</label><select id="edge"><option value="0.5">Borde a media altura (estándar)</option><option value="0.2">Borde exterior (incluye el halo claro u oscuro)</option></select></div>
  <div id="scaleopts"><label>La barra de la imagen vale</label><div style="display:flex;gap:6px"><input type="number" id="barv" step="any" min="0" placeholder="ej. 10"><select id="baru" style="width:90px"><option value="1">nm</option><option value="1000" selected>µm</option><option value="1000000">mm</option></select></div><div id="barinfo" style="color:var(--mut);margin-top:4px"></div></div>
  <label>Imagen</label><select id="img"></select>
  <input type="file" id="pick" accept=".tif,.tiff,.dm3,.dm4,.png,.jpg,.jpeg,.bmp,.gif,.webp" style="margin-top:6px;width:100%">
@@ -41,13 +42,14 @@ ul{padding-left:18px;color:#b06a00}
 <script>
 const ES={'sphere / disc':'esfera / disco','cube / square':'cubo / cuadrado','rod':'barra (rod)','star or branched':'estrella o ramificada','irregular / amorphous':'irregular / amorfa','elongated, irregular':'alargada irregular','triangle':'triángulo','hexagon or faceted':'hexágono o facetada','ellipse / oval':'elipse / óvalo','too small to tell (under 10 px)':'muy pequeña para saberlo (<10 px)'};
 const TOKEN='__TOKEN__',$=id=>document.getElementById(id);
-let files=[],img=null,scale=1,lines=[],fitted=[],drag=null;
+let timer=null,turn=0,busy=false,again=false,done=0,out=[],files=[],img=null,scale=1,lines=[],fitted=[],drag=null;
 const areas=()=>$('tool').value==='areas',scaling=()=>$('tool').value==='scale';let bar=null;
 function applyBar(){if(!bar)return;const v=+$('barv').value,u=+$('baru').value;if(!v){$('barinfo').textContent=`Barra: ${bar.length_px} px. Escribe cuánto vale.`;return}
  $('px').value=+(v*u/bar.length_px).toPrecision(5);$('barinfo').textContent=`Barra: ${bar.length_px} px = ${v} ${$('baru').selectedOptions[0].text} → ${$('px').value} nm por píxel`}
-function reset(){lines=[];fitted=[];$('res').textContent='';$('warn').innerHTML='';$('dl').innerHTML=''}
+function reset(){clearTimeout(timer);turn++;again=false;done=0;out=[];lines=[];fitted=[];$('res').textContent='';$('warn').innerHTML='';$('dl').innerHTML=''}
 function help(){$('help').textContent=areas()?'Haz un clic dentro de cada objeto; PartiCert lo delinea solo. Si varios se tocan, haz clic en cada uno para separarlos.':'Traza una línea cruzando lo que quieres medir; PartiCert ajusta los extremos al borde.';$('lineopts').hidden=areas()||scaling();$('areaopts').hidden=!areas();$('scaleopts').hidden=!scaling();
  if(scaling())$('help').textContent='Arrastra sobre la barra de escala, de un extremo al otro; los extremos se ajustan solos.'}
+$('edge').onchange=$('shape').onchange=()=>{if(areas()&&lines.length)later()};
 $('tool').onchange=()=>{reset();help();draw()};help();
 async function api(u,opt={}){opt.headers={'X-PartiCert-Token':TOKEN,...(opt.headers||{})};const r=await fetch(u,opt),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
 async function refresh(sel){files=await api('/api/files');$('img').innerHTML=files.map(f=>`<option value="${f.id}">${f.name.replace(/[<&]/g,'')}</option>`).join('');
@@ -56,33 +58,67 @@ async function load(){const f=files.find(f=>f.id===$('img').value);if(!f)return;
  if(f.px)$('px').value=+f.px.toPrecision(5);else $('px').value='';
  const j=await api('/api/image?id='+f.id);img=new Image();img.src='data:image/png;base64,'+j.png;await img.decode();
  scale=img.width/j.w;const cv=$('cv');cv.width=img.width;cv.height=img.height;draw()}
+const HUE=['#00e5ff','#ffd400','#ff4fd8','#5dff6a','#ff8a3d','#b18cff'];
+// Smallest rectangle around the outline: the length and width that were measured.
+function box(o){let best=null;for(let d=0;d<180;d++){const a=d*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);let p0=1e9,p1=-1e9,q0=1e9,q1=-1e9;
+  for(const [x,y] of o){const p=x*ux+y*uy,q=-x*uy+y*ux;if(p<p0)p0=p;if(p>p1)p1=p;if(q<q0)q0=q;if(q>q1)q1=q}
+  const A=(p1-p0+1)*(q1-q0+1);if(!best||A<best.A)best={A,ux,uy,p0,p1,q0,q1}}return best}
+const at=(b,p,q)=>[(p*b.ux-q*b.uy+.5)*scale,(p*b.uy+q*b.ux+.5)*scale];
+const round1=m=>m.shape==='sphere / disc';
+const size=v=>v>=10000?(v/1000).toFixed(1)+' µm':v>=1000?(v/1000).toFixed(2)+' µm':v.toFixed(1)+' nm';
+function object(c,m,i,lw){const col=HUE[i%HUE.length];c.beginPath();const mx=m.outline.reduce((s,p)=>s+p[0],0)/m.outline.length,my=m.outline.reduce((s,p)=>s+p[1],0)/m.outline.length;
+  m.outline.forEach((p,k)=>{const dx=p[0]-mx,dy=p[1]-my,d=Math.hypot(dx,dy)||1;c[k?'lineTo':'moveTo']((p[0]+.5+.6*dx/d)*scale,(p[1]+.5+.6*dy/d)*scale)});c.closePath();
+  c.fillStyle=col+'38';c.fill();c.lineJoin='round';c.strokeStyle='#000';c.lineWidth=lw*2.6;c.stroke();c.strokeStyle=col;c.lineWidth=lw*1.4;c.stroke();
+  const b=box(m.outline),pm=(b.p0+b.p1)/2,qm=(b.q0+b.q1)/2;
+  const axes=round1(m)?[[at(b,b.p0,qm),at(b,b.p1,qm)]]:[[at(b,b.p0,qm),at(b,b.p1,qm)],[at(b,pm,b.q0),at(b,pm,b.q1)]];
+  for(const [s,e] of axes){for(const [w,k] of [[lw*2.2,'#000'],[lw,'#fff']]){c.lineWidth=w;c.strokeStyle=k;c.beginPath();c.moveTo(...s);c.lineTo(...e);c.stroke()}}
+  c.lineWidth=lw}
+function label(c,m,i){const cv=$('cv'),k=cv.width/Math.max(300,cv.clientWidth),b=box(m.outline),[x,y]=at(b,(b.p0+b.p1)/2,(b.q0+b.q1)/2);
+  const text=round1(m)?['⌀ '+size(m.value_nm)]:[size(Math.max(m.length_nm,m.width_nm)),'× '+size(Math.min(m.length_nm,m.width_nm))];
+  const wide=Math.max(...m.outline.map(p=>p[0]))-Math.min(...m.outline.map(p=>p[0]));
+  const f=Math.max(9,Math.min(13,wide*scale/k/6))*k;c.font=`600 ${f}px system-ui,sans-serif`;
+  const rows=[String(i+1),...(wide*scale/k>=55?text:[])],h=f*1.15,w=Math.max(...rows.map(r=>c.measureText(r).width))+f*.6;
+  c.fillStyle='rgba(0,0,0,.72)';c.fillRect(x-w/2,y-h*rows.length/2,w,h*rows.length);
+  c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';rows.forEach((r,n)=>c.fillText(r,x,y+h*(n-(rows.length-1)/2)));c.textAlign='start'}
+// A clicked object that was not measured, and why.
+function cross(c,o,lw){const x=(o.point[0]+.5)*scale,y=(o.point[1]+.5)*scale,r=lw*5,cv=$('cv'),f=12*cv.width/Math.max(300,cv.clientWidth);
+  for(const [w,col] of [[lw*3,'#000'],[lw*1.6,'#ff4040']]){c.lineWidth=w;c.strokeStyle=col;c.beginPath();c.moveTo(x-r,y-r);c.lineTo(x+r,y+r);c.moveTo(x+r,y-r);c.lineTo(x-r,y+r);c.stroke()}
+  const text=o.reason.includes('border')?'no medido: cortado por el borde':'no medido: sin borde claro';
+  c.font=`600 ${f}px system-ui,sans-serif`;const w=c.measureText(text).width+f*.6,cx=Math.min(Math.max(x,w/2),cv.width-w/2),cy=Math.max(y-r-f,f);
+  c.fillStyle='rgba(160,0,0,.9)';c.fillRect(cx-w/2,cy-f*.7,w,f*1.4);c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(text,cx,cy);c.textAlign='start';c.lineWidth=lw}
 function draw(){const cv=$('cv'),c=cv.getContext('2d');if(!img)return;c.drawImage(img,0,0);const lw=Math.max(1,cv.width/Math.max(300,cv.clientWidth)*1.5);c.lineWidth=lw;
  const seg=(l,col)=>{c.strokeStyle=col;c.beginPath();c.moveTo(l[0]*scale,l[1]*scale);c.lineTo(l[2]*scale,l[3]*scale);c.stroke()};
  if(bar){c.strokeStyle='#ff3df5';c.beginPath();[[bar.x0,bar.x1],[bar.x0,bar.x0],[bar.x1,bar.x1]].forEach(([p,q],i)=>{const y=(bar.y+.5)*scale,t=i?6*lw:0;c.moveTo(p*scale,y-t);c.lineTo((q+(i?0:1))*scale,y+t)});c.stroke()}
  if(scaling()){if(drag)seg([...drag.a,...drag.b],'#ff3df5');$('count').textContent='';return}
- if(areas()){const r=lw*2.5;c.fillStyle='#00c7ff';lines.forEach(p=>{c.beginPath();c.arc(p[0]*scale,p[1]*scale,r,0,7);c.fill()});
-  c.strokeStyle='#ffd400';fitted.forEach(m=>{if(!m)return;c.beginPath();m.outline.forEach((p,i)=>c[i?'lineTo':'moveTo']((p[0]+.5)*scale,(p[1]+.5)*scale));c.closePath();c.stroke()});
-  $('count').textContent=lines.length+' objeto(s)';return}
+ if(areas()){fitted.forEach((m,i)=>m&&object(c,m,i,lw));
+  // points still waiting for their outline
+  c.fillStyle='#00c7ff';lines.slice(done).forEach(p=>{c.beginPath();c.arc(p[0]*scale,p[1]*scale,lw*2.5,0,7);c.fill()});
+  fitted.forEach((m,i)=>m&&label(c,m,i));
+  out.forEach(o=>cross(c,o,lw));
+  $('count').textContent=fitted.length?fitted.length+' objeto(s) delineado(s)':lines.length+' clic(s)';return}
  lines.forEach((l,i)=>seg(l,fitted[i]?'rgba(255,255,255,.45)':'#00c7ff'));
  fitted.forEach(m=>m&&seg(m.line,m.used?'#ffd400':'#ff4040'));if(drag)seg([...drag.a,...drag.b],'#00c7ff');
  $('count').textContent=lines.length+' línea(s)'}
 const pt=e=>{const r=$('cv').getBoundingClientRect();return[(e.clientX-r.left)*$('cv').width/r.width/scale,(e.clientY-r.top)*$('cv').height/r.height/scale]};
-$('cv').onpointerdown=e=>{if(!img)return;if(areas()){lines.push(pt(e).map(v=>Math.round(v)));fitted=[];draw();return}$('cv').setPointerCapture(e.pointerId);drag={a:pt(e),b:pt(e)}};
+$('cv').onpointerdown=e=>{if(!img)return;if(areas()){lines.push(pt(e).map(v=>Math.round(v)));draw();later();return}$('cv').setPointerCapture(e.pointerId);drag={a:pt(e),b:pt(e)}};
 $('cv').onpointermove=e=>{if(drag){drag.b=pt(e);draw()}};
 $('barv').oninput=applyBar;$('baru').onchange=applyBar;
 $('cv').onpointerup=async e=>{if(!drag)return;const b=pt(e),a=drag.a;drag=null;
  if(scaling()){try{bar=await api('/api/scalebar',{method:'POST',body:JSON.stringify({id:$('img').value,line:[...a,...b]})});applyBar()}catch(err){bar=null;$('barinfo').textContent=err.message}draw();return}if(Math.hypot(b[0]-a[0],b[1]-a[1])>2){lines.push([...a,...b].map(v=>Math.round(v*100)/100));fitted.push(null)}draw()};
-$('undo').onclick=()=>{lines.pop();if(areas())fitted=[];else fitted.pop();draw()};$('clear').onclick=()=>{reset();draw()};
+$('undo').onclick=()=>{lines.pop();if(areas()){turn++;fitted=[];out=[];done=0;draw();if(lines.length)later();else{reset();draw()}}else{fitted.pop();draw()}};$('clear').onclick=()=>{reset();draw()};
 $('img').onchange=load;
 $('pick').onchange=async()=>{const f=$('pick').files[0];if(!f)return;try{const j=await api('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});await refresh(j.id)}catch(e){$('res').textContent=e.message}};
-$('run').onclick=async()=>{try{const j=await api('/api/manual',{method:'POST',body:JSON.stringify({id:$('img').value,tool:$('tool').value,shape:$('shape').value,lines:areas()?[]:lines,points:areas()?lines:[],pixel_size_nm:+$('px').value||null,across:$('across').checked,snap:$('snap').checked})});
- fitted=j.measurements;draw();const r=j.result,f=v=>v.toFixed(1);
+function later(){clearTimeout(timer);$('res').textContent='Delineando…';timer=setTimeout(run,500)}
+async function run(){clearTimeout(timer);if(busy){again=true;return}busy=true;const mine=turn,sent=lines.length;$('res').textContent=areas()?'Delineando…':'Calculando…';$('run').disabled=true;try{const j=await api('/api/manual',{method:'POST',body:JSON.stringify({id:$('img').value,tool:$('tool').value,shape:$('shape').value,edge_level:+$('edge').value,lines:areas()?[]:lines,points:areas()?lines:[],pixel_size_nm:+$('px').value||null,across:$('across').checked,snap:$('snap').checked})});
+ if(mine!==turn)return;fitted=j.measurements;out=j.left_out||[];done=sent;draw();const r=j.result,f=v=>v.toFixed(1);
  $('res').textContent=(r.certified?'Certificado. ':'NO certificado (menos de 30 medidas). ')+`${areas()?'Diámetro equivalente medio':'Media'}: ${f(r.mean_nm)} ± ${f(r.expanded_uncertainty_nm)} nm (k = ${r.coverage_factor.toFixed(2)}), ${r.n} ${areas()?'objetos':'medidas'}. Mediana ${f(r.median_nm)}, DE ${f(r.sd_nm)} nm.`
   +(areas()?` Área media: ${(j.measurements.reduce((s,m)=>s+m.area_nm2,0)/r.n).toPrecision(4)} nm².`:'');
  if(areas())$('res').insertAdjacentHTML('beforeend','<table style="font-weight:400;margin-top:8px"><tr><td>#</td><td>forma</td><td>largo × ancho (nm)</td><td>adentro / pared</td></tr>'+j.measurements.map((m,i)=>`<tr><td>${i+1}</td><td>${ES[m.shape]||m.shape}</td><td>${f(m.length_nm)} × ${f(m.width_nm)}</td><td>${m.inner?f(m.inner.diameter_nm)+' / '+f(m.inner.wall_nm):'-'}</td></tr>`).join('')+'</table>');
  $('warn').innerHTML=j.warnings.map(w=>'<li>'+w.replace(/[<&]/g,'')+'</li>').join('');
  const b=`/run/${j.run}/`,q='?t='+encodeURIComponent(TOKEN);$('dl').innerHTML=`<a href="${b}report.html${q}" target="_blank" rel="noopener">Reporte</a> · <a href="${b}measurements.csv${q}">CSV</a> · <a href="${b}certificate.json${q}">JSON</a>`}
- catch(e){$('res').textContent=e.message}};
+ catch(e){if(mine===turn){$('res').textContent=e.message;$('warn').innerHTML='';if(areas()){fitted=[];draw()}}}
+ finally{busy=false;$('run').disabled=false;if(again){again=false;if(lines.length)run()}}}
+$('run').onclick=run;
 refresh();
 </script></body></html>
 """

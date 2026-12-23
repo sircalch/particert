@@ -3,6 +3,9 @@
 ## Unreleased
 
 - **Touching objects are separated** by clicking on each one.
+- **Choice of edge**: half height (standard) or the outer edge, which includes
+  the faint ramp around the object; the image shows outline, axes and size.
+- Fixed: a group with one object cut by the image border lost all of them.
 - Fixed on real micrographs: clicks on a noisy background no longer return an
   object; an SEM black data bar no longer makes the outline leak to the border;
   cubes are no longer named spheres.

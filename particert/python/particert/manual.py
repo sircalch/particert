@@ -466,11 +466,55 @@ def _outline_one(a, x, y, frac, noise):
             break
         half *= 2
     main = result[1][0]
-    if main[0].any() and y0 == 0 or main[-1].any() and y1 == h or main[:, 0].any() and x0 == 0 or main[:, -1].any() and x1 == w:
-        return "the outline runs to the image border (object cut off, or no closed edge at this point)"
     if main.sum() > 0.6 * h * w:
         return "the point is on the background"
     return result[1], (x0, y0)
+
+
+def _neighbours(a, main, off, clicked=()):
+    """One point inside each piece that the dark (or bright) seams leave of a
+    region, so that a single click is enough to cut it from its neighbours.
+
+    Only for regions that are clearly a group (a ragged outline), so that the
+    texture of a single object does not cut it; pieces holding a clicked point
+    already have their seed."""
+    from scipy import ndimage as ndi
+    from scipy.spatial import ConvexHull
+
+    iy, ix = np.nonzero(main)
+    if iy.size < 400:
+        return []
+    corners = np.concatenate([np.stack([ix + dx, iy + dy], axis=1) for dx in (-.5, .5) for dy in (-.5, .5)])
+    if iy.size / ConvexHull(corners).volume >= 0.9:
+        return []
+
+    crop = a[off[1]:off[1] + main.shape[0], off[0]:off[0] + main.shape[1]]
+    ring = ndi.binary_dilation(main, iterations=6) & ~ndi.binary_dilation(main, iterations=2)
+    if not ring.any():
+        return []
+    fg, bg = float(np.median(crop[main])), float(np.median(crop[ring]))
+    if fg == bg:
+        return []
+    toward = (fg - crop) / (fg - bg)
+    # Seams: thinner than 15 px and darker than the faces around them (brighter
+    # between dark objects).
+    flat = ndi.grey_closing(crop, size=15) if fg > bg else ndi.grey_opening(crop, size=15)
+    seam = (flat - crop) / (fg - bg)
+    lab, k = ndi.label(ndi.binary_erosion(main & (toward < 0.5) & (seam < 0.15), iterations=5))
+    if k < 2:
+        return []
+    sizes = np.bincount(lab.ravel())[1:]
+    dist = ndi.distance_transform_edt(lab > 0)
+    keep = [i + 1 for i in range(k) if sizes[i] >= max(100.0, 0.05 * main.sum())]
+    if len(keep) < 2:
+        return []
+    taken = set()
+    for x, y in clicked:
+        px_, py_ = x - off[0], y - off[1]
+        near = lab[max(0, py_ - 6):py_ + 7, max(0, px_ - 6):px_ + 7]
+        taken.update(int(v) for v in np.unique(near) if v)
+    keep = [i for i in keep if i not in taken]
+    return [(int(x) + off[0], int(y) + off[1]) for y, x in ndi.maximum_position(dist, lab, keep)] if keep else []
 
 
 def _split(a, main, off, seeds):
@@ -543,6 +587,36 @@ def _split(a, main, off, seeds):
         full = np.zeros(main.shape, dtype=bool)
         full[y0:y1, x0:x1] = part
         out.append(([seeds[k - 1][0] for k in members], full))
+    return out
+
+
+CUT = "the outline runs to the image border (object cut off, or no closed edge at this point)"
+
+
+def _cut(mask, off, shape):
+    """Whether a mask placed at ``off`` reaches the border of the image."""
+    ys, xs = np.nonzero(mask)
+    return bool(ys.size) and bool(xs.min() + off[0] <= 0 or ys.min() + off[1] <= 0
+                                  or xs.max() + off[0] >= shape[1] - 1 or ys.max() + off[1] >= shape[0] - 1)
+
+
+def _outward(a, masks, off, frac):
+    """Each object of ``masks`` extended to the grey level ``frac`` of its own
+    contrast (towards the faint outer ramp) without entering a neighbour."""
+    from scipy import ndimage as ndi
+
+    h, w = masks[0].shape
+    crop = a[off[1]:off[1] + h, off[0]:off[0] + w]
+    every = np.logical_or.reduce(masks)
+    ring = ndi.binary_dilation(every, iterations=14) & ~ndi.binary_dilation(every, iterations=7)
+    out = []
+    for mask in masks:
+        core = ndi.binary_erosion(mask, iterations=3)
+        obj = float(np.median(crop[core if core.any() else mask]))
+        bg = float(np.median(crop[ring])) if ring.any() else obj
+        level = bg + frac * (obj - bg)
+        beyond = crop >= level if obj >= bg else crop <= level
+        out.append(ndi.binary_dilation(mask, iterations=8, mask=mask | (beyond & ~every)))
     return out
 
 
@@ -851,6 +925,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     d = np.abs(np.diff(raw, axis=1))
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
 
+    seg_level = max(0.5, edge_level)
     found, warnings = [], []
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
@@ -863,7 +938,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         if same is not None:
             found.append((x, y, False, same[3]))
             continue
-        res = _round_one(a, x, y, edge_level, noise) if rays else _outline_one(a, x, y, edge_level, noise)
+        res = _round_one(a, x, y, edge_level, noise) if rays else _outline_one(a, x, y, seg_level, noise)
         if isinstance(res, str) and shape == "auto":
             res2 = _round_one(a, x, y, edge_level, noise)
             if not isinstance(res2, str):
@@ -877,6 +952,16 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         sx, sy = found[j][0] - off[0], found[j][1] - off[1]
         return 0 <= sy < regs[0].shape[0] and 0 <= sx < regs[0].shape[1] and bool(regs[0][sy, sx])
 
+    # A region reaching the border is kept only when it holds several clicks: a
+    # group in which one object is cut off must not lose the others.
+    for i, (x, y, rays, res) in enumerate(found):
+        if rays or isinstance(res, str) or not _cut(res[0][0], res[1], a.shape):
+            continue
+        if any(j != i and holds(i, j) for j in range(len(found))) or _neighbours(a, res[0][0], res[1]):
+            continue
+        other = _round_one(a, x, y, edge_level, noise) if shape == "auto" else CUT
+        found[i] = (x, y, not isinstance(other, str), CUT if isinstance(other, str) else other)
+
     ok = [i for i, f in enumerate(found) if not isinstance(f[3], str)]
     ok.sort(key=lambda i: (found[i][2], -int(found[i][3][0][0].sum()), i))
     objects, done, split = [], set(), 0
@@ -887,17 +972,21 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         regs, off = res[0], res[1]
         mates = [i] + [j for j in range(len(found)) if j != i and j not in done and holds(i, j)]
         done.update(mates)
-        if len(mates) == 1:
-            objects.append((i, rays, res, regs, off, [i]))
-            continue
-        if rays:
-            parts = [(sorted(mates), regs[0])]
-        else:
-            parts = _split(a, regs[0], off, [(j, found[j][0], found[j][1]) for j in mates])
-        if len(parts) == 1:
+        parts = []
+        if not rays:
+            # The user's points, plus one in each neighbour they did not click.
+            seeds = [(j, found[j][0], found[j][1]) for j in mates]
+            extra = _neighbours(a, regs[0], off, [(found[j][0], found[j][1]) for j in mates]) \
+                if _cut(regs[0], off, a.shape) else []
+            seeds += [(-1 - n, sx, sy) for n, (sx, sy) in enumerate(extra)]
+            if len(seeds) > 1:
+                parts = _split(a, regs[0], off, seeds)
+        if len(parts) < 2:
             objects.append((min(mates), rays, res, regs, off, sorted(mates)))
             continue
-        split += len(parts)
+        parts = [([j for j in members if j >= 0], mask) for members, mask in parts]
+        parts = [(members, mask) for members, mask in parts if members and mask.any()]
+        split += 1
         from scipy import ndimage as ndi
         lab = np.zeros(regs[0].shape, dtype=np.int32)
         for k, (_, mask) in enumerate(parts, 1):
@@ -908,10 +997,37 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         for k, (members, mask) in enumerate(parts, 1):
             three = [mask, regs[1] & (near == k), regs[2] & mask]
             objects.append((members[0], rays, res, three, off, members))
-    lost = [i for i, f in enumerate(found) if i not in done]
-    for i in lost:
-        warnings.append(f"point ({found[i][0]}, {found[i][1]}): {found[i][3]}; left out")
+    left_out = []
+
+    def leave(j, reason):
+        left_out.append({"point": [found[j][0], found[j][1]], "reason": reason})
+        warnings.append(f"point ({found[j][0]}, {found[j][1]}): {reason}; left out")
+
+    for i, f in enumerate(found):
+        if i not in done:
+            leave(i, f[3])
     objects.sort(key=lambda o: o[0])
+    whole = []
+    for o in objects:
+        if not o[1] and _cut(o[3][0], o[4], a.shape):
+            for j in o[5]:
+                leave(j, CUT)
+        else:
+            whole.append(o)
+    objects = whole
+
+    # Outer edge: grow all objects together, so none takes a neighbour's pixels.
+    grown = {}
+    if edge_level < seg_level:
+        groups = {}
+        for n, o in enumerate(objects):
+            if not o[1]:
+                groups.setdefault((o[4], o[3][0].shape), []).append(n)
+        for (off_, _), group in groups.items():
+            masks = [objects[n][3][0] for n in group]
+            for f, slot in ((edge_level, 0), (max(0.05, edge_level - 0.1), 1), (edge_level + 0.15, 2)):
+                for n, mask in zip(group, _outward(a, masks, off_, f)):
+                    grown.setdefault(n, [None] * 3)[slot] = mask
 
     meas, by_rays = [], []
     for number, (first, rays, res, regs, off, members) in enumerate(objects, 1):
@@ -919,7 +1035,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         for j in members:
             if j != first:
                 warnings.append(f"point ({found[j][0]}, {found[j][1]}): same object as number {number}; counted once")
-        main, lo, hi = regs
+        main, lo, hi = grown.get(number - 1, regs)
         if rays and res[2] > 0.12:
             warnings.append(f"object {number}: irregular outline for a round object; check it on the image")
         by_rays.append(rays)
@@ -944,8 +1060,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     if not meas:
         raise ValueError("no object found under the points; click inside objects with a clear edge")
     if split:
-        warnings.append(f"{split} touching objects were separated; check their outlines, and click on each one "
-                        "of a group or the unclicked ones stay joined to a neighbour")
+        warnings.append("touching objects were separated at the line between them; check their outlines")
     if shape == "auto" and any(by_rays):
         warnings.append(f"{sum(by_rays)} of {len(meas)} objects were outlined as rounded shapes (grainy image or textured background)")
     shapes = {}
@@ -961,4 +1076,4 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         warnings.append("objects of different shapes are in the same mean; measure each kind on its own")
     return _certificate(meas, warnings, len(points), what="equivalent diameter", px=px, name=name, sha=sha,
                         edge_level=edge_level, pixel_size_u=pixel_size_u, from_file=from_file,
-                        extra={"mode": "areas", "shapes": shapes}, rep_basis="pixel counting along the outline", rep_type="B")
+                        extra={"mode": "areas", "shapes": shapes, "left_out": left_out}, rep_basis="pixel counting along the outline", rep_type="B")
