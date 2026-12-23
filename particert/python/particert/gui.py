@@ -295,6 +295,17 @@ class App:
         self.runs[rid] = out
         return {"run": rid, **cert}
 
+    def points(self, body: dict) -> dict:
+        """A value from points the user placed, without any snapping (particert.points)."""
+        from .points import measure_points
+
+        pts = [[float(v) for v in pt] for pt in body.get("points", [])][:2000]
+        px = body.get("pixel_size_nm")
+        if not px:
+            raise ValueError("pixel size unknown: set the scale first")
+        u = body.get("point_u_px")
+        return measure_points(str(body.get("kind", "")), pts, float(px), point_u_px=float(u) if u else 1.0)
+
     def bar(self, body: dict) -> dict:
         """Length in pixels of the scale bar the user traced."""
         from .manual import scale_bar
@@ -529,7 +540,9 @@ def _handler(app: App):
                     self._json(200, app.add_image(name, _Limited(self.rfile, n)))
                     return
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if u.path == "/api/scalebar":
+                if u.path == "/api/points":
+                    self._json(200, app.points(body))
+                elif u.path == "/api/scalebar":
                     self._json(200, app.bar(body))
                 elif u.path == "/api/manual":
                     self._json(200, app.manual(body))

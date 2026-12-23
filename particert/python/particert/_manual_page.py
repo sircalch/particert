@@ -24,9 +24,12 @@ ul{padding-left:18px;color:#b06a00}
 <span style="flex:1"></span><a id="back" href="/?t=__TOKEN__">← Volver</a></header>
 <main>
 <div class="card">
- <label>Qué medir</label><select id="tool"><option value="lines">Línea: ancho, espesor, distancia</option><option value="areas">Área: un clic dentro del objeto</option><option value="scale">Calibrar con la barra de escala</option></select>
+ <label>Qué medir</label><select id="tool"><option value="lines">Línea: ancho, espesor, distancia</option><option value="areas">Área: un clic dentro del objeto</option><option value="points">Puntos: los pongo yo (radio, ángulo, área…)</option><option value="scale">Calibrar con la barra de escala</option></select>
  <div id="areaopts"><label>Forma</label><select id="shape"><option value="auto">Automática</option><option value="round">Redondeada (imagen granulada o con fondo)</option><option value="any">Cualquiera (fondo liso)</option></select>
  <label>Dónde termina el objeto</label><select id="edge"><option value="0.5">Borde a media altura (estándar)</option><option value="0.2">Borde exterior (incluye el halo claro u oscuro)</option></select></div>
+ <div id="ptopts"><label>Qué calcular</label><select id="kind"><option value="distance">Distancia (2 puntos)</option><option value="circle">Radio y diámetro (3 o más puntos del borde)</option><option value="angle">Ángulo (3 puntos, el vértice en medio)</option><option value="path">Longitud siguiendo una curva (2 o más)</option><option value="polygon">Área y perímetro (3 o más)</option></select>
+ <label>Precisión de cada punto (píxeles)</label><input type="number" id="pu" step="0.1" min="0.1" value="1">
+ <p><button id="finish" class="pri">Terminar medida</button></p></div>
  <div id="scaleopts"><label>La barra de la imagen vale</label><div style="display:flex;gap:6px"><input type="number" id="barv" step="any" min="0" placeholder="ej. 10"><select id="baru" style="width:90px"><option value="1">nm</option><option value="1000" selected>µm</option><option value="1000000">mm</option></select></div><div id="barinfo" style="color:var(--mut);margin-top:4px"></div></div>
  <label>Imagen</label><select id="img"></select>
  <input type="file" id="pick" accept=".tif,.tiff,.dm3,.dm4,.png,.jpg,.jpeg,.bmp,.gif,.webp" style="margin-top:6px;width:100%">
@@ -35,19 +38,23 @@ ul{padding-left:18px;color:#b06a00}
  <label><input type="checkbox" id="snap" checked> Ajustar los extremos al borde</label></div>
  <p><button id="run" class="pri">Calcular</button> <button id="undo">Deshacer</button> <button id="clear">Borrar todo</button></p>
  <div id="count" style="color:var(--mut)"></div>
- <div id="res"></div><ul id="warn"></ul><div id="dl"></div>
+ <div id="res"></div><div id="ptres"></div><ul id="warn"></ul><div id="dl"></div>
 </div>
-<div class="card"><div id="wrap"><canvas id="cv"></canvas></div></div>
+<div class="card" style="position:relative"><div id="wrap"><canvas id="cv"></canvas></div><canvas id="loupe" width="168" height="168" hidden style="position:absolute;top:20px;right:20px;border:2px solid var(--acc);border-radius:8px;pointer-events:none;background:#000"></canvas></div>
 </main>
 <script>
 const ES={'sphere / disc':'esfera / disco','cube / square':'cubo / cuadrado','rod':'barra (rod)','star or branched':'estrella o ramificada','irregular / amorphous':'irregular / amorfa','elongated, irregular':'alargada irregular','triangle':'triángulo','hexagon or faceted':'hexágono o facetada','ellipse / oval':'elipse / óvalo','too small to tell (under 10 px)':'muy pequeña para saberlo (<10 px)'};
 const TOKEN='__TOKEN__',$=id=>document.getElementById(id);
 let timer=null,turn=0,busy=false,again=false,done=0,out=[],files=[],img=null,scale=1,lines=[],fitted=[],drag=null;
-const areas=()=>$('tool').value==='areas',scaling=()=>$('tool').value==='scale';let bar=null;
+const areas=()=>$('tool').value==='areas',scaling=()=>$('tool').value==='scale',pointing=()=>$('tool').value==='points';
+let cur=[],meas=[],held=null;
+const NEED={distance:[2,2],circle:[3,0],angle:[3,3],path:[2,0],polygon:[3,0]};
+const NAMES={length:'longitud',radius:'radio',diameter:'diámetro',angle:'ángulo',area:'área',perimeter:'perímetro','equivalent diameter':'diámetro equivalente'};let bar=null;
 function applyBar(){if(!bar)return;const v=+$('barv').value,u=+$('baru').value;if(!v){$('barinfo').textContent=`Barra: ${bar.length_px} px. Escribe cuánto vale.`;return}
  $('px').value=+(v*u/bar.length_px).toPrecision(5);$('barinfo').textContent=`Barra: ${bar.length_px} px = ${v} ${$('baru').selectedOptions[0].text} → ${$('px').value} nm por píxel`}
-function reset(){clearTimeout(timer);turn++;again=false;done=0;out=[];lines=[];fitted=[];$('res').textContent='';$('warn').innerHTML='';$('dl').innerHTML=''}
-function help(){$('help').textContent=areas()?'Haz un clic dentro de cada objeto; PartiCert lo delinea solo. Si varios se tocan, haz clic en cada uno para separarlos.':'Traza una línea cruzando lo que quieres medir; PartiCert ajusta los extremos al borde.';$('lineopts').hidden=areas()||scaling();$('areaopts').hidden=!areas();$('scaleopts').hidden=!scaling();
+function reset(){clearTimeout(timer);turn++;again=false;done=0;out=[];cur=[];meas=[];held=null;$('ptres').innerHTML='';lines=[];fitted=[];$('res').textContent='';$('warn').innerHTML='';$('dl').innerHTML=''}
+function help(){$('help').textContent=areas()?'Haz un clic dentro de cada objeto; PartiCert lo delinea solo. Si varios se tocan, haz clic en cada uno para separarlos.':'Traza una línea cruzando lo que quieres medir; PartiCert ajusta los extremos al borde.';$('lineopts').hidden=areas()||scaling()||pointing();$('ptopts').hidden=!pointing();$('run').hidden=pointing();$('areaopts').hidden=!areas();$('scaleopts').hidden=!scaling();
+ if(pointing())$('help').textContent='Cada punto queda exactamente donde haces clic. Arrastra un punto para corregirlo; con las flechas mueves el último medio píxel.';
  if(scaling())$('help').textContent='Arrastra sobre la barra de escala, de un extremo al otro; los extremos se ajustan solos.'}
 $('edge').onchange=$('shape').onchange=()=>{if(areas()&&lines.length)later()};
 $('tool').onchange=()=>{reset();help();draw()};help();
@@ -86,10 +93,43 @@ function cross(c,o,lw){const x=(o.point[0]+.5)*scale,y=(o.point[1]+.5)*scale,r=l
   const text=o.reason.includes('border')?'no medido: cortado por el borde':'no medido: sin borde claro';
   c.font=`600 ${f}px system-ui,sans-serif`;const w=c.measureText(text).width+f*.6,cx=Math.min(Math.max(x,w/2),cv.width-w/2),cy=Math.max(y-r-f,f);
   c.fillStyle='rgba(160,0,0,.9)';c.fillRect(cx-w/2,cy-f*.7,w,f*1.4);c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(text,cx,cy);c.textAlign='start';c.lineWidth=lw}
+// ---- points placed by the user ----
+const num=v=>v>=1000?v.toFixed(0):v>=100?v.toFixed(1):v.toFixed(2);
+// A value and its uncertainty in the most readable unit.
+function show(v){let {value:a,expanded_uncertainty:u,unit}=v;if(unit==='nm'&&a>=1000){a/=1000;u/=1000;unit='µm'}if(unit==='nm²'&&a>=1e6){a/=1e6;u/=1e6;unit='µm²'}return `${num(a)} ± ${u<1?u.toPrecision(2):num(u)} ${unit}`}
+const inpx=v=>v.unit==='°'?'–':num(v.pixels)+(v.unit==='nm²'?' px²':' px');
+function shape(c,m,col,lw){const P=m.points.map(p=>[p[0]*scale,p[1]*scale]);
+  const stroke=path=>{for(const [w,k] of [[lw*2.4,'#000'],[lw*1.2,col]]){c.lineWidth=w;c.strokeStyle=k;c.beginPath();path();c.stroke()}};
+  const poly=close=>()=>{P.forEach((p,i)=>c[i?'lineTo':'moveTo'](...p));if(close)c.closePath()};
+  if(m.centre){const x=m.centre[0]*scale,y=m.centre[1]*scale,r=m.radius_px*scale;stroke(()=>c.arc(x,y,r,0,7));stroke(()=>{c.moveTo(x,y);c.lineTo(...P[0])});stroke(()=>{c.moveTo(x-lw*4,y);c.lineTo(x+lw*4,y);c.moveTo(x,y-lw*4);c.lineTo(x,y+lw*4)})}
+  else if(P.length>1)stroke(poly(m.kind==='polygon'));
+  P.forEach(([x,y])=>{for(const [w,k] of [[lw*2.4,'#000'],[lw,col]]){c.lineWidth=w;c.strokeStyle=k;c.beginPath();c.moveTo(x-lw*4,y);c.lineTo(x-lw,y);c.moveTo(x+lw,y);c.lineTo(x+lw*4,y);c.moveTo(x,y-lw*4);c.lineTo(x,y-lw);c.moveTo(x,y+lw);c.lineTo(x,y+lw*4);c.stroke()}})}
+function tag(c,x,y,text){const cv=$('cv'),f=12*cv.width/Math.max(300,cv.clientWidth);c.font=`600 ${f}px system-ui,sans-serif`;const w=c.measureText(text).width+f*.6;x=Math.min(Math.max(x,w/2),cv.width-w/2);y=Math.min(Math.max(y,f),cv.height-f);
+  c.fillStyle='rgba(0,0,0,.75)';c.fillRect(x-w/2,y-f*.75,w,f*1.5);c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(text,x,y);c.textAlign='start'}
+function drawPoints(c,lw){meas.forEach((m,i)=>shape(c,m,HUE[i%HUE.length],lw));if(cur.length)shape(c,{kind:'path',points:cur},'#ffffff',lw);
+  meas.forEach((m,i)=>{const n=m.points.length,x=m.points.reduce((s,p)=>s+p[0],0)/n*scale,y=m.points.reduce((s,p)=>s+p[1],0)/n*scale,v=m.values[0];tag(c,x,y,`${i+1}: ${v.name==='radius'?'R ':''}${show(v).split(' ± ')[0]} ${v.value>=1000&&v.unit==='nm'?'µm':v.unit}`)});
+  $('count').textContent=cur.length?cur.length+' punto(s) en la medida actual':meas.length+' medida(s)'}
+function table(){if(!meas.length){$('ptres').innerHTML='';return}
+  $('ptres').innerHTML='<table style="margin-top:8px"><tr><td>#</td><td>medida</td><td>píxeles</td><td>valor (U, k=2)</td></tr>'+meas.map((m,i)=>m.values.map((v,k)=>`<tr><td>${k?'':i+1}</td><td>${NAMES[v.name]||v.name}</td><td>${inpx(v)}</td><td>${show(v)}</td></tr>`).join('')+(m.arc_degrees!==undefined?`<tr><td></td><td colspan="3" style="color:var(--mut)">arco marcado ${m.arc_degrees.toFixed(0)}°, los puntos se apartan ${m.rms_residual_px.toFixed(2)} px del círculo</td></tr>`:'')).join('')+'</table>'
+   +`<p style="color:var(--mut)">1 px = ${meas[meas.length-1].pixel_size_nm} nm</p><button id="csv">Guardar CSV</button>`;
+  $('csv').onclick=()=>{const rows=[['n','tipo','magnitud','pixeles','valor','unidad','U_k2','nm_por_pixel','puntos_x_y']];meas.forEach((m,i)=>m.values.forEach(v=>rows.push([i+1,m.kind,NAMES[v.name]||v.name,v.pixels,v.value,v.unit,v.expanded_uncertainty,m.pixel_size_nm,m.points.map(p=>p.map(n=>n.toFixed(2)).join(' ')).join('; ')])));
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.join(',')).join('\r\n')],{type:'text/csv'}));a.download='medidas_puntos.csv';a.click()}}
+async function calc(kind,points){return api('/api/points',{method:'POST',body:JSON.stringify({kind,points,pixel_size_nm:+$('px').value||null,point_u_px:+$('pu').value||1})})}
+async function finish(){const kind=$('kind').value;if(cur.length<NEED[kind][0]){$('res').textContent=`Faltan puntos: ${NEED[kind][0]} como mínimo.`;return}
+  const points=cur;try{const m=await calc(kind,points);cur=[];meas.push(m);$('res').textContent='';table();draw()}catch(e){$('res').textContent=e.message.includes('pixel size')?'Primero define la escala (tamaño de píxel o barra de escala).':e.message.includes('straight line')?'Los puntos están en línea recta: no definen un círculo.':e.message}}
+async function redo(i){try{meas[i]=await calc(meas[i].kind,meas[i].points);table();draw()}catch(e){$('res').textContent=e.message}}
+function grab(p){const tol=8*$('cv').width/$('cv').getBoundingClientRect().width/scale;for(const [i,pts] of [[-1,cur],...meas.map((m,i)=>[i,m.points])])for(let k=0;k<pts.length;k++)if(Math.hypot(pts[k][0]-p[0],pts[k][1]-p[1])<tol)return{i,pts,k};return null}
+function loupe(p){const l=$('loupe'),g=l.getContext('2d');l.hidden=false;g.imageSmoothingEnabled=false;const n=21,z=l.width/n;g.fillStyle='#000';g.fillRect(0,0,l.width,l.height);
+  g.drawImage(img,p[0]*scale-n/2,p[1]*scale-n/2,n,n,0,0,l.width,l.height);g.strokeStyle='#00e5ff';g.lineWidth=1;g.beginPath();const m=l.width/2;g.moveTo(m,0);g.lineTo(m,m-z/2);g.moveTo(m,m+z/2);g.lineTo(m,l.width);g.moveTo(0,m);g.lineTo(m-z/2,m);g.moveTo(m+z/2,m);g.lineTo(l.width,m);g.stroke()}
+$('finish').onclick=finish;$('kind').onchange=()=>{cur=[];$('res').textContent='';draw()};
+document.addEventListener('keydown',e=>{const d={ArrowLeft:[-.5,0],ArrowRight:[.5,0],ArrowUp:[0,-.5],ArrowDown:[0,.5]}[e.key];
+  if(!pointing()||/INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='Enter'){finish();return}if(!d)return;e.preventDefault();
+  const i=cur.length?-1:meas.length-1,pts=i<0?cur:meas[i]&&meas[i].points;if(!pts||!pts.length)return;const q=pts[pts.length-1];q[0]+=d[0];q[1]+=d[1];loupe(q);if(i<0)draw();else redo(i)});
 function draw(){const cv=$('cv'),c=cv.getContext('2d');if(!img)return;c.drawImage(img,0,0);const lw=Math.max(1,cv.width/Math.max(300,cv.clientWidth)*1.5);c.lineWidth=lw;
  const seg=(l,col)=>{c.strokeStyle=col;c.beginPath();c.moveTo(l[0]*scale,l[1]*scale);c.lineTo(l[2]*scale,l[3]*scale);c.stroke()};
  if(bar){c.strokeStyle='#ff3df5';c.beginPath();[[bar.x0,bar.x1],[bar.x0,bar.x0],[bar.x1,bar.x1]].forEach(([p,q],i)=>{const y=(bar.y+.5)*scale,t=i?6*lw:0;c.moveTo(p*scale,y-t);c.lineTo((q+(i?0:1))*scale,y+t)});c.stroke()}
  if(scaling()){if(drag)seg([...drag.a,...drag.b],'#ff3df5');$('count').textContent='';return}
+ if(pointing()){drawPoints(c,lw);return}
  if(areas()){fitted.forEach((m,i)=>m&&object(c,m,i,lw));
   // points still waiting for their outline
   c.fillStyle='#00c7ff';lines.slice(done).forEach(p=>{c.beginPath();c.arc(p[0]*scale,p[1]*scale,lw*2.5,0,7);c.fill()});
@@ -100,12 +140,13 @@ function draw(){const cv=$('cv'),c=cv.getContext('2d');if(!img)return;c.drawImag
  fitted.forEach(m=>m&&seg(m.line,m.used?'#ffd400':'#ff4040'));if(drag)seg([...drag.a,...drag.b],'#00c7ff');
  $('count').textContent=lines.length+' línea(s)'}
 const pt=e=>{const r=$('cv').getBoundingClientRect();return[(e.clientX-r.left)*$('cv').width/r.width/scale,(e.clientY-r.top)*$('cv').height/r.height/scale]};
-$('cv').onpointerdown=e=>{if(!img)return;if(areas()){lines.push(pt(e).map(v=>Math.round(v)));draw();later();return}$('cv').setPointerCapture(e.pointerId);drag={a:pt(e),b:pt(e)}};
-$('cv').onpointermove=e=>{if(drag){drag.b=pt(e);draw()}};
+$('cv').onpointerleave=()=>{$('loupe').hidden=true};
+$('cv').onpointerdown=e=>{if(!img)return;if(pointing()){const p=pt(e);held=grab(p);$('cv').setPointerCapture(e.pointerId);if(!held){cur.push(p);held={i:-1,pts:cur,k:cur.length-1,fresh:true}}loupe(p);draw();return}if(areas()){lines.push(pt(e).map(v=>Math.round(v)));draw();later();return}$('cv').setPointerCapture(e.pointerId);drag={a:pt(e),b:pt(e)}};
+$('cv').onpointermove=e=>{if(img&&(pointing()||scaling()))loupe(pt(e));if(held){held.pts[held.k]=pt(e);draw();return}if(drag){drag.b=pt(e);draw()}};
 $('barv').oninput=applyBar;$('baru').onchange=applyBar;
-$('cv').onpointerup=async e=>{if(!drag)return;const b=pt(e),a=drag.a;drag=null;
+$('cv').onpointerup=async e=>{if(held){const h=held;held=null;if(h.i>=0)redo(h.i);else{const n=NEED[$('kind').value][1];if(n&&cur.length===n)finish()}return}if(!drag)return;const b=pt(e),a=drag.a;drag=null;
  if(scaling()){try{bar=await api('/api/scalebar',{method:'POST',body:JSON.stringify({id:$('img').value,line:[...a,...b]})});applyBar()}catch(err){bar=null;$('barinfo').textContent=err.message}draw();return}if(Math.hypot(b[0]-a[0],b[1]-a[1])>2){lines.push([...a,...b].map(v=>Math.round(v*100)/100));fitted.push(null)}draw()};
-$('undo').onclick=()=>{lines.pop();if(areas()){turn++;fitted=[];out=[];done=0;draw();if(lines.length)later();else{reset();draw()}}else{fitted.pop();draw()}};$('clear').onclick=()=>{reset();draw()};
+$('undo').onclick=()=>{if(pointing()){if(cur.length)cur.pop();else meas.pop();table();draw();return}lines.pop();if(areas()){turn++;fitted=[];out=[];done=0;draw();if(lines.length)later();else{reset();draw()}}else{fitted.pop();draw()}};$('clear').onclick=()=>{reset();draw()};
 $('img').onchange=load;
 $('pick').onchange=async()=>{const f=$('pick').files[0];if(!f)return;try{const j=await api('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});await refresh(j.id)}catch(e){$('res').textContent=e.message}};
 function later(){clearTimeout(timer);$('res').textContent='Delineando…';timer=setTimeout(run,500)}

@@ -675,3 +675,10 @@ def test_manual_mode_in_the_app(app, tmp_path):
     j = json.loads(body)
     assert code == 200 and j["mode"] == "areas" and j["result"]["n"] == 1, j
     assert b"<polygon" in call(app, f"/run/{j['run']}/report.html?t={app.token}")[1]
+
+
+def test_points_placed_by_hand(app, tmp_path):
+    body = {"kind": "distance", "points": [[0, 0], [30, 40]], "pixel_size_nm": 2.0}
+    code, out, _ = call(app, "/api/points", body=body)
+    assert code == 200 and json.loads(out)["values"][0]["value"] == 100.0
+    assert call(app, "/api/points", body={**body, "pixel_size_nm": None})[0] == 400

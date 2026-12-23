@@ -142,6 +142,11 @@ SEM/TEM, high-resolution TEM, fluorescence and AFM images.
 
 ## Measure anything by hand
 
+To place every point yourself, as in ImageJ, choose *Puntos*: distance, curve
+length, radius and diameter (3 or more points of a rim or arc), angle, area and
+perimeter. Nothing is moved, each value comes in pixels and in units with its
+uncertainty, and a short arc honestly gives a large uncertainty for the radius.
+
 For what the automatic modes do not cover (film thickness, pore size, rod
 length, grain size, odd shapes), open **Medir a mano / Manual** in the app and
 draw a line across it. As in ImageJ you choose what to measure, but each end
