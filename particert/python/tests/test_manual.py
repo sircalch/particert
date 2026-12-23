@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 import pytest
+from scipy import ndimage
 
 from particert.manual import measure_areas, measure_lines, report_html, scale_bar, write
 
@@ -138,3 +139,45 @@ def test_scale_line_inside_a_black_box():
     img[70:80, 220:300] = 0  # label over the middle of the line
     img[72:79, 240:250] = 255
     assert scale_bar(img, 128, 75, 402, 76)["length_px"] == 283
+
+
+def _squares_side_by_side():
+    """Two bright squares of side 60 px joined by a thinner, darker seam."""
+    img = np.full((160, 220), 60.0)
+    img[50:110, 40:100] = 190.0
+    img[50:110, 104:164] = 190.0
+    img[52:108, 100:104] = 130.0
+    return ndimage.gaussian_filter(img, 1.0) + np.random.default_rng(1).normal(0, 2, img.shape)
+
+
+def test_touching_objects_are_separated_by_clicking_each():
+    c = measure_areas(_squares_side_by_side(), [(70, 80), (134, 80)], 1.0)
+    objects = c["measurements"]
+    assert len(objects) == 2
+    for o in objects:
+        assert o["shape"] == "cube / square"
+        assert abs(o["width_nm"] - 60) < 4
+    assert any("touching objects were separated" in w for w in c["warnings"])
+
+
+def test_two_clicks_on_one_object_count_it_once():
+    c = measure_areas(_squares_side_by_side(), [(55, 65), (80, 95)], 1.0)
+    assert len(c["measurements"]) == 1
+
+
+def test_clicks_on_a_noisy_background_are_refused():
+    rng = np.random.default_rng(2)
+    img = ndimage.gaussian_filter(rng.normal(40, 25, (300, 300)), 1.0)
+    for y, x in ((60, 60), (60, 240), (240, 60), (240, 240)):
+        img[y - 20:y + 20, x - 20:x + 20] = 200
+    with pytest.raises(ValueError):
+        measure_areas(img, [(150, 150), (150, 60)], 1.0)
+
+
+def test_object_next_to_a_black_data_bar():
+    img = np.full((240, 320), 95.0)
+    img[60:140, 100:180] = 180.0
+    img[200:] = 0.0
+    img = ndimage.gaussian_filter(img, 1.0) + np.random.default_rng(3).normal(0, 2, img.shape)
+    c = measure_areas(img, [(140, 100)], 1.0)
+    assert abs(c["measurements"][0]["width_nm"] - 80) < 4

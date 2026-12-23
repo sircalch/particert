@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Touching objects are separated** by clicking on each one.
+- Fixed on real micrographs: clicks on a noisy background no longer return an
+  object; an SEM black data bar no longer makes the outline leak to the border;
+  cubes are no longer named spheres.
+- `scipy` is declared in the `gui` and `report` extras (manual mode needs it).
 - **Scale calibration from the scale bar** (app: *Calibrar con la barra de
   escala*): trace the bar, type what it is worth; the ends are snapped.
 - **Shape of each clicked object**: sphere, cube, rod (length and diameter),

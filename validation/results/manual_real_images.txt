@@ -1,0 +1,17 @@
+Manual mode on open-licensed micrographs from Wikimedia Commons (images not
+committed). Checked by eye on the outlines unless a reference is given.
+
+File:Goldnanorods1.JPG (CC BY-SA 3.0), 100 nm bar = 300 px.
+  The authors' own annotations on the image: rod 1 56.33 x 13.62 nm,
+  PartiCert 57.3 x 14.9; rod 2 64.24 x 19.26, PartiCert 65.4 x 20.5.
+  Length within 2 %, width 6-9 % higher (width here is the widest part, the
+  annotation a cross-section). Third annotated rod: cut by the authors' label.
+  Two touching rods are separated when both are clicked.
+File:Nanocubes (5887830378).jpg (public domain): 10 touching cubes, 10 clicks,
+  10 separated; 8 named cube/square, 2 irregular. No reference sizes.
+File:Nanocubes.png (CC BY-SA 4.0): isolated cubes outlined, names mixed
+  (cube, faceted, irregular) at about 33 px; touching ones merge unless each is
+  clicked. No reference sizes.
+File:Maghemite silica nanoparticle cluster.jpg (CC BY-SA 4.0): one click finds
+  the core, not the outer shell. NOT solved.
+No star-shaped particle micrograph was found.

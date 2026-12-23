@@ -165,6 +165,13 @@ from 40 px up and 1-3 % low at 10-20 px. Touching objects come out as one.
 
 Not yet validated against manual measurements on real images.
 
+Touching objects are separated when you click on each one (the ones you do not
+click stay joined to a neighbour). Limits seen on real micrographs:
+agglomerates with no visible boundary are not separated; in a core-shell
+particle one click finds the core, not the outer shell (draw a line across the
+shell with *Ajustar los extremos al borde* unchecked); a few squares or rods
+are still named "irregular", so check the names on the image.
+
 ## What it does
 
 1. **Reads the scale from the file**: FEI/Thermo (`PixelWidth`), Zeiss SmartSEM

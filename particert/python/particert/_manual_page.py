@@ -46,7 +46,7 @@ const areas=()=>$('tool').value==='areas',scaling=()=>$('tool').value==='scale';
 function applyBar(){if(!bar)return;const v=+$('barv').value,u=+$('baru').value;if(!v){$('barinfo').textContent=`Barra: ${bar.length_px} px. Escribe cuánto vale.`;return}
  $('px').value=+(v*u/bar.length_px).toPrecision(5);$('barinfo').textContent=`Barra: ${bar.length_px} px = ${v} ${$('baru').selectedOptions[0].text} → ${$('px').value} nm por píxel`}
 function reset(){lines=[];fitted=[];$('res').textContent='';$('warn').innerHTML='';$('dl').innerHTML=''}
-function help(){$('help').textContent=areas()?'Haz un clic dentro de cada objeto; PartiCert lo delinea solo.':'Traza una línea cruzando lo que quieres medir; PartiCert ajusta los extremos al borde.';$('lineopts').hidden=areas()||scaling();$('areaopts').hidden=!areas();$('scaleopts').hidden=!scaling();
+function help(){$('help').textContent=areas()?'Haz un clic dentro de cada objeto; PartiCert lo delinea solo. Si varios se tocan, haz clic en cada uno para separarlos.':'Traza una línea cruzando lo que quieres medir; PartiCert ajusta los extremos al borde.';$('lineopts').hidden=areas()||scaling();$('areaopts').hidden=!areas();$('scaleopts').hidden=!scaling();
  if(scaling())$('help').textContent='Arrastra sobre la barra de escala, de un extremo al otro; los extremos se ajustan solos.'}
 $('tool').onchange=()=>{reset();help();draw()};help();
 async function api(u,opt={}){opt.headers={'X-PartiCert-Token':TOKEN,...(opt.headers||{})};const r=await fetch(u,opt),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}

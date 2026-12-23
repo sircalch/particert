@@ -25,6 +25,10 @@ import numpy as np
 STEP = 0.25  # profile sampling step, px
 DEFAULT_PIXEL_U = 0.02  # relative standard uncertainty of the pixel size
 MIN_CERTIFIED = 30
+# A rounded outline is accepted when its edge step is clear of the noise, or
+# large for the image (grainy images). Background clicks give 1.5-1.7 and 0.2.
+RAY_CONTRAST = 3.0
+RAY_SHARE = 0.6
 _T95 = {1: 12.71, 2: 4.30, 3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36, 8: 2.31, 9: 2.26, 10: 2.23,
         12: 2.18, 15: 2.13, 20: 2.09, 30: 2.04, 50: 2.01}
 
@@ -409,8 +413,12 @@ def _outline_one(a, x, y, frac, noise):
         seed = (y - y0, x - x0)
         fg = _mean_around(a, x, y)
         result = None
-        for bright in (True, False):
-            tail = np.percentile(crop, 5 if bright else 95)
+        # Two first guesses of the background: the extreme of the window and a
+        # value nearer its middle, for windows that also hold a black data bar.
+        for bright, pct in ((True, 5), (False, 95), (True, 30), (False, 70)):
+            if pct in (30, 70) and result is not None and result[0][0]:
+                continue  # the first guess already closed around the point
+            tail = np.percentile(crop, pct)
             contrast = fg - tail if bright else tail - fg
             if contrast < max(3.0 * noise, 1e-9):
                 continue
@@ -436,7 +444,12 @@ def _outline_one(a, x, y, frac, noise):
                     for f in (frac, max(0.05, frac - 0.15), min(0.95, frac + 0.15))]
             if any(r is None for r in regs):
                 continue
-            strength = abs(obj - bg)
+            big = regs[1]
+            closed = not ((y0 > 0 and big[0].any()) or (y1 < h and big[-1].any())
+                          or (x0 > 0 and big[:, 0].any()) or (x1 < w and big[:, -1].any())
+                          or (y0 == 0 and big[0].any()) or (y1 == h and big[-1].any())
+                          or (x0 == 0 and big[:, 0].any()) or (x1 == w and big[:, -1].any()))
+            strength = (closed, abs(obj - bg))
             if result is None or strength > result[0]:
                 result = (strength, regs)
         if result is None:
@@ -454,10 +467,83 @@ def _outline_one(a, x, y, frac, noise):
         half *= 2
     main = result[1][0]
     if main[0].any() and y0 == 0 or main[-1].any() and y1 == h or main[:, 0].any() and x0 == 0 or main[:, -1].any() and x1 == w:
-        return "the object is cut by the image border"
+        return "the outline runs to the image border (object cut off, or no closed edge at this point)"
     if main.sum() > 0.6 * h * w:
         return "the point is on the background"
     return result[1], (x0, y0)
+
+
+def _split(a, main, off, seeds):
+    """Cut one region holding several clicked points into the touching objects.
+
+    Each point seeds a watershed on the gradient; two parts are kept apart only
+    where the image shows a boundary (a line of background tone between them, or
+    a narrow neck), so two clicks on one object still give one object.
+    Returns [(point numbers, mask)]."""
+    from scipy import ndimage as ndi
+
+    ys, xs = np.nonzero(main)
+    y0, y1 = max(0, ys.min() - 8), min(main.shape[0], ys.max() + 9)
+    x0, x1 = max(0, xs.min() - 8), min(main.shape[1], xs.max() + 9)
+    m = main[y0:y1, x0:x1]
+    crop = a[off[1] + y0:off[1] + y1, off[0] + x0:off[0] + x1]
+    markers = np.zeros(m.shape, dtype=np.int32)
+    local = []
+    for k, (i, sx, sy) in enumerate(seeds, 1):
+        ly, lx = sy - off[1] - y0, sx - off[0] - x0
+        local.append((ly, lx))
+        yy, xx = np.ogrid[:m.shape[0], :m.shape[1]]
+        markers[((yy - ly) ** 2 + (xx - lx) ** 2 <= 9) & m] = k
+    markers[~ndi.binary_dilation(m)] = -1  # the background competes too
+    grad = ndi.gaussian_gradient_magnitude(crop, 1.5)
+    grad = (grad / max(float(grad.max()), 1e-9) * 65535).astype(np.uint16)
+    lab = ndi.watershed_ift(grad, markers)
+    lab = np.where(m & (lab > 0), lab, 0)
+    # The outer rim the background flooded goes back to the nearest object, so
+    # the outer edge stays where the region put it.
+    iy, ix = ndi.distance_transform_edt(lab == 0, return_distances=False, return_indices=True)
+    lab = np.where(m, lab[iy, ix], 0)
+    ring = ndi.binary_dilation(m, iterations=6) & ~ndi.binary_dilation(m, iterations=2)
+    fg = float(np.median(crop[m]))
+    bg = float(np.median(crop[ring])) if ring.any() else float(np.median(crop[~m])) if (~m).any() else fg
+    sign = 1.0 if fg >= bg else -1.0
+    contrast = max(abs(fg - bg), 1e-9)
+    # How far towards the background the darkest (or brightest) pixel nearby goes.
+    toward = sign * (fg - (ndi.minimum_filter if sign > 0 else ndi.maximum_filter)(crop, 5)) / contrast
+    n = len(seeds)
+    group = list(range(n + 1))
+
+    def root(k):
+        while group[k] != k:
+            k = group[k]
+        return k
+
+    grown = {k: ndi.binary_dilation(lab == k) for k in range(1, n + 1)}
+    areas = {k: int((lab == k).sum()) for k in range(1, n + 1)}
+    for i in range(1, n + 1):
+        for j in range(i + 1, n + 1):
+            border = grown[i] & (lab == j)
+            length = int(border.sum())
+            if not length:
+                continue
+            smaller = 2 * math.sqrt(max(min(areas[i], areas[j]), 1) / math.pi)
+            line = float(np.median(toward[border])) >= 0.2
+            neck = length < 0.6 * smaller
+            if not (line or neck) or min(areas[i], areas[j]) < 50:
+                group[root(j)] = root(i)
+    out = []
+    for r in sorted({root(k) for k in range(1, n + 1)}):
+        members = [k for k in range(1, n + 1) if root(k) == r]
+        part = ndi.binary_fill_holes(np.isin(lab, members))
+        # Trim the slivers the cut leaves along the seams.
+        opened, _ = ndi.label(ndi.binary_opening(part, iterations=2))
+        ly, lx = local[members[0] - 1]
+        if 0 <= ly < opened.shape[0] and 0 <= lx < opened.shape[1] and opened[ly, lx]:
+            part = opened == opened[ly, lx]
+        full = np.zeros(main.shape, dtype=bool)
+        full[y0:y1, x0:x1] = part
+        out.append(([seeds[k - 1][0] for k in members], full))
+    return out
 
 
 # -- rounded objects: the edge found along rays from the click ----------------
@@ -541,7 +627,8 @@ def _round_one(a, x, y, frac, noise):
     if best is None:
         return "no rounded object found at this point"
     strength, (cx, cy, th, rad, sc, prof), sign = best
-    if strength < max(1.0 * noise, 1e-9) or np.mean(sc > 0.3 * strength) < 0.75:
+    weak = strength < RAY_CONTRAST * noise and strength < RAY_SHARE * float(b.std())
+    if strength < max(noise, 1e-9) or weak or np.mean(sc > 0.3 * strength) < 0.75:
         return "no closed edge around this point"
     # Sub-pixel edge and its width from the profiles lined up at the edge.
     off = np.arange(-8, 9)
@@ -676,7 +763,7 @@ def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
         kind = "ellipse / oval"
     else:
         kind = "irregular / amorphous"
-    if rays and width >= 10 and aspect < 1.2 and solidity > 0.93:
+    if rays and width >= 10 and aspect < 1.2 and solidity > 0.93 and fill < 0.86:
         kind = "sphere / disc"  # a grainy outline cannot tell facets from roughness
     out = {"shape": kind, "length_nm": length * px, "width_nm": width * px, "aspect_ratio": aspect,
            "solidity": solidity}
@@ -764,7 +851,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     d = np.abs(np.diff(raw, axis=1))
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
 
-    meas, warnings, seen, by_rays = [], [], [], []
+    found, warnings = [], []
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
         rays = shape == "round"
@@ -773,20 +860,60 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             res2 = _round_one(a, x, y, edge_level, noise)
             if not isinstance(res2, str):
                 res, rays = res2, True
-        if isinstance(res, str):
-            warnings.append(f"point ({x}, {y}): {res}; left out")
+        found.append((x, y, rays, res))
+
+    # Group the points by the region they fall in, largest regions first, and
+    # cut each shared region into its touching objects.
+    def holds(i, j):
+        regs, off = found[i][3][0], found[i][3][1]
+        sx, sy = found[j][0] - off[0], found[j][1] - off[1]
+        return 0 <= sy < regs[0].shape[0] and 0 <= sx < regs[0].shape[1] and bool(regs[0][sy, sx])
+
+    ok = [i for i, f in enumerate(found) if not isinstance(f[3], str)]
+    ok.sort(key=lambda i: (found[i][2], -int(found[i][3][0][0].sum()), i))
+    objects, done, split = [], set(), 0
+    for i in ok:
+        if i in done:
             continue
+        x, y, rays, res = found[i]
         regs, off = res[0], res[1]
-        main, lo, hi = regs
-        inside = [i for i, (sx, sy) in enumerate(seen, 1)
-                  if 0 <= sy - off[1] < main.shape[0] and 0 <= sx - off[0] < main.shape[1]
-                  and main[sy - off[1], sx - off[0]]]
-        if inside:
-            warnings.append(f"point ({x}, {y}): same object as number {inside[0]}; counted once")
+        mates = [i] + [j for j in range(len(found)) if j != i and j not in done and holds(i, j)]
+        done.update(mates)
+        if len(mates) == 1:
+            objects.append((i, rays, res, regs, off, [i]))
             continue
-        seen.append((x, y))
+        if rays:
+            parts = [(sorted(mates), regs[0])]
+        else:
+            parts = _split(a, regs[0], off, [(j, found[j][0], found[j][1]) for j in mates])
+        if len(parts) == 1:
+            objects.append((min(mates), rays, res, regs, off, sorted(mates)))
+            continue
+        split += len(parts)
+        from scipy import ndimage as ndi
+        lab = np.zeros(regs[0].shape, dtype=np.int32)
+        for k, (_, mask) in enumerate(parts, 1):
+            lab[mask] = k
+        # Each part takes its share of the looser and tighter regions.
+        iy, ix = ndi.distance_transform_edt(lab == 0, return_distances=False, return_indices=True)
+        near = lab[iy, ix]
+        for k, (members, mask) in enumerate(parts, 1):
+            three = [mask, regs[1] & (near == k), regs[2] & mask]
+            objects.append((members[0], rays, res, three, off, members))
+    lost = [i for i, f in enumerate(found) if i not in done]
+    for i in lost:
+        warnings.append(f"point ({found[i][0]}, {found[i][1]}): {found[i][3]}; left out")
+    objects.sort(key=lambda o: o[0])
+
+    meas, by_rays = [], []
+    for number, (first, rays, res, regs, off, members) in enumerate(objects, 1):
+        x, y = found[first][0], found[first][1]
+        for j in members:
+            if j != first:
+                warnings.append(f"point ({found[j][0]}, {found[j][1]}): same object as number {number}; counted once")
+        main, lo, hi = regs
         if rays and res[2] > 0.12:
-            warnings.append(f"object {len(seen)}: irregular outline for a round object; check it on the image")
+            warnings.append(f"object {number}: irregular outline for a round object; check it on the image")
         by_rays.append(rays)
         area_px = int(main.sum())
         ecd = 2 * math.sqrt(area_px / math.pi)
@@ -808,6 +935,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
                                  noise * 0.4, px, rays)})
     if not meas:
         raise ValueError("no object found under the points; click inside objects with a clear edge")
+    if split:
+        warnings.append(f"{split} touching objects were separated; check their outlines, and click on each one "
+                        "of a group or the unclicked ones stay joined to a neighbour")
     if shape == "auto" and any(by_rays):
         warnings.append(f"{sum(by_rays)} of {len(meas)} objects were outlined as rounded shapes (grainy image or textured background)")
     shapes = {}
