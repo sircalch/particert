@@ -109,3 +109,9 @@ The app takes Cellpose and falls back to the classic outline where it finds
 nothing. Uncertainty model u = sqrt(0.065^2 + (0.30 D)^2), D = disagreement of
 the two outlines; fitted to 97 % coverage on 29 images; held out: nuclei 100 %,
 BAM 90 %, SEM nanoparticles 78 % (10, 10, 9 images: few, treat as indicative).
+
+HRTEM Pd/C (6 + 6 images, averaged down to 1024 px): Cellpose finds 0-6 % of
+the particles (4 of 18 with the image inverted). The classic method: error
+31 %, right 31-47 %, and the expert mean is inside U in only 5 of 12 images.
+Neither method is reliable there; the app warns when Cellpose recognises less
+than half of the clicked objects.

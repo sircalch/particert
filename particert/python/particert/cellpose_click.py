@@ -125,6 +125,9 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
     warnings.append(f"{n_cp} of {len(meas)} objects were outlined with Cellpose, {len(meas) - n_cp} with the classic method")
     if dis > 0.15:
         warnings.append(f"the two methods differ by {100 * dis:.0f} % in the typical object (usual in clusters): check the outlines")
+    if n_cp < len(meas) / 2:
+        warnings.append("Cellpose did not recognise most of the clicked objects: on such images (noisy HRTEM) the sizes "
+                        "are unreliable and the stated uncertainty is too small; outline them with points (polygon)")
     mean = float(np.mean([m["value_nm"] for m in meas]))
     extra_term = ("segmentation", "B", u_rel * mean,
                   f"model {100 * U_A:.1f} % and {U_B:.2f} x disagreement with the classic outline", math.inf)
