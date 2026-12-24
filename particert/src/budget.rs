@@ -351,7 +351,7 @@ pub(crate) fn miles_lantuejoul_mean(kept: &[(f64, f64)]) -> Option<f64> {
         .iter()
         .filter(|x| x.1 > 0.0)
         .fold((0.0, 0.0), |(a, b), &(d, win)| (a + 1.0 / win, b + d / win));
-    (sw > 0.0).then(|| swd / sw)
+    (sw > 0.0).then_some(swd / sw)
 }
 
 /// Term 4 — Calibration: relative pixel-size uncertainty, enlarged when a user
