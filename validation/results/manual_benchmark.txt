@@ -163,3 +163,22 @@ Au/Ge nanoparticles, HRTEM (nNPipe au_ge, 2026-12-23), one click per particle,
 20 images, 30 particles:
   classic:  found 83 %, right 80 %, median error 4.8 %, bias -4.8 %, background 2/15
   Cellpose: found 93 %, right 93 %, median error 5.1 %, bias -5.1 %, background 1/15
+
+Three more banks (2026-12-23), one click per object
+---------------------------------------------------
+Grain mode, now the estimate (watershed, Cellpose fixed size, Cellpose auto
+size) that agrees most with the other two; orange = no two agree (right =
+IoU >= 0.5, of all clicked grains):
+                            watershed   combined   unflagged / flagged right
+  UO2 ceramic SEM (32)        44 %        78 %         95 % / 55 %
+  optical metallography (145) 45 %        68 %         88 % / 54 %
+  perovskite SEM (170)        72 %        68 %         90 % / 58 %
+(UO2: Zenodo 17986530; metallography: Grain.zip of Zenodo 24402746.) On the
+perovskite it loses 4 points; the choice of methods was made looking at these
+three sets, so they are not an independent test.
+
+Particles of many shapes, SEM and TEM (EMPS, in Zenodo 24402746), 30 images,
+116 particles:
+  Cellpose click: right 91 %, median error 3.8 % (unflagged 100 %), background 8/81
+  classic click:  right 64 %, median error 7.2 %, background 15/81
+  threshold tool (auto level, watershed): right 64 %, median error 6.3 %

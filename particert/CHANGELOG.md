@@ -19,7 +19,8 @@
   size carries the sensitivity to the threshold level as an uncertainty term.
 - New grain mode for grains that touch with no background (films, ceramics,
   metals): watershed on gradient plus grooves, Cellpose as a second opinion
-  that flags doubtful grains. Never certified.
+  that flags doubtful grains. Never certified. The grain kept is the estimate that
+  agrees most with the others (validated on three materials).
 - Lines: objects lit from one side (cylinders in SEM) are now measured instead
   of rejected.
 - Manual areas with Cellpose: the boundary is put pixel by pixel at the chosen

@@ -1,10 +1,11 @@
 """Grains that touch each other with no background (ceramics, films, metals).
 
-There is no background to find an edge against, so grains are separated along
-their boundaries: a watershed on the grey gradient plus the dark grooves
-between grains. One click per grain. Parameters were chosen on 8 SEM images of
-perovskite films and checked on others
-(validation/results/manual_benchmark.txt); outlines must be looked at.
+There is no background to find an edge against. One click per grain; three
+estimates are made of the clicked grain (a watershed on the grey gradient plus
+the dark grooves, and Cellpose at a fixed and at an automatic size) and the one
+that agrees most with the other two is kept. A grain on which no two agree is
+flagged. Without Cellpose only the watershed is used. Validated on three
+materials (validation/results/manual_benchmark.txt); look at the outlines.
 """
 
 from __future__ import annotations
@@ -55,23 +56,53 @@ def _run(a: np.ndarray) -> np.ndarray:
     return np.pad(big, ((0, a.shape[0] - h * s), (0, a.shape[1] - w * s)), mode="edge")
 
 
-def _second_opinion(a: np.ndarray, key: str):
-    """Cellpose label image at a fixed grain-like size, or None without Cellpose.
-    Where it agrees with the watershed (IoU >= AGREE), 93 % of grains were right
-    in validation; where not, 51 %."""
+def _cellpose_labels(a: np.ndarray, key: str):
+    """(label image at a fixed grain-like size, label image at Cellpose's own
+    size), or None without Cellpose."""
     import importlib.util
 
     if importlib.util.find_spec("cellpose") is None:
         return None
+    from . import cellpose_click as C
+
     with _LOCK:
         if ("cp", key) not in _CACHE:
-            from .cellpose_click import MODEL
             from .cellpose_seg import _model
 
-            lab = _model(MODEL).eval(a.astype(np.float32), diameter=40, channels=[0, 0],
-                                     flow_threshold=0.8, cellprob_threshold=-2)[0]
+            lab = _model(C.MODEL).eval(a.astype(np.float32), diameter=40, channels=[0, 0],
+                                       flow_threshold=0.8, cellprob_threshold=-2)[0]
             _CACHE[("cp", key)] = np.asarray(lab)
-        return _CACHE[("cp", key)]
+        fixed = _CACHE[("cp", key)]
+    return fixed, C.labels(a, key)
+
+
+def _iou(p, q) -> float:
+    return float((p & q).sum()) / max(int((p | q).sum()), 1)
+
+
+def _candidates(lab, cp, a, x, y) -> list:
+    """Full-size masks of the grain under (x, y), one per method that has one."""
+    from scipy import ndimage as ndi
+
+    from .cellpose_click import refine
+
+    def filled(L, k):
+        rows, cols = ndi.find_objects((L == k).astype(np.uint8))[0]
+        out = np.zeros(L.shape, dtype=bool)
+        out[rows, cols] = ndi.binary_fill_holes(L[rows, cols] == k)
+        return out
+
+    found = [filled(lab, int(lab[y, x]))]
+    if cp is not None:
+        fixed, own = cp
+        if fixed[y, x]:
+            found.append(filled(fixed, int(fixed[y, x])))
+        if own[y, x]:
+            sub, (c0, r0) = refine(a, own, int(own[y, x]), 0.5)
+            out = np.zeros(lab.shape, dtype=bool)
+            out[r0:r0 + sub.shape[0], c0:c0 + sub.shape[1]] = sub
+            found.append(out)
+    return found
 
 
 def measure_grains(image, points, pixel_size_nm=None, *, pixel_size_u=M.DEFAULT_PIXEL_U, second=True, **_) -> dict:
@@ -86,41 +117,43 @@ def measure_grains(image, points, pixel_size_nm=None, *, pixel_size_u=M.DEFAULT_
     d = np.abs(np.diff(raw, axis=1))
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
     lab = labels(raw, sha)
-    other = _second_opinion(raw, sha) if second else None
-    boxes = ndi.find_objects(lab)
-    meas, warnings, left_out, seen = [], [], [], {}
+    cp = _cellpose_labels(raw, sha) if second else None
+    meas, warnings, left_out, taken = [], [], [], []
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
         if not (0 <= y < lab.shape[0] and 0 <= x < lab.shape[1]):
             left_out.append({"point": [x, y], "reason": "point outside the image"})
             continue
-        k = int(lab[y, x])
-        if k in seen:
-            warnings.append(f"point ({x}, {y}): same object as number {seen[k]}; counted once")
+        found = _candidates(lab, cp, a, x, y)
+        # the estimate closest to the others (a missing one agrees with nothing)
+        agree = [sum(_iou(m, q) for j, q in enumerate(found) if j != i) for i, m in enumerate(found)]
+        # an estimate that runs into the image edge gives way to one that does not
+        inner = [i for i, m in enumerate(found) if not (m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any())]
+        best = max(inner or range(len(found)), key=agree.__getitem__)
+        full = found[best]
+        same = next((i for i, m in enumerate(taken) if _iou(full, m) > 0.5), None)
+        if same is not None:
+            warnings.append(f"point ({x}, {y}): same object as number {same + 1}; counted once")
             continue
-        rows, cols = boxes[k - 1]
+        rows, cols = ndi.find_objects(full.astype(np.uint8))[0]
         if rows.start <= 0 or cols.start <= 0 or rows.stop >= lab.shape[0] or cols.stop >= lab.shape[1]:
             left_out.append({"point": [x, y], "reason": M.CUT})
             warnings.append(f"point ({x}, {y}): {M.CUT}; left out")
             continue
         r0, c0 = rows.start - 1, cols.start - 1
-        mask = ndi.binary_fill_holes(lab[r0:rows.stop + 1, c0:cols.stop + 1] == k)
+        mask = full[r0:rows.stop + 1, c0:cols.stop + 1]
         m = M._measure_mask(mask, ndi.binary_dilation(mask), ndi.binary_erosion(mask), (c0, r0),
                             a, noise, px, pixel_size_u, False, [x, y])
-        m["check"] = False  # grains are often not convex, so no notch test
-        m["shape"] = "grain"
-        if other is not None:
-            k2 = int(other[y, x])
-            whole = lab == k
-            twin = other == k2 if k2 else np.zeros(lab.shape, dtype=bool)
-            if (whole & twin).sum() < AGREE * (whole | twin).sum():
-                m["check"] = True
-                warnings.append(f"object {len(meas) + 1}: two methods disagree on this grain; check its outline")
-        seen[k] = len(meas) + 1
+        m["shape"] = "grain"  # grains are often not convex, so no notch test
+        m["check"] = cp is not None and max((_iou(full, q) for j, q in enumerate(found) if j != best),
+                                            default=0.0) < AGREE
+        if m["check"]:
+            warnings.append(f"object {len(meas) + 1}: the methods disagree on this grain; check its outline")
+        taken.append(full)
         meas.append(m)
     if not meas:
         raise ValueError("no whole grain under the points (grains cut by the image edge are not measured)")
-    warnings.append("grain mode: boundaries are estimated and about 1 grain in 3 was wrong in validation; "
+    warnings.append("grain mode: boundaries are estimated and about 1 grain in 4 was wrong in validation; "
                     "look at every outline and redo the bad ones with points (polygon). Not for particles on a background")
     mean = float(np.mean([m["value_nm"] for m in meas]))
     extra_term = ("segmentation", "B", U_MODEL * mean, "boundary estimation between touching grains", math.inf)
