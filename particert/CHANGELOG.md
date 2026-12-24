@@ -13,6 +13,9 @@
   worth and drag along it; a solid bar is found to the pixel, on a ruler of
   ticks the drawn ends are kept. Its uncertainty now also enters lines and
   areas. A missing, short, tilted or file-contradicting scale is flagged.
+- New grain mode for grains that touch with no background (films, ceramics,
+  metals): watershed on gradient plus grooves, Cellpose as a second opinion
+  that flags doubtful grains. Never certified.
 - Lines: objects lit from one side (cylinders in SEM) are now measured instead
   of rejected.
 - Manual areas with Cellpose: the boundary is put pixel by pixel at the chosen

@@ -281,7 +281,11 @@ class App:
                 raise ValueError("click inside at least one object")
             shape = body.get("shape") if body.get("shape") in ("auto", "any", "round") else "auto"
             edge = 0.2 if body.get("edge_level") == 0.2 else 0.5
-            if body.get("cellpose") and has_cellpose():
+            if body.get("grains"):
+                from .grains import measure_grains
+
+                cert = measure_grains(info["path"], points, px, **more)
+            elif body.get("cellpose") and has_cellpose():
                 from .cellpose_click import measure_areas_cellpose
 
                 cert = measure_areas_cellpose(info["path"], points, px, shape=shape, edge_level=edge, **more)

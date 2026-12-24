@@ -148,3 +148,13 @@ Areas, one click per object (median diameter error; right = IoU >= 0.5):
     error 9.1 % (outer edge: 7.1 %, right 92 %), background 7/96
   SEM perovskite grains (Zenodo 21263625), 10 images: found 78 %, right 42 %,
     error 14.5 %: touching grains with no background are NOT reliable
+
+Grain mode (particert.grains, 2026-12-23), perovskite SEM (Zenodo 21263625)
+---------------------------------------------------------------------------
+8 images to choose the method, 24 reserved (17 with 3+ whole grains).
+  before (Cellpose/classic path): right (IoU >= 0.5) 42 %, median error 14.5 %
+  grain mode, reserved:           right 72 %, median error 11.0 %, bias +4 %
+    where it agrees with Cellpose (58 grains):  right 95 %, error 8.9 %
+    where not, flagged orange (85 grains):      right 56 %, error 14.2 %
+  mean diameter of the clicked grains inside mean +- U: 17/17 (U is wide,
+  median 56 %). One material only; other materials are not validated.
