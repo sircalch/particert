@@ -53,6 +53,110 @@ def _run(a: np.ndarray) -> np.ndarray:
     return out
 
 
+def refine(a: np.ndarray, lab: np.ndarray, k: int, level: float = 0.5, passes: int = 3):
+    """Put the boundary of Cellpose object ``k`` where the grey value crosses
+    ``level`` between the object and the background around it, pixel by pixel
+    (Cellpose outlines run 1-3 px wide of the edge). Boundaries shared with
+    other objects stay Cellpose's. Returns (mask, (x0, y0)) of the crop."""
+    from scipy import ndimage as ndi
+
+    rows, cols = ndi.find_objects((lab == k).astype(np.uint8))[0]
+    area = int((lab[rows, cols] == k).sum())
+    r = math.sqrt(area / math.pi)
+    band = int(min(max(round(0.25 * r), 3), 10))
+    r0, c0 = max(rows.start - band - 4, 0), max(cols.start - band - 4, 0)
+    win = (slice(r0, rows.stop + band + 4), slice(c0, cols.stop + band + 4))
+    sub, own, near = a[win], lab[win] == k, lab[win]
+    other = (near > 0) & ~own
+    core = ndi.binary_erosion(own, iterations=max(1, min(band, int(r / 2))))
+    outer = ndi.binary_dilation(own, iterations=band)
+    ring = ndi.binary_dilation(own, iterations=band + 3) & ~ndi.binary_dilation(own, iterations=2) & (near == 0)
+    rim = own & ~core
+    if ring.sum() < 8 or rim.sum() < 4:
+        return ndi.binary_fill_holes(own), (c0, r0)
+    bg = float(np.median(sub[ring]))
+    top = float(np.percentile(sub[rim], 70 if np.median(sub[rim]) >= bg else 30))
+    if abs(top - bg) < 1e-6:
+        return ndi.binary_fill_holes(own), (c0, r0)
+    beyond = (sub - (bg + level * (top - bg))) * np.sign(top - bg) > 0
+    new = core | (outer & ~other & beyond)
+    comp, n = ndi.label(new)
+    if n > 1:
+        sizes = np.bincount(comp[core], minlength=n + 1) if core.any() else np.bincount(comp.ravel())
+        sizes[0] = 0
+        new = comp == int(sizes.argmax())
+    new = ndi.binary_fill_holes(new)
+    # A much too wide outline needs another pass from the tighter one.
+    if passes > 1 and 16 <= new.sum() < 0.9 * area:
+        lab2 = lab[win].copy()
+        lab2[own & ~new] = 0
+        lab2[new] = k
+        m2, (x0, y0) = refine(sub, lab2, k, level, passes - 1)
+        return m2, (x0 + c0, y0 + r0)
+    if not 0.4 * area <= new.sum() <= 1.6 * area:  # no clear edge: keep Cellpose's
+        new = ndi.binary_fill_holes(own)
+    return new, (c0, r0)
+
+
+def cut_of_body(a: np.ndarray, part: np.ndarray, whole: np.ndarray, noise: float) -> str | None:
+    """"single" if Cellpose's ``part`` is a piece cut out of ``whole`` (the classic
+    outline) where nothing separates them: no seam in the grey values along the
+    cut and no notch in the outline where it ends. Rods, stars and irregular
+    particles are cut this way; touching particles show a seam or a neck.
+    "notched" if there is no seam but a notch: one click cannot tell an
+    irregular particle from two touching ones. None otherwise."""
+    from scipy import ndimage as ndi
+    from scipy.spatial import ConvexHull
+
+    if whole.sum() < 1.25 * part.sum() or (part & whole).sum() < 0.8 * part.sum():
+        return None
+    edge_whole = whole & ~ndi.binary_erosion(whole)
+    cut = part & ~ndi.binary_erosion(part) & ndi.binary_erosion(whole, iterations=2)
+    if cut.sum() < 4:
+        return None
+    core = ndi.binary_erosion(part, iterations=3)
+    if core.sum() < 10:
+        return None
+    inside = float(np.median(a[core]))
+    ring = ndi.binary_dilation(whole, iterations=6) & ~ndi.binary_dilation(whole, iterations=2)
+    contrast = abs(inside - float(np.median(a[ring]))) if ring.any() else 0.0
+    if np.percentile(np.abs(a[cut] - inside), 75) > 0.15 * contrast + 2 * noise:
+        return None  # a seam: they are different particles
+    ys, xs = np.nonzero(edge_whole)
+    hull = ConvexHull(np.column_stack([xs, ys]))
+    ends = edge_whole & ndi.binary_dilation(cut, iterations=4)
+    ey, ex = np.nonzero(ends)
+    if not len(ex):
+        return "single"
+    # Depth of those outline pixels below the convex hull (a neck is deep).
+    depth = -(np.column_stack([ex, ey]) @ hull.equations[:, :2].T + hull.equations[:, 2]).max(axis=1)
+    return "single" if depth.max() < 0.07 * 2 * math.sqrt(part.sum() / math.pi) else "notched"
+
+
+def contrast(a: np.ndarray, mask: np.ndarray) -> float:
+    """Median grey value of ``mask`` minus that of the ring around it."""
+    from scipy import ndimage as ndi
+
+    rows, cols = ndi.find_objects(mask.astype(np.uint8))[0]
+    win = (slice(max(rows.start - 8, 0), rows.stop + 8), slice(max(cols.start - 8, 0), cols.stop + 8))
+    m, sub = mask[win], a[win]
+    ring = ndi.binary_dilation(m, iterations=7) & ~ndi.binary_dilation(m, iterations=2)
+    return float(np.median(sub[m]) - np.median(sub[ring])) if ring.any() else 0.0
+
+
+#: A classic fallback object needs this share of the contrast of the objects
+#: Cellpose recognised, with the same sign (validation: real particles p1 0.38).
+MIN_CONTRAST = 0.3
+
+
+def _raster(outline, shape) -> np.ndarray:
+    from PIL import Image, ImageDraw
+
+    im = Image.new("1", (shape[1], shape[0]), 0)
+    ImageDraw.Draw(im).polygon([(float(x), float(y)) for x, y in outline], outline=1, fill=1)
+    return np.asarray(im, dtype=bool)
+
+
 def _inside(poly, x, y) -> bool:
     hit = False
     for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
@@ -62,7 +166,7 @@ def _inside(poly, x, y) -> bool:
 
 
 def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
-                           pixel_size_u=M.DEFAULT_PIXEL_U, label_image=None) -> dict:
+                           pixel_size_u=M.DEFAULT_PIXEL_U, edge_level=0.5, label_image=None) -> dict:
     """As :func:`particert.manual.measure_areas`, separating particles with
     Cellpose. ``label_image`` replaces the Cellpose run (for tests)."""
     from scipy import ndimage as ndi
@@ -76,13 +180,17 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
     lab = np.asarray(label_image) if label_image is not None else labels(raw, sha)
     try:  # the classic outlines: fallback, and the second opinion for U
-        classic = M.measure_areas(image, points, pixel_size_nm, shape=shape, pixel_size_u=pixel_size_u)
+        classic = M.measure_areas(image, points, pixel_size_nm, shape=shape, pixel_size_u=pixel_size_u,
+                                  edge_level=edge_level)
     except ValueError:
         classic = {"measurements": [], "left_out": []}
 
     boxes = ndi.find_objects(lab)
     meas, warnings, left_out, seen, disagreement = [], [], [], {}, []
     n_cp = 0
+    # What a particle looks like in this image: brighter or darker, and by how much.
+    some = [k for k, b in enumerate(boxes, 1) if b is not None][:40]
+    usual = float(np.median([contrast(a, lab == k) for k in some])) if some else 0.0
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
         if not (0 <= y < lab.shape[0] and 0 <= x < lab.shape[1]):
@@ -90,6 +198,16 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
             continue
         other = next((m for m in classic["measurements"] if m["point"] == [x, y] or _inside(m["outline"], x, y)), None)
         k = int(lab[y, x])
+        if k and other is not None:
+            part = np.zeros(lab.shape, dtype=bool)
+            mask, (c0, r0) = refine(a, lab, k, edge_level)
+            part[r0:r0 + mask.shape[0], c0:c0 + mask.shape[1]] = mask
+            cut = cut_of_body(a, part, _raster(other["outline"], lab.shape), noise)
+            if cut == "single":
+                k = 0  # keep the whole object
+            elif cut == "notched":
+                warnings.append(f"point ({x}, {y}): only a part of a uniform region was taken; if it is one irregular particle "
+                                "(star, dendrite, amorphous), untick the Cellpose separation")
         if k:
             if k in seen:
                 warnings.append(f"point ({x}, {y}): same object as number {seen[k]}; counted once")
@@ -99,16 +217,20 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                 left_out.append({"point": [x, y], "reason": M.CUT})
                 warnings.append(f"point ({x}, {y}): {M.CUT}; left out")
                 continue
-            r0, c0 = max(rows.start - 2, 0), max(cols.start - 2, 0)
-            mask = ndi.binary_fill_holes(lab[r0:rows.stop + 2, c0:cols.stop + 2] == k)
-            small = ndi.binary_erosion(mask)
-            m = M._measure_mask(mask, ndi.binary_dilation(mask), small if small.any() else mask, (c0, r0),
-                                a, noise, px, pixel_size_u, False, [x, y])
+            mask, off = refine(a, lab, k, edge_level)
+            looser, tighter = (refine(a, lab, k, edge_level + d)[0] for d in (-0.15, 0.15))
+            m = M._measure_mask(mask, looser, tighter, off, a, noise, px, pixel_size_u, False, [x, y])
             if m["check"]:
                 warnings.append(f"object {len(meas) + 1}: {M.NOTCHES}")
             seen[k] = len(meas) + 1
             n_cp += 1
             disagreement.append(min(abs(other["value_nm"] / m["value_nm"] - 1), 1.0) if other else 1.0)
+        elif (other is not None and usual
+              and contrast(a, _raster(other["outline"], lab.shape)) / usual < MIN_CONTRAST):
+            left_out.append({"point": [x, y], "reason": "no particle found at this point"})
+            warnings.append(f"point ({x}, {y}): this looks like background (a gap or a faint patch), not like the "
+                            "other particles; left out. Outline it with points if it is one")
+            continue
         elif other is not None and other not in meas:
             m = dict(other, px=other["value_nm"] / px)
             disagreement.append(1.0)
@@ -133,6 +255,6 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                   f"model {100 * U_A:.1f} % and {U_B:.2f} x disagreement with the classic outline", math.inf)
     shapes = M._shape_means(meas)
     return M._certificate(meas, warnings, len(points), what="equivalent diameter", px=px, name=name, sha=sha,
-                          edge_level=0.5, pixel_size_u=pixel_size_u, from_file=from_file,
+                          edge_level=edge_level, pixel_size_u=pixel_size_u, from_file=from_file,
                           extra={"mode": "areas", "segmenter": "cellpose", "shapes": shapes, "left_out": left_out},
                           rep_basis="pixel counting along the outline", rep_type="B", extra_terms=[extra_term])

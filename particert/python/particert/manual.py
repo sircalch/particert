@@ -980,6 +980,11 @@ def _solidity(mask) -> float:
     return float(ys.size / ConvexHull(corners).volume)  # .volume is the area in 2-D
 
 
+def _holds(mask: np.ndarray, x: int, y: int, reach: int = 3) -> bool:
+    """True if (x, y) lies in ``mask`` or within ``reach`` pixels of it."""
+    return bool(mask[max(y - reach, 0):y + reach + 1, max(x - reach, 0):x + reach + 1].any())
+
+
 NOTCHES = ("the outline has deep notches, so it is probably several touching particles; click each one, "
            "or outline it yourself with points (polygon). Fine if it is one irregular particle")
 
@@ -1159,6 +1164,11 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         if rays and res[2] > 0.12:
             warnings.append(f"object {number}: irregular outline for a round object; check it on the image")
         by_rays.append(rays)
+        if not _holds(main, x - off[0], y - off[1]):
+            warnings.append(f"point ({x}, {y}): the outline found does not contain the click; left out")
+            left_out.append({"point": [x, y], "reason": "no particle found at this point"})
+            by_rays.pop()
+            continue
         m = _measure_mask(main, lo, hi, off, a, noise, px, pixel_size_u, rays, [x, y])
         if m["check"]:
             warnings.append(f"object {number}: {NOTCHES}")

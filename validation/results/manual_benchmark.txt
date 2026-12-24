@@ -115,3 +115,19 @@ the particles (4 of 18 with the image inverted). The classic method: error
 31 %, right 31-47 %, and the expert mean is inside U in only 5 of 12 images.
 Neither method is reliable there; the app warns when Cellpose recognises less
 than half of the clicked objects.
+
+Pixel-level edges and false detections (2026-12-23)
+---------------------------------------------------
+Exact-size synthetic shapes: diameter within 0.5 px for r >= 15 px discs,
+cubes, polygons, rods, hollow rings; fibre widths by line within 0.1 px.
+Stars and amorphous shapes: Cellpose may take one part (-37 to -45 %); the
+classic outline is exact there (untick the separation).
+Held-out images, full app path, median diameter error (right = IoU >= 0.5):
+                  half height (default)     outer edge
+nuclei (BBBC039)  1.9 % (99 %), bias +0.3   8.4 % (98 %), bias +8.4
+SEM nanoparticles 11.5 % (91 %), bias -11.5 3.4 % (97 %), bias -1.7
+BAM TiO2          5.0 % (85 %), bias +1.1   6.9 % (86 %), bias +6.6
+Clicks on background away from expert masks that returned an object: nuclei
+8 of 100 (some are nuclei missing in the masks), SEM 0 of 90 (data bar
+excluded). The uncertainty model of Cellpose was fitted before this change
+and has not been refitted.

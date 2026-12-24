@@ -13,6 +13,10 @@
   worth and drag along it; a solid bar is found to the pixel, on a ruler of
   ticks the drawn ends are kept. Its uncertainty now also enters lines and
   areas. A missing, short, tilted or file-contradicting scale is flagged.
+- Manual areas with Cellpose: the boundary is put pixel by pixel at the chosen
+  edge level (Cellpose draws 1-3 px wide); rods and other bodies that Cellpose
+  cuts where nothing separates them are kept whole; a click on background no
+  longer returns a neighbouring piece.
 - Manual areas can use Cellpose (`pip install particert[cellpose]`): one click
   per particle also inside clusters, with a segmentation term in the budget
   that grows when Cellpose and the classic outline disagree.
