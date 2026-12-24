@@ -174,16 +174,27 @@ single particles there.
 For areas, choose *Área* and click inside each object (particle, pore, grain,
 plate): it is outlined on its own and you get area, equivalent diameter and
 Feret diameters. On synthetic shapes the diameter was within 1 % on average
-from 40 px up and 1-3 % low at 10-20 px. Touching objects come out as one.
+from 40 px up and 1-3 % low at 10-20 px. Tick *Separar partículas juntas
+(Cellpose)* for objects that touch and for AFM images. Tick *Granos en
+contacto* for grains with no background between them (never certified).
 
-Not yet validated against manual measurements on real images.
+Measured against annotated public images, one click per object
+(`validation/results/manual_benchmark.txt`); "right" is the share of objects
+whose outline matched the annotation:
 
-Touching objects are separated when you click on each one (the ones you do not
-click stay joined to a neighbour). Limits seen on real micrographs:
-agglomerates with no visible boundary are not separated; in a core-shell
-particle one click finds the core, not the outer shell (draw a line across the
-shell with *Ajustar los extremos al borde* unchecked); a few squares or rods
-are still named "irregular", so check the names on the image.
+| Images | Right | Median diameter error |
+|---|---|---|
+| AFM, circles, hexagons, squares (158), Cellpose | 100 % | 2.6 % |
+| AFM, bacilli and cocci (154), Cellpose | 90 % | 6.0 % |
+| SEM particles of many shapes (116), Cellpose | 91 % | 3.8 % |
+| Grains in contact, three materials, grain mode | 68-78 % | |
+
+Limits: about 1 grain in 4 to 1 in 3 is wrong, so check the orange outlines;
+without Cellpose, a click on the noisy background of an AFM image often returns
+an object (22 of 90 clicks); agglomerates with no visible boundary are not
+separated; in a core-shell particle one click finds the core, not the outer
+shell (draw a line across the shell with *Ajustar los extremos al borde*
+unchecked).
 
 ### As in ImageJ
 
@@ -686,7 +697,7 @@ particert.certificate_pdf("results")            # results/certificate.pdf: print
 A preprint is in preparation. Until then, please cite the software:
 
 > Monreal Hernández, A. (2026). *PartiCert: SEM/TEM nanoparticle sizing with an
-> automatic uncertainty budget* (v0.11.0) [Computer software]. Zenodo.
+> automatic uncertainty budget* (v0.12.0) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.25140351
 
 The DOI above always resolves to the latest version; version 0.1.0 specifically is

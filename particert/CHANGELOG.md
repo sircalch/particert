@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-24)
 
 - **Points you place yourself** (app: *Puntos*; Python:
   `particert.points.measure_points`): distance, length along a curve, radius
