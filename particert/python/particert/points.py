@@ -13,7 +13,8 @@ import math
 import numpy as np
 
 # kind: (fewest points, most points or None)
-KINDS = {"distance": (2, 2), "path": (2, None), "circle": (3, None), "angle": (3, 3), "polygon": (3, None)}
+KINDS = {"distance": (2, 2), "path": (2, None), "circle": (3, None), "angle": (3, 3), "polygon": (3, None),
+         "oval": (2, 2), "ellipse": (3, 3), "freehand": (3, None)}
 DEFAULT_POINT_U = 1.0  # px, standard uncertainty of a hand-placed point
 DEFAULT_PIXEL_U = 0.02
 
@@ -52,10 +53,45 @@ def _values(kind, p):
         if not np.any(a) or not np.any(b):
             raise ValueError("the three points of an angle must be different")
         return {"angle": (math.degrees(math.atan2(abs(a[0] * b[1] - a[1] * b[0]), float(a @ b))), 0)}
+    if kind in ("oval", "ellipse"):
+        if kind == "oval":  # two opposite corners of the box around it
+            a, b = np.abs(p[1] - p[0]) / 2
+        else:  # the two ends of one axis, then any point of the rim
+            axis = p[1] - p[0]
+            a = float(np.hypot(*axis)) / 2
+            if a == 0:
+                raise ValueError("the two ends of the axis must be different")
+            t = axis / (2 * a)
+            q = p[2] - (p[0] + p[1]) / 2
+            along, across = float(q @ t) / a, abs(float(q[0] * t[1] - q[1] * t[0]))
+            if abs(along) > 0.95 or across == 0:
+                raise ValueError("put the third point on the side of the ellipse, away from the axis ends")
+            b = across / math.sqrt(1 - along * along)
+        if not (a > 0 and b > 0):
+            raise ValueError("the oval has no width or no height")
+        h = ((a - b) / (a + b)) ** 2
+        sizes = ((("width", 2 * a), ("height", 2 * b)) if kind == "oval"
+                 else (("major axis", 2 * max(a, b)), ("minor axis", 2 * min(a, b))))
+        out = {n: (float(v), 1) for n, v in sizes}
+        out.update({"area": (math.pi * a * b, 2),
+                    "perimeter": (math.pi * (a + b) * (1 + 3 * h / (10 + math.sqrt(4 - 3 * h))), 1),
+                    "equivalent diameter": (2 * math.sqrt(a * b), 1)})
+        return out
     x, y = p[:, 0], p[:, 1]
     area = 0.5 * abs(float(x @ np.roll(y, -1) - y @ np.roll(x, -1)))
     return {"area": (area, 2), "perimeter": (float(np.hypot(*(np.roll(p, -1, axis=0) - p).T).sum()), 1),
             "equivalent diameter": (2 * math.sqrt(area / math.pi), 1)}
+
+
+def _smooth_outline(p, step=2.0):
+    """A hand-drawn outline resampled every ``step`` px and lightly averaged,
+    so that the tremor of the hand does not lengthen it."""
+    q = np.vstack([p, p[:1]])
+    s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))])
+    n = max(int(s[-1] / step), 8)
+    at = np.linspace(0, s[-1], n, endpoint=False)
+    r = np.column_stack([np.interp(at, s, q[:, 0]), np.interp(at, s, q[:, 1])])
+    return (np.roll(r, 1, axis=0) + 2 * r + np.roll(r, -1, axis=0)) / 4
 
 
 def measure_points(kind, points, pixel_size_nm, *, point_u_px=DEFAULT_POINT_U,
@@ -76,9 +112,19 @@ def measure_points(kind, points, pixel_size_nm, *, point_u_px=DEFAULT_POINT_U,
     if not px > 0:
         raise ValueError("pixel size unknown: set the scale first")
     base = _values(kind, p)
+    if kind == "freehand":
+        base = _values("polygon", p)
+        base["perimeter"] = _values("polygon", _smooth_outline(p))["perimeter"]
     var = {k: 0.0 for k in base}
     h = 1e-3
-    for i in range(len(p)):
+    if kind == "freehand":
+        # The points of one stroke are not independent: a hand that runs
+        # inside or outside the edge does so for long stretches. The whole
+        # outline is taken as offset by point_u_px.
+        var = {"area": (base["perimeter"][0] * point_u_px) ** 2,
+               "perimeter": (2 * math.pi * point_u_px) ** 2,
+               "equivalent diameter": (2 * point_u_px) ** 2}
+    for i in range(0 if kind == "freehand" else len(p)):
         for axis in (0, 1):
             up, down = p.copy(), p.copy()
             up[i, axis] += h

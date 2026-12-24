@@ -13,6 +13,10 @@
   worth and drag along it; a solid bar is found to the pixel, on a ruler of
   ticks the drawn ends are kept. Its uncertainty now also enters lines and
   areas. A missing, short, tilted or file-contradicting scale is flagged.
+- ImageJ-like tools on the manual page: oval, tilted ellipse and freehand
+  outlines; threshold (Otsu or a slider) with particle analysis: smallest and
+  largest area, circularity, edge exclusion, hole filling, watershed. The mean
+  size carries the sensitivity to the threshold level as an uncertainty term.
 - New grain mode for grains that touch with no background (films, ceramics,
   metals): watershed on gradient plus grooves, Cellpose as a second opinion
   that flags doubtful grains. Never certified.

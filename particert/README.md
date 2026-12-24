@@ -185,6 +185,14 @@ particle one click finds the core, not the outer shell (draw a line across the
 shell with *Ajustar los extremos al borde* unchecked); a few squares or rods
 are still named "irregular", so check the names on the image.
 
+### As in ImageJ
+
+On the same page: **Points** has oval, tilted ellipse and freehand outlines,
+besides distance, curve length, angle, circle and polygon. **Threshold**
+measures every particle on one side of a grey level (automatic by Otsu or a
+slider, 0-255), with smallest and largest area, minimum circularity, exclusion
+of edge objects, hole filling and watershed separation.
+
 ## What it does
 
 1. **Reads the scale from the file**: FEI/Thermo (`PixelWidth`), Zeiss SmartSEM

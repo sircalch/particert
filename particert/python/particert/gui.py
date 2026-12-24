@@ -275,7 +275,21 @@ class App:
         px = float(px) if px else None
         rel = body.get("pixel_size_u")  # from the user's marking of the scale bar
         more = {"pixel_size_u": min(max(float(rel), 0.0), 0.5)} if rel else {}
-        if body.get("tool") == "areas":
+        if body.get("tool") == "threshold":
+            from .threshold import measure_threshold
+
+            def num(key, default, lo, hi):
+                v = body.get(key)
+                return default if v in (None, "") else min(max(float(v), lo), hi)
+
+            level = body.get("level")
+            cert = measure_threshold(
+                info["path"], px, level=None if level in (None, "") else min(max(float(level), 0.0), 255.0),
+                bright={"bright": True, "dark": False}.get(body.get("side")),
+                min_area_px=int(num("min_area", 20, 4, 1e9)), max_area_px=int(num("max_area", 0, 0, 1e9)),
+                min_circularity=num("min_circ", 0.0, 0.0, 1.0), exclude_edges=bool(body.get("exclude_edges", True)),
+                fill_holes=bool(body.get("fill_holes", True)), watershed=bool(body.get("watershed", False)), **more)
+        elif body.get("tool") == "areas":
             points = [[float(v) for v in pt] for pt in body.get("points", [])][:2000]
             if not points or any(len(pt) != 2 for pt in points):
                 raise ValueError("click inside at least one object")

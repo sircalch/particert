@@ -158,3 +158,8 @@ Grain mode (particert.grains, 2026-12-23), perovskite SEM (Zenodo 21263625)
     where not, flagged orange (85 grains):      right 56 %, error 14.2 %
   mean diameter of the clicked grains inside mean +- U: 17/17 (U is wide,
   median 56 %). One material only; other materials are not validated.
+
+Au/Ge nanoparticles, HRTEM (nNPipe au_ge, 2026-12-23), one click per particle,
+20 images, 30 particles:
+  classic:  found 83 %, right 80 %, median error 4.8 %, bias -4.8 %, background 2/15
+  Cellpose: found 93 %, right 93 %, median error 5.1 %, bias -5.1 %, background 1/15
