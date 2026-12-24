@@ -182,3 +182,18 @@ Particles of many shapes, SEM and TEM (EMPS, in Zenodo 24402746), 30 images,
   Cellpose click: right 91 %, median error 3.8 % (unflagged 100 %), background 8/81
   classic click:  right 64 %, median error 7.2 %, background 15/81
   threshold tool (auto level, watershed): right 64 %, median error 6.3 %
+
+AFM, real labelled images (Zenodo 17037230, DriveAFM), one click per object,
+30 images per set (2026-12-23):
+  geometric shapes (158):   Cellpose right 100 %, error 2.6 %, background 0/90
+                            classic  right  99 %, error 2.5 %, background 22/90
+                            threshold right 99 %, error 2.9 %
+  bacilli and cocci (154):  Cellpose right  90 %, error 6.0 %, background 4/90
+                            classic  right  53 %, error 16 %, background 22/90
+                            threshold right 21 % (touching cells)
+  The classic background objects are noise specks and scan-line bands.
+
+Synthetic dots, exact size (blurred discs, classic click, 20 per case),
+median diameter error, contrast/noise 8.8 | 3.5 | 2.0:
+  5 px 7 | 6 | 11 %;  7 px 5 | 5 | 13 %;  10 px 2 | 2 | 8 %;  15-25 px <= 2 %
+CdSe quantum dots (Dryad 10.7941/D1SP93) not tested: download needs a login.
