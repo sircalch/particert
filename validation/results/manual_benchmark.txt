@@ -131,3 +131,20 @@ Clicks on background away from expert masks that returned an object: nuclei
 8 of 100 (some are nuclei missing in the masks), SEM 0 of 90 (data bar
 excluded). The uncertainty model of Cellpose was fitted before this change
 and has not been refitted.
+
+Online image banks (2026-12-23; downloads kept outside the repository)
+---------------------------------------------------------------------
+Fibres, DiameterJ set (validation/diameterj_fibres.py), lines drawn by a
+simulated user:
+  synthetic, known diameter 5-200 px: median error <= 0.2 px (3 px: 0.2 px, 7 %)
+  SEM steel wires, 3 gauges: +4 to +5 % above the hand measurements (31.0, 25.3,
+  17.0 um); nominal AWG diameters are 31.6, 25.0, 17.7 um
+  lines that give a number on the wires: 53 % before, 77 % after handling
+  one-sided SEM shading
+Areas, one click per object (median diameter error; right = IoU >= 0.5):
+  BBBC038 mixed microscopy, 30 images, 226 objects: found 97 %, right 80 %,
+    error 5.8 %, background clicks returning an object 1/120
+  TEM adenovirus (Zenodo 23402752), 24 patches: found 95 %, right 87 %,
+    error 9.1 % (outer edge: 7.1 %, right 92 %), background 7/96
+  SEM perovskite grains (Zenodo 21263625), 10 images: found 78 %, right 42 %,
+    error 14.5 %: touching grains with no background are NOT reliable

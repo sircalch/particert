@@ -65,9 +65,12 @@ def _sample(a: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
 INSIDE = 0.15  # fraction of the contrast below which a stretch counts as background
 
 
-def _edges(a, x0, y0, x1, y1, fracs, noise):
+def _edges(a, x0, y0, x1, y1, fracs, noise, shaded=False):
     """Edge positions (px along the line, from the first end) at each fraction,
-    for the line (x0, y0)-(x1, y1); None when no clear edge is found."""
+    for the line (x0, y0)-(x1, y1); None when no clear edge is found.
+    ``shaded``: for objects lit from one side (cylinders and spheres in SEM),
+    where one edge is far brighter than the body: each edge takes its object
+    level next to itself instead of from the whole line."""
     length = math.hypot(x1 - x0, y1 - y0)
     if length < 1.0:
         return None
@@ -102,13 +105,15 @@ def _edges(a, x0, y0, x1, y1, fracs, noise):
     runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
     run = min(runs, key=lambda r: 0.0 if t[r[0]] <= length / 2 <= t[r[-1]] else
               min(abs(t[r[0]] - length / 2), abs(t[r[-1]] - length / 2)))
-    run = run[v[run] >= half]
+    if not shaded:
+        run = run[v[run] >= half]
     if not run.size:
         return None
     i0, i1 = run[0], run[-1]
-    while i0 > 0 and v[i0 - 1] >= half:
+    cut = base + INSIDE * (top - base) if shaded else half
+    while i0 > 0 and v[i0 - 1] >= cut:
         i0 -= 1
-    while i1 < v.size - 1 and v[i1 + 1] >= half:
+    while i1 < v.size - 1 and v[i1 + 1] >= cut:
         i1 += 1
     t0, t1 = t[i0], t[i1]
     w = t1 - t0
@@ -118,9 +123,12 @@ def _edges(a, x0, y0, x1, y1, fracs, noise):
     levels = []
     for edge, sign, (_, _, _, bg0) in zip((t0, t1), (-1, +1), ends):
         near = v[(sign * (t - edge) >= 2.0) & (sign * (t - edge) <= reach)]
-        near = near[near < half]
+        near = near[near < (cut if shaded else half)]
         bg = np.median(near) if near.size else bg0
-        if fg - bg < max(3.0 * noise, 1e-9):  # not an edge, only noise
+        if shaded:
+            own = v[(-sign * (t - edge) >= 1.0) & (-sign * (t - edge) <= max(5.0, 0.2 * w))]
+            fg = np.median(own) if own.size else top
+        if fg - bg < max((5.0 if shaded else 3.0) * noise, 1e-9):  # not an edge, only noise
             return None
         levels.append((edge, sign, fg, bg))
     out = []
@@ -196,13 +204,22 @@ def _measure_one(a, line, frac, noise, across):
     if across:
         line = _best_direction(a, line, noise)
     fr = [frac, max(0.05, frac - 0.15), min(0.95, frac + 0.15)]
-    e = _edges(a, *line, fr, noise)
     length = math.hypot(line[2] - line[0], line[3] - line[1])
+
+    def fits(e):
+        w = e[0][1] - e[0][0]
+        return abs(w - length) <= SLACK or MATCH[0] * length <= w <= MATCH[1] * length
+
+    shaded = False
+    e = _edges(a, *line, fr, noise)
+    if e is None or not fits(e):
+        second = _edges(a, *line, fr, noise, shaded=True)
+        if second is not None and fits(second):
+            e, shaded = second, True
     if e is None:
         return None, line, length
     widths = [p1 - p0 for p0, p1 in e]
-    off = abs(widths[0] - length)
-    if off > SLACK and not MATCH[0] * length <= widths[0] <= MATCH[1] * length:
+    if not fits(e):
         return FAR, line, length  # inner detail or a neighbour, not what was drawn across
     ux, uy = (line[2] - line[0]) / length, (line[3] - line[1]) / length
     p0, p1 = e[0]
@@ -211,7 +228,7 @@ def _measure_one(a, line, frac, noise, across):
     rep = [widths[0]]
     for d in (-1.0, 1.0):
         shifted = (line[0] - uy * d, line[1] + ux * d, line[2] - uy * d, line[3] + ux * d)
-        e2 = _edges(a, *shifted, [frac], noise)
+        e2 = _edges(a, *shifted, [frac], noise, shaded)
         if e2 is not None:
             rep.append(e2[0][1] - e2[0][0])
     u_rep = float(np.std(rep, ddof=1)) if len(rep) > 1 else 0.5
