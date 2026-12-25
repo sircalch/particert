@@ -1041,6 +1041,12 @@ def _shape_means(meas) -> dict:
     return shapes
 
 
+# Standard uncertainty of a one-click outline found without a second opinion,
+# as a share of the diameter: what 95 % coverage of annotated public images
+# needs when the outline is right (validation/manual_coverage.py).
+U_OUTLINE = 0.07
+
+
 def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level=0.5,
                   pixel_size_u=DEFAULT_PIXEL_U) -> dict:
     """Area and equivalent circle diameter of the object under each point.
@@ -1204,4 +1210,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         warnings.append("objects of different shapes are in the same mean; measure each kind on its own")
     return _certificate(meas, warnings, len(points), what="equivalent diameter", px=px, name=name, sha=sha,
                         edge_level=edge_level, pixel_size_u=pixel_size_u, from_file=from_file,
-                        extra={"mode": "areas", "shapes": shapes, "left_out": left_out}, rep_basis="pixel counting along the outline", rep_type="B")
+                        extra={"mode": "areas", "shapes": shapes, "left_out": left_out}, rep_basis="pixel counting along the outline", rep_type="B",
+                        extra_terms=[("outline", "B", U_OUTLINE * float(np.mean([m["value_nm"] for m in meas])),
+                                      f"{100 * U_OUTLINE:.0f} %: which boundary is the object (assumes the outline shown is right)",
+                                      math.inf)])

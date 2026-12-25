@@ -1,0 +1,22 @@
+# PartiCert: what 1.0 has to meet
+
+1.0 is released when every line below is measured and met, or the limit is
+written where the user sees it (app, certificate and README).
+
+| # | Criterion | How it is measured | Now (0.12.0) |
+|---|---|---|---|
+| 1 | The stated uncertainty covers the reference value about 95 % of the time | `validation/manual_coverage.py` and `coverage_test.py`, on images not used to set the terms | areas: Cellpose 94 %; classic 39 % before the 7 % outline term, 95 % with it when the outline is right. Lines and points not measured |
+| 2 | A click on background returns nothing (under 5 %) | background clicks on annotated banks | AFM classic 22/90; Cellpose 0-4/90; SEM 8/81 |
+| 3 | One click is right for at least 90 % of separate particles | annotated banks | Cellpose 90-100 %; classic 53-99 % |
+| 4 | What is often wrong says so (grains, nanorods, stars, noisy TEM) | right share of unflagged against flagged objects | grains: 68-78 % right, flagged and not certified |
+| 5 | Final check on images never used during development | one frozen run before 1.0 | not done; several banks were used to tune |
+| 6 | Someone who has never used it gets a result without help | observed use by 3 or more people | not done |
+| 7 | Nanorods and real quantum dots are tested | annotated or user images | not done (CdSe needs a Dryad login) |
+| 8 | Double-click apps do what the manual says on the three systems | CI smoke test that measures an image | only starts the app; no Cellpose inside |
+| 9 | Stable certificate format and Python calls | schema versioned, changes listed | schema exists; calls may still change |
+
+Order of work: 1, 2, 8, 4, 3, 7, 6, 5. Then 0.13, 0.14 ... and 1.0.
+
+What needs the author: images of nanorods and of the usual samples with a few
+reference sizes (from ImageJ or by hand), the Dryad download for CdSe, and
+three people to try the app.

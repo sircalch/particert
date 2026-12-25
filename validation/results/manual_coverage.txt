@@ -1,0 +1,14 @@
+One-click areas: share of images whose stated U (without sampling and calibration) covers the annotated mean.
+40 images per bank, 6 clicks per image; 0.12.0, before the outline term:
+emps           classic  images= 37 covered= 30% median error=18.5% 95th=64% median U=4.6%
+emps           cellpose images= 34 covered= 91% median error=3.3% 95th=43% median U=25.9%
+afm_geometric  classic  images= 40 covered= 57% median error=2.1% 95th=4% median U=2.2%
+afm_geometric  cellpose images= 40 covered=100% median error=2.2% 95th=4% median U=12.9%
+afm_bacteria   classic  images= 40 covered= 20% median error=9.8% 95th=126% median U=6.5%
+afm_bacteria   cellpose images= 40 covered= 92% median error=7.0% 95th=19% median U=20.8%
+bbbc038        classic  images= 34 covered= 50% median error=7.7% 95th=106% median U=8.0%
+bbbc038        cellpose images= 34 covered= 91% median error=3.4% 95th=103% median U=16.3%
+
+Outline term 7 % for the classic click, fitted on even images, checked on odd ones (correct outlines only):
+0.07 tune good 0.95 all 0.67 | test good 0.95 all 0.74
+All images, wrong outlines included: 67 % (tune), 74 % (test).

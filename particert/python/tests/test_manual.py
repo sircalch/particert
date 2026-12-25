@@ -221,7 +221,9 @@ def test_unclicked_touching_neighbours_do_not_inflate_the_uncertainty():
     r = measure_areas(img, [[80, 100], [162, 100]], 1.0)
     for m in r["measurements"]:
         assert m["value_nm"] == pytest.approx(90.3, abs=4)
-    assert r["result"]["expanded_uncertainty_nm"] < 8, r["result"]
+    u = {t["source"]: t["u_nm"] for t in r["uncertainty_budget"]}
+    assert u["edge_definition"] < 4, u
+    assert u["outline"] == pytest.approx(0.07 * r["result"]["mean_nm"])
 
 
 def test_line_across_a_particle_with_dark_inside_gives_the_outer_width():

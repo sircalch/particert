@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the uncertainty of one-click areas without Cellpose was too small (it
+  covered the annotated value in 39 % of 151 images). An outline term of 7 % is
+  added; with a correct outline it covers 95 %. It cannot cover a wrong outline,
+  so check it on the image. With Cellpose the coverage measured was 94 %.
+
 ## 0.12.0 (2026-12-24)
 
 - **Points you place yourself** (app: *Puntos*; Python:
