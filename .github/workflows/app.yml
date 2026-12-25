@@ -59,8 +59,9 @@ jobs:
           "dist/${{ matrix.asset }}" --no-browser --port 8799 > app.log 2>&1 &
           for i in $(seq 1 60); do cat app.log "$tmplog" | grep -q "t=" && break; sleep 1; done
           tok=$(cat app.log "$tmplog" | grep -o "t=[A-Za-z0-9_-]*" | head -1 | cut -c3-)
-          curl -sf -o page.html "http://127.0.0.1:8799/?t=$tok"
-          grep -q PartiCert page.html
+          # Measures an image of known size through the app's own requests.
+          python particert/packaging/smoke_test.py "http://127.0.0.1:8799/?t=$tok" \
+            || { cat app.log "$tmplog"; exit 1; }
           curl -sf -X POST -H "X-PartiCert-Token: $tok" -d "{}" http://127.0.0.1:8799/api/quit
       - uses: actions/upload-artifact@v4
         with:
