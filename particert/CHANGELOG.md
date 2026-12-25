@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- One-click areas: an outline that barely differs from its surroundings is left
+  out (about a quarter of the clicks on background), and a faint one is marked
+  to be checked.
 - Fixed: the uncertainty of one-click areas without Cellpose was too small (it
   covered the annotated value in 39 % of 151 images). An outline term of 7 % is
   added; with a correct outline it covers 95 %. It cannot cover a wrong outline,
