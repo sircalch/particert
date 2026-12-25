@@ -1,0 +1,60 @@
+Which signals tell a wrong one-click outline from a right one (2026-12-25).
+Right: IoU with the annotation 0.7 or more. half=0 chooses, half=1 checks.
+
+== flag_study.py, 30 images per bank: flagged / right unflagged / right flagged
+
+ classic    (flagged / right unflagged / right flagged) tune || test || test without afm_geometric
+  now                                      0.17/0.79/0.13 || 0.19/0.82/0.23 || 0.27/0.71/0.23
+  now|spread>.1                            0.53/0.90/0.48 || 0.55/0.94/0.52 || 0.79/0.83/0.52
+  now|again<.9                             0.29/0.86/0.25 || 0.30/0.87/0.35 || 0.44/0.76/0.35
+  now|sol<.9|st<4                          0.31/0.87/0.26 || 0.34/0.87/0.41 || 0.48/0.75/0.39
+  now|(spread>.1&sol<.93)                  0.35/0.85/0.36 || 0.41/0.88/0.47 || 0.60/0.75/0.47
+  now|(spread>.1&st<6)                     0.28/0.85/0.23 || 0.28/0.86/0.31 || 0.39/0.76/0.30
+  now|spread>.15|again<.9                  0.38/0.90/0.32 || 0.43/0.94/0.41 || 0.62/0.87/0.40
+  now|other<.5                             0.29/0.87/0.22 || 0.29/0.91/0.21 || 0.41/0.84/0.21
+  now|other<.7                             0.35/0.94/0.20 || 0.32/0.94/0.22 || 0.46/0.90/0.22
+  now|other<.5&(spread>.1|st<4|sol<.9)     0.28/0.86/0.21 || 0.28/0.91/0.21 || 0.41/0.84/0.21
+  now|other<.8&spread>.1                   0.32/0.90/0.21 || 0.33/0.94/0.26 || 0.48/0.88/0.26
+  now|other<.8&sol<.93                     0.28/0.87/0.19 || 0.30/0.91/0.24 || 0.43/0.84/0.24
+  now|other<.8&st<4                        0.25/0.85/0.17 || 0.24/0.86/0.24 || 0.35/0.77/0.24
+
+ cellpose    (flagged / right unflagged / right flagged) tune || test || test without afm_geometric
+  now                                      0.11/0.95/0.52 || 0.07/0.92/0.70 || 0.10/0.89/0.70
+  now|spread>.1                            0.38/0.98/0.78 || 0.35/0.95/0.83 || 0.50/0.91/0.83
+  now|again<.9                             0.11/0.95/0.52 || 0.08/0.93/0.61 || 0.11/0.90/0.61
+  now|sol<.9|st<4                          0.30/0.96/0.77 || 0.27/0.95/0.78 || 0.38/0.92/0.78
+  now|(spread>.1&sol<.93)                  0.24/0.96/0.73 || 0.24/0.94/0.80 || 0.34/0.90/0.80
+  now|(spread>.1&st<6)                     0.18/0.96/0.65 || 0.13/0.94/0.72 || 0.19/0.90/0.72
+  now|spread>.15|again<.9                  0.20/0.97/0.62 || 0.18/0.95/0.70 || 0.26/0.93/0.70
+  now|other<.5                             0.28/0.97/0.74 || 0.27/0.94/0.81 || 0.39/0.90/0.81
+  now|other<.7                             0.36/0.97/0.79 || 0.33/0.96/0.80 || 0.47/0.93/0.80
+  now|other<.5&(spread>.1|st<4|sol<.9)     0.23/0.97/0.70 || 0.21/0.95/0.75 || 0.29/0.92/0.75
+  now|other<.8&spread>.1                   0.21/0.97/0.67 || 0.17/0.95/0.69 || 0.25/0.93/0.69
+  now|other<.8&sol<.93                     0.26/0.96/0.74 || 0.25/0.97/0.71 || 0.35/0.95/0.71
+  now|other<.8&st<4                        0.23/0.96/0.71 || 0.19/0.94/0.78 || 0.27/0.90/0.78
+
+== second opinion from the rays method (shape="round"), classic, 50 images per bank, not adopted
+half=0 no_geom=False n=456 right=0.71
+   rays<None: flagged 0.15 right unflagged 0.80 right flagged 0.24
+   rays<0.5: flagged 0.23 right unflagged 0.83 right flagged 0.34
+   rays<0.6: flagged 0.29 right unflagged 0.84 right flagged 0.41
+   rays<0.7: flagged 0.33 right unflagged 0.85 right flagged 0.45
+   rays<0.8: flagged 0.42 right unflagged 0.87 right flagged 0.50
+half=0 no_geom=True n=318 right=0.59
+   rays<None: flagged 0.21 right unflagged 0.69 right flagged 0.24
+   rays<0.5: flagged 0.34 right unflagged 0.72 right flagged 0.34
+   rays<0.6: flagged 0.41 right unflagged 0.72 right flagged 0.41
+   rays<0.7: flagged 0.47 right unflagged 0.72 right flagged 0.45
+   rays<0.8: flagged 0.61 right unflagged 0.73 right flagged 0.50
+half=1 no_geom=False n=456 right=0.73
+   rays<None: flagged 0.17 right unflagged 0.84 right flagged 0.16
+   rays<0.5: flagged 0.25 right unflagged 0.87 right flagged 0.30
+   rays<0.6: flagged 0.30 right unflagged 0.87 right flagged 0.38
+   rays<0.7: flagged 0.35 right unflagged 0.89 right flagged 0.42
+   rays<0.8: flagged 0.39 right unflagged 0.90 right flagged 0.46
+half=1 no_geom=True n=321 right=0.61
+   rays<None: flagged 0.24 right unflagged 0.75 right flagged 0.16
+   rays<0.5: flagged 0.36 right unflagged 0.79 right flagged 0.30
+   rays<0.6: flagged 0.43 right unflagged 0.78 right flagged 0.38
+   rays<0.7: flagged 0.49 right unflagged 0.80 right flagged 0.42
+   rays<0.8: flagged 0.55 right unflagged 0.80 right flagged 0.46

@@ -1071,6 +1071,10 @@ def _shape_means(meas) -> dict:
 # as a share of the diameter: what 95 % coverage of annotated public images
 # needs when the outline is right (validation/manual_coverage.py).
 U_OUTLINE = 0.07
+# No signal found tells most wrong outlines of this method from right ones
+# (validation/flag_study.py), so the certificate says how often they are wrong.
+UNMARKED = ("an outline without a mark can still be wrong: on annotated public images about 1 in 5 was (1 in 4 "
+            "to 1 in 3 on SEM, bacteria and cell images); check every outline on the image")
 
 
 def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level=0.5,
@@ -1245,6 +1249,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     shapes = _shape_means(meas)
     if len(shapes) > 1:
         warnings.append("objects of different shapes are in the same mean; measure each kind on its own")
+    warnings.append(UNMARKED)
     return _certificate(meas, warnings, len(points), what="equivalent diameter", px=px, name=name, sha=sha,
                         edge_level=edge_level, pixel_size_u=pixel_size_u, from_file=from_file,
                         extra={"mode": "areas", "shapes": shapes, "left_out": left_out}, rep_basis="pixel counting along the outline", rep_type="B",

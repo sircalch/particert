@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- One-click areas without Cellpose now say how often an unmarked outline was
+  wrong on annotated images (about 1 in 5).
 - One-click areas: an outline that barely differs from its surroundings is left
   out (about a quarter of the clicks on background), and a faint one is marked
   to be checked.
