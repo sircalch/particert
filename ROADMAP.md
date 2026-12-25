@@ -12,7 +12,7 @@ written where the user sees it (app, certificate and README).
 | 5 | Final check on images never used during development | one frozen run before 1.0 | not done; several banks were used to tune |
 | 6 | Someone who has never used it gets a result without help | observed use by 3 or more people | not done |
 | 7 | Nanorods and real quantum dots are tested | annotated or user images | not done (CdSe needs a Dryad login) |
-| 8 | Double-click apps do what the manual says on the three systems | CI smoke test that measures an image | `packaging/smoke_test.py` measures disks of known size (click, lines, threshold); passed here from source, not yet run on GitHub; no Cellpose inside |
+| 8 | Double-click apps do what the manual says on the three systems | CI smoke test that measures an image | `packaging/smoke_test.py` measures disks of known size (click, lines, threshold); passed on GitHub with the Windows, macOS and Linux executables (2026-12-25); no Cellpose inside |
 | 9 | Stable certificate format and Python calls | schema versioned, changes listed | schema exists; calls may still change |
 
 Order of work: 1, 2, 8, 4, 3, 7, 6, 5. Then 0.13, 0.14 ... and 1.0.
