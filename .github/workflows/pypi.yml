@@ -41,11 +41,11 @@ jobs:
         with:
           working-directory: particert
           command: sdist
-          args: --out dist
+          args: --out ../dist
       - uses: actions/upload-artifact@v4
         with:
           name: sdist
-          path: particert/dist
+          path: dist
 
   publish:
     needs: [wheels, sdist]
