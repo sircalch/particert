@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The line tool stops inside the object far less often: each end is now looked
+  for near where it was drawn, with its own object and background levels, so
+  shading or texture no longer pulls it inwards. Lines within 10 % of the
+  annotated width: SEM 50 to 80 %, cells 62 to 74 %, bacteria 11 to 22 %
+  (still poor), simple shapes 100 %. A line whose end is found far from the
+  drawn one is left out.
+- Snapped lines carry the same 7 % outline term as one-click areas; without it
+  the stated uncertainty covered the reference in far fewer than 95 % of images.
 - One-click areas without Cellpose are right more often: for a separate object,
   other candidate outlines are compared and a clearly different one is taken
   when it looks more like a particle (`particert.chooser`). On separate

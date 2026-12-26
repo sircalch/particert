@@ -1,0 +1,13 @@
+Line tool: share of images whose stated U (without sampling and calibration) covers the annotated mean width.
+40 images per bank, up to 6 lines drawn across the short axis with +/-10 % at each end and +/-7 degrees.
+0.12.0 (before the end-anchored edges and the outline term):
+emps           images= 34 lines kept=118/166 covered= 21% median error=10.8% 95th=37% median U=5.2% | lines within 10%=50% median bias=-8.6%
+afm_geometric  images= 40 lines kept=226/226 covered=100% median error=0.8% 95th=2% median U=2.4% | lines within 10%=100% median bias=-0.9%
+afm_bacteria   images= 40 lines kept=202/207 covered=  5% median error=21.6% 95th=44% median U=10.4% | lines within 10%=11% median bias=-19.1%
+bbbc038        images= 34 lines kept=183/187 covered= 68% median error=7.8% 95th=29% median U=10.1% | lines within 10%=62% median bias=-4.2%
+
+Now:
+emps           images= 38 lines kept=163/166 covered= 97% median error=3.7% 95th=12% median U=14.0% | lines within 10%=80% median bias=-3.8%
+afm_geometric  images= 40 lines kept=226/226 covered=100% median error=1.2% 95th=3% median U=14.2% | lines within 10%=100% median bias=-1.2%
+afm_bacteria   images= 40 lines kept=206/207 covered= 45% median error=15.5% 95th=27% median U=14.6% | lines within 10%=22% median bias=-14.1%
+bbbc038        images= 34 lines kept=187/187 covered= 85% median error=3.6% 95th=21% median U=15.8% | lines within 10%=74% median bias=-2.3%

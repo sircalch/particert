@@ -246,3 +246,14 @@ def test_a_cluster_taken_as_one_object_is_flagged():
     assert measure_areas(img, [[100, 100]], 1.0)["measurements"][0]["check"]
     one = ndimage.gaussian_filter(np.where((x - 100) ** 2 + (y - 100) ** 2 <= 40 ** 2, 180.0, 70.0), 1)
     assert not measure_areas(one, [[100, 100]], 1.0)["measurements"][0]["check"]
+
+
+def test_a_line_across_a_shaded_sphere_reaches_both_edges():
+    from scipy import ndimage as ndi
+
+    yy, xx = np.mgrid[:200, :200].astype(float)
+    r = np.hypot(xx - 100, yy - 100)
+    ball = (r <= 60) * (60 + 170 * np.clip(1 - (np.hypot(xx - 75, yy - 75) / 110) ** 2, 0, 1))
+    img = ndi.gaussian_filter(np.where(r <= 60, ball, 20.0), 1.0)
+    c = measure_lines(img, [(45, 45, 153, 153)], 1.0)
+    assert abs(c["result"]["mean_nm"] - 120) < 6, c["measurements"]

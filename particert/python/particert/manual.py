@@ -62,81 +62,49 @@ def _sample(a: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
             + fy * ((1 - fx) * a[iy + 1, ix] + fx * a[iy + 1, ix + 1]))
 
 
-INSIDE = 0.15  # fraction of the contrast below which a stretch counts as background
+SEARCH = 0.25  # each edge is looked for this far from the drawn end, as a share of the line
 
 
-def _edges(a, x0, y0, x1, y1, fracs, noise, shaded=False):
+def _edges(a, x0, y0, x1, y1, fracs, noise):
     """Edge positions (px along the line, from the first end) at each fraction,
     for the line (x0, y0)-(x1, y1); None when no clear edge is found.
-    ``shaded``: for objects lit from one side (cylinders and spheres in SEM),
-    where one edge is far brighter than the body: each edge takes its object
-    level next to itself instead of from the whole line."""
+
+    Each end is searched near where it was drawn (the steepest step that leaves
+    the object, favouring the nearer one) and takes its object and background
+    levels right next to it. So shading, texture and uneven background inside
+    or across the object do not move the edge inwards."""
     length = math.hypot(x1 - x0, y1 - y0)
-    if length < 1.0:
+    if length < 4.0:
         return None
     ux, uy = (x1 - x0) / length, (y1 - y0) / length
-    win = max(8.0, 0.5 * length)
-    t = np.arange(-win - 3, length + win + 3 + STEP / 2, STEP)
+    win = max(10.0, SEARCH * length)
+    reach = max(4.0, 0.15 * length)
+    t = np.arange(-win - reach - 2, length + win + reach + 2 + STEP / 2, STEP)
     s = _sample(a, x0 + ux * t, y0 + uy * t)
-    inner = s[(t >= 0.3 * length) & (t <= 0.7 * length)]
-    outer = s[(t < -win / 2) | (t > length + win / 2)]  # beyond a sloppy end
-    bright = np.median(inner) >= np.median(outer)
-    v = s if bright else -s
-    # Object and background levels. A first guess from the clicked line (the
-    # object may fill only a small part of it), then measured again from the
-    # edges found: inside the chord and just beyond each end.
-    body = v[(t >= 0) & (t <= length)]
-    top = np.percentile(body, 95)
+    inner = s[(t >= 0.25 * length) & (t <= 0.75 * length)]
+    outer = s[(t < -win) | (t > length + win)]  # beyond a sloppy end
+    v = s if np.median(inner) >= np.median(outer) else -s
+    slope = np.gradient(v)
     ends = []
     for end, sign in ((0.0, -1), (length, +1)):
-        out_w = v[(sign * (t - end) >= -0.2 * length) & (sign * (t - end) <= win + 3)]
-        bg = np.percentile(out_w, 10)
-        if top - bg < max(3.0 * noise, 1e-9):
+        near = np.abs(t - end) <= win
+        step = -sign * slope[near] * np.exp(-0.5 * ((t[near] - end) / max(3.0, 0.12 * length)) ** 2)
+        i = int(np.argmax(step))
+        if step[i] <= 0:
             return None
-        ends.append((end, sign, top, bg))
-    # The object is the bright run nearest the middle of the line.
-    half = (top + max(e[3] for e in ends)) / 2
-    # Texture or a bright rim leaves darker stretches inside an object, so the
-    # run is followed while it stays clearly above the background.
-    base = max(e[3] for e in ends)
-    idx = np.flatnonzero((v >= base + INSIDE * (top - base)) & (t >= 0) & (t <= length))
-    if not idx.size:
-        return None
-    runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
-    run = min(runs, key=lambda r: 0.0 if t[r[0]] <= length / 2 <= t[r[-1]] else
-              min(abs(t[r[0]] - length / 2), abs(t[r[-1]] - length / 2)))
-    if not shaded:
-        run = run[v[run] >= half]
-    if not run.size:
-        return None
-    i0, i1 = run[0], run[-1]
-    cut = base + INSIDE * (top - base) if shaded else half
-    while i0 > 0 and v[i0 - 1] >= cut:
-        i0 -= 1
-    while i1 < v.size - 1 and v[i1 + 1] >= cut:
-        i1 += 1
-    t0, t1 = t[i0], t[i1]
-    w = t1 - t0
-    core = v[(t >= t0 + 0.2 * w) & (t <= t1 - 0.2 * w)]
-    fg = np.median(core) if core.size else top
-    reach = max(5.0, 0.5 * w)
-    levels = []
-    for edge, sign, (_, _, _, bg0) in zip((t0, t1), (-1, +1), ends):
-        near = v[(sign * (t - edge) >= 2.0) & (sign * (t - edge) <= reach)]
-        near = near[near < (cut if shaded else half)]
-        bg = np.median(near) if near.size else bg0
-        if shaded:
-            own = v[(-sign * (t - edge) >= 1.0) & (-sign * (t - edge) <= max(5.0, 0.2 * w))]
-            fg = np.median(own) if own.size else top
-        if fg - bg < max((5.0 if shaded else 3.0) * noise, 1e-9):  # not an edge, only noise
+        edge = t[near][i]
+        inside = v[(-sign * (t - edge) >= 0.5) & (-sign * (t - edge) <= reach)]
+        outside = v[(sign * (t - edge) >= 0.5) & (sign * (t - edge) <= reach)]
+        fg, bg = np.percentile(inside, 75), np.percentile(outside, 25)
+        if fg - bg < max(3.0 * noise, 1e-9):  # not an edge, only noise
             return None
-        levels.append((edge, sign, fg, bg))
+        ends.append((edge, sign, fg, bg))
     out = []
     for f in fracs:
         pos = []
-        for edge, sign, fg_, bg in levels:
-            level = bg + f * (fg_ - bg)
-            # Downward crossings going outwards; keep the one nearest the run end.
+        for edge, sign, fg, bg in ends:
+            level = bg + f * (fg - bg)
+            # Downward crossings going outwards; keep the one nearest the steepest step.
             a_, b_ = (v[:-1], v[1:]) if sign > 0 else (v[1:], v[:-1])
             ta, tb = (t[:-1], t[1:]) if sign > 0 else (t[1:], t[:-1])
             hit = np.flatnonzero((a_ >= level) & (b_ < level))
@@ -144,7 +112,7 @@ def _edges(a, x0, y0, x1, y1, fracs, noise, shaded=False):
                 return None
             tc = ta[hit] + (a_[hit] - level) / (a_[hit] - b_[hit]) * (tb[hit] - ta[hit])
             best = tc[np.argmin(np.abs(tc - edge))]
-            if abs(best - edge) > max(4.0, 0.3 * w):
+            if abs(best - edge) > reach:
                 return None
             pos.append(float(best))
         if pos[1] - pos[0] <= 0.5:
@@ -193,34 +161,25 @@ def _best_direction(a, line, noise):
     return best[1] if best else line
 
 
-# An edge pair much shorter or longer than the drawn line is not what the user
-# meant: on real textured particles this removes most wrong widths.
-MATCH = (0.5, 1.6)
-SLACK = 12.0  # px; on thin objects a line naturally overshoots by a few
+# A snapped end further than this from the drawn one (share of the line, or
+# DRIFT px on small objects) is not what the user meant: inner detail or a neighbour.
+MATCH = 0.2
+DRIFT = 10.0
 FAR = "far from the drawn ends"
 
 
 def _measure_one(a, line, frac, noise, across):
+    drawn = math.hypot(line[2] - line[0], line[3] - line[1])
     if across:
         line = _best_direction(a, line, noise)
     fr = [frac, max(0.05, frac - 0.15), min(0.95, frac + 0.15)]
     length = math.hypot(line[2] - line[0], line[3] - line[1])
-
-    def fits(e):
-        w = e[0][1] - e[0][0]
-        return abs(w - length) <= SLACK or MATCH[0] * length <= w <= MATCH[1] * length
-
-    shaded = False
     e = _edges(a, *line, fr, noise)
-    if e is None or not fits(e):
-        second = _edges(a, *line, fr, noise, shaded=True)
-        if second is not None and fits(second):
-            e, shaded = second, True
     if e is None:
         return None, line, length
     widths = [p1 - p0 for p0, p1 in e]
-    if not fits(e):
-        return FAR, line, length  # inner detail or a neighbour, not what was drawn across
+    if max(abs(e[0][0]), abs(e[0][1] - drawn)) > max(DRIFT, MATCH * drawn):
+        return FAR, line, length
     ux, uy = (line[2] - line[0]) / length, (line[3] - line[1]) / length
     p0, p1 = e[0]
     snapped = (line[0] + ux * p0, line[1] + uy * p0, line[0] + ux * p1, line[1] + uy * p1)
@@ -228,7 +187,7 @@ def _measure_one(a, line, frac, noise, across):
     rep = [widths[0]]
     for d in (-1.0, 1.0):
         shifted = (line[0] - uy * d, line[1] + ux * d, line[2] - uy * d, line[3] + ux * d)
-        e2 = _edges(a, *shifted, [frac], noise, shaded)
+        e2 = _edges(a, *shifted, [frac], noise)
         if e2 is not None:
             rep.append(e2[0][1] - e2[0][0])
     u_rep = float(np.std(rep, ddof=1)) if len(rep) > 1 else 0.5
@@ -287,7 +246,10 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
     return _certificate(meas, warnings, len(meas), what=what, px=px, name=name, sha=sha, edge_level=edge_level,
                         pixel_size_u=pixel_size_u, from_file=from_file, extra={"mode": "manual", "across": across, "snap": snap},
                         rep_basis="edge found again 1 px to each side" if snap else "+/-1 px per click",
-                        rep_type="A" if snap else "B", unit_name="lines")
+                        rep_type="A" if snap else "B", unit_name="lines",
+                        extra_terms=[("outline", "B", U_OUTLINE * float(np.mean([q["value_nm"] for q in meas if q["used"]])),
+                                      f"{100 * U_OUTLINE:.0f} %: which boundary is the object, where the edges are soft "
+                                      "or shaded", math.inf)] if snap else ())
 
 
 def _certificate(meas, warnings, n_given, *, what, px, name, sha, edge_level, pixel_size_u, from_file, extra,
@@ -1068,8 +1030,8 @@ def _shape_means(meas) -> dict:
 
 
 # Standard uncertainty of a one-click outline found without a second opinion,
-# as a share of the diameter: what 95 % coverage of annotated public images
-# needs when the outline is right (validation/manual_coverage.py).
+# or of snapped line edges, as a share of the size: what 95 % coverage of annotated public images
+# needs when the edge is right (validation/manual_coverage.py, line_coverage.py).
 U_OUTLINE = 0.07
 # No signal found tells most wrong outlines of this method from right ones
 # (validation/flag_study.py), so the certificate says how often they are wrong.
