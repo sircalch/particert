@@ -180,7 +180,7 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
     lab = np.asarray(label_image) if label_image is not None else labels(raw, sha)
     try:  # the classic outlines: fallback, and the second opinion for U
-        classic = M.measure_areas(image, points, pixel_size_nm, shape=shape, pixel_size_u=pixel_size_u,
+        classic = M.measure_areas(image, points, pixel_size_nm, shape=shape, pixel_size_u=pixel_size_u, choose=False,
                                   edge_level=edge_level)
     except ValueError:
         classic = {"measurements": [], "left_out": []}

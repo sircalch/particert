@@ -1073,12 +1073,12 @@ def _shape_means(meas) -> dict:
 U_OUTLINE = 0.07
 # No signal found tells most wrong outlines of this method from right ones
 # (validation/flag_study.py), so the certificate says how often they are wrong.
-UNMARKED = ("an outline without a mark can still be wrong: on annotated public images about 1 in 5 was (1 in 4 "
-            "to 1 in 3 on SEM, bacteria and cell images); check every outline on the image")
+UNMARKED = ("an outline without a mark can still be wrong: on annotated public images about 1 in 7 was (1 in 4 "
+            "to 1 in 5 on SEM, bacteria and cell images); check every outline on the image")
 
 
 def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level=0.5,
-                  pixel_size_u=DEFAULT_PIXEL_U) -> dict:
+                  pixel_size_u=DEFAULT_PIXEL_U, choose=True) -> dict:
     """Area and equivalent circle diameter of the object under each point.
 
     ``points``: (x, y) in pixels of the analysed image, one inside each object.
@@ -1089,7 +1089,11 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     ``shape``: "any" grows the region from the point; "round" looks for the
     edge along rays (for grainy images or a textured background; convex,
     roughly round objects only); "auto" uses "any" and, where that fails,
-    "round"."""
+    "round".
+
+    ``choose``: for an object that was not separated from a neighbour, compare
+    the outline with other candidates and keep the one that looks most like a
+    particle (particert.chooser); only at the half-height edge."""
     arr, px, name, sha, from_file = _open(image, pixel_size_nm)
     if not points:
         raise ValueError("no points to measure")
@@ -1138,6 +1142,8 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     ok = [i for i, f in enumerate(found) if not isinstance(f[3], str)]
     ok.sort(key=lambda i: (found[i][2], -int(found[i][3][0][0].sum()), i))
     objects, done, split = [], set(), 0
+    divided = set()  # objects cut from a region shared with a neighbour
+    gm = None
     for i in ok:
         if i in done:
             continue
@@ -1170,6 +1176,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         for k, (members, mask) in enumerate(parts, 1):
             three = [mask, regs[1] & (near == k), regs[2] & mask]
             objects.append((members[0], rays, res, three, off, members))
+            divided.add(members[0])
     left_out = []
 
     def leave(j, reason):
@@ -1222,6 +1229,15 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             left_out.append({"point": [x, y], "reason": "no particle found at this point"})
             by_rays.pop()
             continue
+        chosen = None
+        if choose and edge_level == 0.5 and shape != "round" and len(members) == 1 and first not in divided:
+            from .chooser import better, gradient
+
+            if gm is None:
+                gm = gradient(a)
+            chosen = better(a, gm, x, y, main, off, _solidity(main) < CONCAVE)
+            if chosen:
+                main, lo, hi, off = chosen
         stands = _stand_out(main, raw, off)
         if stands < MIN_STAND_OUT:
             warnings.append(f"point ({x}, {y}): what was outlined barely differs from its surroundings (noise or "
@@ -1237,7 +1253,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             warnings.append(f"object {number}: faint against its surroundings; check that it is a particle and "
                             "not noise")
         meas.append(m)
-        if number - 1 in grown:  # the shape is named on the half-height outline
+        if number - 1 in grown and not chosen:  # the shape is named on the half-height outline
             meas[-1]["shape"] = _describe(regs[0], _contour(regs[0], off), a[off[1]:off[1] + regs[0].shape[0],
                                           off[0]:off[0] + regs[0].shape[1]], noise * 0.4, px, rays)["shape"]
     if not meas:

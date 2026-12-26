@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+- One-click areas without Cellpose are right more often: for a separate object,
+  other candidate outlines are compared and a clearly different one is taken
+  when it looks more like a particle (`particert.chooser`). On separate
+  particles not used to train it: SEM 53 to 68 %, cells 75 to 79 %; on other
+  banks 1 to 3 points. About 0.1 s more per object.
 - One-click areas without Cellpose now say how often an unmarked outline was
-  wrong on annotated images (about 1 in 5).
+  wrong on annotated images (about 1 in 7).
 - One-click areas: an outline that barely differs from its surroundings is left
   out (about a quarter of the clicks on background), and a faint one is marked
   to be checked.

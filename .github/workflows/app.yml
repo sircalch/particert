@@ -46,7 +46,7 @@ jobs:
           python -m pip install "$(ls wheels/*.whl)[gui]"
           python particert/packaging/make_assets.py
           python -m PyInstaller --noconfirm --onefile --name PartiCert \
-            --collect-submodules particert --exclude-module tkinter \
+            --collect-submodules particert --collect-data particert --exclude-module tkinter \
             ${{ matrix.extra }} particert/packaging/particert_app.py
           mv "dist/${{ matrix.exe }}" "dist/${{ matrix.asset }}"
       - name: Smoke test
