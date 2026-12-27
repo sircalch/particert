@@ -56,3 +56,13 @@ never saw bbbc038        click elsewhere bbbc038=0.73->0.71 (n=127)
 
 == clicks on background (EMPS, AFM bacteria, BBBC038)
 background clicks 270: returned something without chooser 46, with 43
+
+== Tried and not adopted (2026-12-27): watershed outlines as extra candidates
+Seeded watersheds of the gradient (circle of radius 12 to 150 px around the click) raise the ceiling
+(some candidate right, IoU >= 0.7) on EMPS from 64 % to 96 % (bacteria 99 to 100 %, BBBC038 87 to 90 %),
+but the model cannot tell which candidate it is. Retrained with six more features and a larger model:
+EMPS second half 68 -> 74 %, EMPS left out 64 -> 70 %, other banks unchanged within 4 points.
+On the independent sets (8 images each) right outlines: BAM 18 -> 18, SEM 59 -> 59, BBBC039 89 -> 89,
+Au/Ge 38 -> 38, Pd/C 30 -> 27; held-out background clicks returning something 3.0 -> 5.5 %.
+The code is in chooser_watershed.patch. A better way to judge candidates (a learned outline scorer
+with image pixels, or Cellpose) is what is missing, not more candidates.

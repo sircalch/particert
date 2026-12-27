@@ -1,0 +1,236 @@
+diff --git a/particert/python/particert/background.py b/particert/python/particert/background.py
+index 15a6ae5..ae9dacc 100644
+--- a/particert/python/particert/background.py
++++ b/particert/python/particert/background.py
+@@ -47,8 +47,10 @@ def features(arr, a, gm, stats, x, y, mask, off, cands=None):
+     solid = _solidity(mask)
+     agreement = 0.0
+     cands = chooser.candidates(a, gm, x, y) if cands is None else cands
++    # Only thresholds: a watershed encloses something around any click.
++    cands = [c for c in cands if c["family"][0] != "ws"]
+     if cands:
+-        agreement = float(chooser.features(cands, mask, off, solid < CONCAVE)[1].max())
++        agreement = float(chooser.features(cands, mask, off, solid < CONCAVE, (x, y))[1].max())
+     stands = _stand_out(mask, np.asarray(arr[crop], dtype=float), (0, 0))
+     return [float((edge > strong).mean()), math.log1p(min(float(np.median(edge)) / (usual + 1e-9), 100.0)),
+             abs(inside - around) / spread, solid, math.log1p(min(stands, 50.0)), agreement]
+diff --git a/particert/python/particert/chooser.py b/particert/python/particert/chooser.py
+index 9b40e4c..ee34892 100644
+--- a/particert/python/particert/chooser.py
++++ b/particert/python/particert/chooser.py
+@@ -1,7 +1,9 @@
+ """A second look at the outline of one isolated object.
+ 
+ Several outlines are proposed around the click (thresholds at different levels
+-and window sizes, bright or dark object) and a small boosted-tree model scores
++and window sizes, bright or dark object; and watersheds of the gradient between
++the click and circles around it, which follow the edge of shaded or textured
++objects that no single grey level outlines) and a small boosted-tree model scores
+ each one from what is visible in the image: edge gradient along the outline,
+ concavity, contrast, size, and agreement with the other outlines. The model
+ (chooser.json) is trained by validation/train_chooser.py on public annotated
+@@ -16,6 +18,8 @@ from scipy import ndimage as ndi
+ 
+ RADII = (24, 48, 96, 192)
+ LEVELS = np.linspace(0.15, 0.85, 15)
++# Radii of the circle that bounds a watershed outline.
++REACH = (12, 18, 24, 32, 44, 60, 80, 110, 150)
+ # An outline that overlaps the current one more than this (IoU) is left alone:
+ # the difference is only where the edge is drawn, not what the object is.
+ SAME = 0.75
+@@ -55,28 +59,66 @@ def candidates(a, gm, x, y):
+                 m = lab == k
+                 if m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any():
+                     continue  # does not close inside the window
+-                box = ndi.find_objects(m.astype(np.int8))[0]
+-                pad = tuple(slice(max(s.start - 8, 0), min(s.stop + 8, m.shape[j])) for j, s in enumerate(box))
+-                part = ndi.binary_fill_holes(m[pad])
+-                n = int(part.sum())
+-                if n < 60:
+-                    continue
+-                off = (x0 + pad[1].start, y0 + pad[0].start)
+-                key = (off, part.shape, n)
+-                if key in seen:  # the same outline from a larger window
+-                    continue
+-                seen.add(key)
+-                edge = part & ~ndi.binary_erosion(part)
+-                ring = ndi.binary_dilation(part, iterations=6) & ~ndi.binary_dilation(part, iterations=1)
+-                values, grads = win[pad], g[pad]
+-                out.append({
+-                    "mask": part, "off": off, "n": n, "family": (r, sign), "level": i,
+-                    "grad": float(grads[edge].mean()) / spread,
+-                    "grad10": float(np.percentile(grads[edge], 20)) / spread,
+-                    "solid": float(_solidity(part)),
+-                    "contrast": float(sign * (np.median(values[part]) - np.median(values[ring]))) / spread
+-                    if ring.any() else 0.0,
+-                })
++                _add(out, seen, m, win, g, x0, y0, sign, (r, sign), i, spread, _solidity)
++    out += _watersheds(a, gm, x, y, seen, _solidity)
++    return out
++
++
++def _add(out, seen, m, win, g, x0, y0, sign, family, level, spread, solidity):
++    """Append the outline ``m`` of the window at (x0, y0) unless it is tiny or
++    already there. ``sign`` 0: bright or dark is read from the outline itself."""
++    box = ndi.find_objects(m.astype(np.int8))[0]
++    pad = tuple(slice(max(s.start - 8, 0), min(s.stop + 8, m.shape[j])) for j, s in enumerate(box))
++    part = ndi.binary_fill_holes(m[pad])
++    n = int(part.sum())
++    if n < 60:
++        return
++    off = (x0 + pad[1].start, y0 + pad[0].start)
++    key = (off, part.shape, n)
++    if key in seen:  # the same outline from a larger window
++        return
++    seen.add(key)
++    edge = part & ~ndi.binary_erosion(part)
++    ring = ndi.binary_dilation(part, iterations=6) & ~ndi.binary_dilation(part, iterations=1)
++    values, grads = win[pad], g[pad]
++    contrast = float(np.median(values[part]) - np.median(values[ring])) / spread if ring.any() else 0.0
++    out.append({
++        "mask": part, "off": off, "n": n, "family": family, "level": level,
++        "grad": float(grads[edge].mean()) / spread,
++        "grad10": float(np.percentile(grads[edge], 20)) / spread,
++        "solid": float(solidity(part)),
++        "contrast": sign * contrast if sign else abs(contrast),
++        # how much of the outline lies on the crest of the gradient
++        "ridge": float((grads[edge] >= 0.8 * ndi.maximum_filter(grads, 7)[edge]).mean()),
++        "texture": abs(float(np.median(_texture(values)[part]) - np.median(_texture(values)[ring]))) / spread
++        if ring.any() else 0.0,
++        "round": min(4 * math.pi * n / float(edge.sum()) ** 2, 2.0),
++        # pixel of the click inside the outline, from its centroid, in radii
++        "centre": [float(v) for v in ndi.center_of_mass(part)],
++    })
++
++
++def _texture(values):
++    mean = ndi.uniform_filter(values, 5)
++    return np.sqrt(np.maximum(ndi.uniform_filter(values * values, 5) - mean * mean, 0))
++
++
++def _watersheds(a, gm, x, y, seen, solidity):
++    out = []
++    for level, r in enumerate(REACH):
++        y0, x0 = max(y - r, 0), max(x - r, 0)
++        win, g = a[y0:y + r + 1, x0:x + r + 1], gm[y0:y + r + 1, x0:x + r + 1]
++        lo, hi = np.percentile(win, (2, 98))
++        relief = (255 * np.clip(g / (np.percentile(g, 99) + 1e-9), 0, 1)).astype(np.uint8)
++        yy, xx = np.ogrid[:g.shape[0], :g.shape[1]]
++        d = np.hypot(yy - (y - y0), xx - (x - x0))
++        for k, seed in enumerate((3, r // 3)):
++            markers = (d >= r).astype(np.int16)
++            markers[d <= seed] = 2
++            m = ndi.watershed_ift(relief, markers) == 2
++            if not m.any() or m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any():
++                continue
++            _add(out, seen, m, win, g, x0, y0, 0, ("ws", k), level, float(hi - lo) + 1e-9, solidity)
+     return out
+ 
+ 
+@@ -92,7 +134,7 @@ def _overlap(mask, off, other, other_off):
+     return both / max(int(mask.sum()) + int(other.sum()) - both, 1)
+ 
+ 
+-def features(cands, current, current_off, notched):
++def features(cands, current, current_off, notched, click):
+     """One row per candidate, given the outline already found (``current``)."""
+     n = np.array([c["n"] for c in cands], dtype=float)
+     agree = np.array([_overlap(c["mask"], c["off"], current, current_off) for c in cands])
+@@ -101,13 +143,25 @@ def features(cands, current, current_off, notched):
+     usual = n[best] if agree[best] > 0.6 else float(np.median(n))
+     rank = grad.argsort().argsort() / max(len(grad) - 1, 1)
+     top = grad.max() + 1e-9
++    # how many other proposals are nearly this same outline
++    close = np.zeros(len(cands))
++    for i, c in enumerate(cands):
++        for j in range(i + 1, len(cands)):
++            d = cands[j]
++            if min(c["n"], d["n"]) > 0.8 * max(c["n"], d["n"]) and _overlap(c["mask"], c["off"], d["mask"],
++                                                                          d["off"]) > 0.8:
++                close[i] += 1
++                close[j] += 1
+     rows = []
+     for i, c in enumerate(cands):
+         stable = int(((np.abs(np.log(n / n[i])) < 0.1) & (np.abs(agree - agree[i]) < 0.05)).sum()) - 1
+         rows.append([c["grad"] / top, c["grad10"] / top, c["solid"], min(max(c["contrast"], -1.0), 1.0),
+                      math.log(n[i]) / 10, agree[i], agree[i] ** 4, math.log1p(stable) / 3, c["grad"],
+                      c["solid"] ** 6, math.log(n[i] / usual), rank[i], c["grad10"] / (c["grad"] + 1e-9),
+-                     float(notched)])
++                     float(notched), float(c["family"][0] == "ws"),
++                     c["ridge"], c["texture"], c["round"],
++                     math.hypot(click[0] - c["off"][0] - c["centre"][1], click[1] - c["off"][1] - c["centre"][0])
++                     / math.sqrt(c["n"]), math.log1p(close[i]) / 3, close[i] / max(close.max(), 1)])
+     return np.array(rows), agree
+ 
+ 
+@@ -137,7 +191,7 @@ def better(a, gm, x, y, current, current_off, notched, cands=None):
+     cands = candidates(a, gm, x, y) if cands is None else cands
+     if not cands:
+         return None
+-    rows, agree = features(cands, current, current_off, notched)
++    rows, agree = features(cands, current, current_off, notched, (x, y))
+     p = score(rows)
+     j = int(p.argmax())
+     near = agree > 0.9  # candidates that are the current outline
+@@ -157,6 +211,9 @@ def better(a, gm, x, y, current, current_off, notched, cands=None):
+         out[max(dy, 0):max(dy, 0) + sub.shape[0], max(dx, 0):max(dx, 0) + sub.shape[1]] = sub
+         return out
+ 
+-    looser = placed(around.get(c["level"] - 1)) | c["mask"]
+-    tighter = placed(around.get(c["level"] + 1)) & c["mask"]
++    if c["family"][0] == "ws":  # its levels are reaches, not edge levels
++        looser, tighter = ndi.binary_dilation(c["mask"]), ndi.binary_erosion(c["mask"])
++    else:
++        looser = placed(around.get(c["level"] - 1)) | c["mask"]
++        tighter = placed(around.get(c["level"] + 1)) & c["mask"]
+     return c["mask"], looser, tighter, c["off"]
+diff --git a/validation/train_chooser.py b/validation/train_chooser.py
+index 1549b92..ba5bb48 100644
+--- a/validation/train_chooser.py
++++ b/validation/train_chooser.py
+@@ -3,7 +3,7 @@
+ For separate annotated objects, the one-click outline and the candidate
+ outlines are computed for a click at the object's centre and for a click
+ elsewhere inside it. The model learns, on the first half of the images, which
+-candidate overlaps the annotation (IoU 0.75 or more); the second half, and each
++candidate overlaps the annotation (IoU 0.85 or more); the second half, and each
+ bank left out in turn, are used to check it. Needs scikit-learn.
+ 
+ Usage:  python train_chooser.py BANKS_DIR CACHE.pkl [OUT.json]
+@@ -19,6 +19,7 @@ import warnings
+ import numpy as np
+ from scipy import ndimage as ndi
+ 
++import particert.background as B
+ import particert.cellpose_click as C
+ import particert.chooser as H
+ import particert.manual as M
+@@ -34,6 +35,8 @@ def iou(a, b):
+ 
+ 
+ def collect(root, cache):
++    # The background filter comes after the chooser: leave every click in.
++    B.is_background = lambda row: False
+     rows = []
+     for bank in BANKS:
+         rng = np.random.default_rng(23)
+@@ -67,7 +70,7 @@ def collect(root, cache):
+                     if not cands:
+                         rows.append(dict(bank=bank, half=int(k >= 25), where=where, cur=iou(mask, o), x=None))
+                         continue
+-                    feats, agree = H.features(cands, mask, (0, 0), q["check"])
++                    feats, agree = H.features(cands, mask, (0, 0), q["check"], (x, y))
+                     truth = []
+                     for c in cands:
+                         x0, y0 = c["off"]
+@@ -89,8 +92,8 @@ def fit(rows, banks):
+ 
+     train = [r for r in rows if r["half"] == 0 and r["x"] is not None and r["bank"] in banks]
+     x = np.vstack([r["x"] for r in train])
+-    y = np.concatenate([r["iou"] >= 0.75 for r in train])
+-    return HistGradientBoostingClassifier(max_depth=3, learning_rate=0.05, max_iter=100, min_samples_leaf=200,
++    y = np.concatenate([r["iou"] >= 0.85 for r in train])
++    return HistGradientBoostingClassifier(max_depth=4, learning_rate=0.05, max_iter=200, min_samples_leaf=200,
+                                           early_stopping=False, random_state=0).fit(x, y)
+ 
+ 
