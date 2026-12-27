@@ -1,0 +1,91 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/sircalch/particert/blob/main/particert/schema/points.schema.json",
+ "title": "PartiCert measurement from placed points",
+ "type": "object",
+ "required": [
+  "tool",
+  "version",
+  "schema_version",
+  "kind",
+  "points",
+  "pixel_size_nm",
+  "point_uncertainty_px",
+  "pixel_size_relative_uncertainty",
+  "coverage_factor",
+  "values"
+ ],
+ "properties": {
+  "tool": {
+   "const": "PartiCert"
+  },
+  "version": {
+   "type": "string",
+   "pattern": "^\\d+\\.\\d+\\.\\d+"
+  },
+  "schema_version": {
+   "type": "string",
+   "pattern": "^1\\.\\d+$"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "points": {
+   "type": "array",
+   "items": {
+    "type": "array",
+    "items": {
+     "type": "number"
+    }
+   }
+  },
+  "pixel_size_nm": {
+   "type": "number"
+  },
+  "point_uncertainty_px": {
+   "type": "number"
+  },
+  "pixel_size_relative_uncertainty": {
+   "type": "number"
+  },
+  "coverage_factor": {
+   "type": "number"
+  },
+  "values": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "required": [
+     "name",
+     "pixels",
+     "value",
+     "unit",
+     "expanded_uncertainty"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "pixels": {
+      "type": "number"
+     },
+     "value": {
+      "type": "number"
+     },
+     "unit": {
+      "enum": [
+       "°",
+       "nm",
+       "nm²"
+      ]
+     },
+     "expanded_uncertainty": {
+      "type": "number",
+      "minimum": 0
+     }
+    }
+   }
+  }
+ }
+}

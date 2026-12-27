@@ -252,6 +252,17 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
                                       "or shaded", math.inf)] if snap else ())
 
 
+# Version of schema/manual_certificate.schema.json (and of the dict measure_points
+# returns, schema/points.schema.json). See docs/stability.md.
+SCHEMA_VERSION = "1.0"
+
+
+def _stamp() -> dict:
+    from . import __version__
+
+    return {"tool": "PartiCert", "version": __version__, "schema_version": SCHEMA_VERSION}
+
+
 def _certificate(meas, warnings, n_given, *, what, px, name, sha, edge_level, pixel_size_u, from_file, extra,
                  rep_basis, rep_type, unit_name="objects", extra_terms=()):
     """Mean of the used measurements with its uncertainty budget."""
@@ -287,7 +298,7 @@ def _certificate(meas, warnings, n_given, *, what, px, name, sha, edge_level, pi
         m.pop("px")
     budget = [{"source": s, "type": ty, "u_nm": u, "contribution_percent": 100 * (u / uc) ** 2 if uc else 0.0, "basis": b}
               for s, ty, u, b, _ in terms]
-    return {"tool": "PartiCert", **extra, "what": what, "image": name, "sha256": sha,
+    return {**_stamp(), **extra, "what": what, "image": name, "sha256": sha,
             "pixel_size_nm": px, "edge_level": edge_level,
             "result": {"mean_nm": mean, "sd_nm": sd, "median_nm": float(np.median(v)), "n": n,
                        "combined_standard_uncertainty_nm": uc, "coverage_factor": k,

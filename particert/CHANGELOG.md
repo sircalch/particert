@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Certificates of the line, area, threshold, grain and points tools now carry
+  `version` and `schema_version` 1.0 and have JSON schemas. What stays the same
+  between versions is written in `docs/stability.md` and checked by tests.
 - The line tool stops inside the object far less often: each end is now looked
   for near where it was drawn, with its own object and background levels, so
   shading or texture no longer pulls it inwards. Lines within 10 % of the

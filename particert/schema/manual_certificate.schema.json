@@ -1,0 +1,327 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/sircalch/particert/blob/main/particert/schema/manual_certificate.schema.json",
+ "title": "PartiCert manual measurement certificate",
+ "description": "certificate.json of the line, area, threshold and grain tools. schema_version 1.x; new fields may be added in a minor version.",
+ "type": "object",
+ "required": [
+  "tool",
+  "version",
+  "schema_version",
+  "mode",
+  "what",
+  "image",
+  "sha256",
+  "pixel_size_nm",
+  "edge_level",
+  "result",
+  "uncertainty_budget",
+  "measurements",
+  "warnings"
+ ],
+ "properties": {
+  "tool": {
+   "const": "PartiCert"
+  },
+  "version": {
+   "type": "string",
+   "pattern": "^\\d+\\.\\d+\\.\\d+"
+  },
+  "schema_version": {
+   "type": "string",
+   "pattern": "^1\\.\\d+$"
+  },
+  "mode": {
+   "enum": [
+    "manual",
+    "areas"
+   ]
+  },
+  "segmenter": {
+   "enum": [
+    "cellpose",
+    "grains",
+    "threshold"
+   ]
+  },
+  "what": {
+   "type": "string"
+  },
+  "image": {
+   "type": "string"
+  },
+  "sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "pixel_size_nm": {
+   "type": "number",
+   "exclusiveMinimum": 0
+  },
+  "edge_level": {
+   "type": "number"
+  },
+  "result": {
+   "type": "object",
+   "required": [
+    "mean_nm",
+    "sd_nm",
+    "median_nm",
+    "n",
+    "combined_standard_uncertainty_nm",
+    "coverage_factor",
+    "expanded_uncertainty_nm",
+    "certified",
+    "statement"
+   ],
+   "properties": {
+    "mean_nm": {
+     "type": "number",
+     "minimum": 0
+    },
+    "sd_nm": {
+     "type": "number",
+     "minimum": 0
+    },
+    "median_nm": {
+     "type": "number",
+     "minimum": 0
+    },
+    "n": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "combined_standard_uncertainty_nm": {
+     "type": "number",
+     "minimum": 0
+    },
+    "coverage_factor": {
+     "type": "number",
+     "minimum": 0
+    },
+    "expanded_uncertainty_nm": {
+     "type": "number",
+     "minimum": 0
+    },
+    "certified": {
+     "type": "boolean"
+    },
+    "statement": {
+     "type": "string"
+    }
+   }
+  },
+  "uncertainty_budget": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "source",
+     "type",
+     "u_nm",
+     "contribution_percent",
+     "basis"
+    ],
+    "properties": {
+     "source": {
+      "enum": [
+       "sampling",
+       "calibration",
+       "edge_definition",
+       "repeatability",
+       "outline",
+       "segmentation",
+       "threshold_level"
+      ]
+     },
+     "type": {
+      "enum": [
+       "A",
+       "B"
+      ]
+     },
+     "u_nm": {
+      "type": "number",
+      "minimum": 0
+     },
+     "contribution_percent": {
+      "type": "number",
+      "minimum": 0
+     },
+     "basis": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "measurements": {
+   "type": "array",
+   "minItems": 1
+  },
+  "warnings": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "if": {
+  "properties": {
+   "mode": {
+    "const": "areas"
+   }
+  }
+ },
+ "then": {
+  "properties": {
+   "measurements": {
+    "items": {
+     "type": "object",
+     "required": [
+      "value_nm",
+      "low_nm",
+      "high_nm",
+      "u_rep_nm",
+      "expanded_uncertainty_nm",
+      "used",
+      "edges_found",
+      "point",
+      "check",
+      "outline",
+      "area_nm2",
+      "feret_max_nm",
+      "feret_min_nm",
+      "shape",
+      "length_nm",
+      "width_nm"
+     ],
+     "properties": {
+      "value_nm": {
+       "type": "number"
+      },
+      "low_nm": {
+       "type": "number"
+      },
+      "high_nm": {
+       "type": "number"
+      },
+      "u_rep_nm": {
+       "type": "number"
+      },
+      "expanded_uncertainty_nm": {
+       "type": "number"
+      },
+      "check": {
+       "type": "boolean"
+      },
+      "point": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "outline": {
+       "type": "array",
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        }
+       }
+      },
+      "area_nm2": {
+       "type": "number",
+       "minimum": 0
+      },
+      "feret_max_nm": {
+       "type": "number",
+       "minimum": 0
+      },
+      "feret_min_nm": {
+       "type": "number",
+       "minimum": 0
+      },
+      "shape": {
+       "type": "string"
+      },
+      "length_nm": {
+       "type": "number",
+       "minimum": 0
+      },
+      "width_nm": {
+       "type": "number",
+       "minimum": 0
+      },
+      "inner": {
+       "type": "object",
+       "required": [
+        "diameter_nm",
+        "wall_nm"
+       ],
+       "properties": {
+        "diameter_nm": {
+         "type": "number"
+        },
+        "wall_nm": {
+         "type": "number"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "else": {
+  "properties": {
+   "measurements": {
+    "items": {
+     "type": "object",
+     "required": [
+      "value_nm",
+      "low_nm",
+      "high_nm",
+      "u_rep_nm",
+      "expanded_uncertainty_nm",
+      "used",
+      "edges_found",
+      "line"
+     ],
+     "properties": {
+      "value_nm": {
+       "type": "number"
+      },
+      "low_nm": {
+       "type": "number"
+      },
+      "high_nm": {
+       "type": "number"
+      },
+      "u_rep_nm": {
+       "type": "number"
+      },
+      "expanded_uncertainty_nm": {
+       "type": "number"
+      },
+      "used": {
+       "type": "boolean"
+      },
+      "edges_found": {
+       "type": "boolean"
+      },
+      "line": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 4,
+       "maxItems": 4
+      }
+     }
+    }
+   }
+  }
+ }
+}

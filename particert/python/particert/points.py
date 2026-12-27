@@ -139,7 +139,9 @@ def measure_points(kind, points, pixel_size_nm, *, point_u_px=DEFAULT_POINT_U,
         u = math.hypot(math.sqrt(var[name]) * factor, dim * pixel_size_u * v * factor)
         values.append({"name": name, "pixels": v, "value": v * factor, "unit": unit,
                        "expanded_uncertainty": 2 * u})
-    out = {"kind": kind, "points": p.tolist(), "pixel_size_nm": px, "point_uncertainty_px": point_u_px,
+    from .manual import _stamp
+
+    out = {**_stamp(), "kind": kind, "points": p.tolist(), "pixel_size_nm": px, "point_uncertainty_px": point_u_px,
            "pixel_size_relative_uncertainty": pixel_size_u, "coverage_factor": 2.0, "values": values}
     if kind == "circle":
         cx, cy, r = _fit_circle(p)
