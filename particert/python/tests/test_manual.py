@@ -257,3 +257,16 @@ def test_a_line_across_a_shaded_sphere_reaches_both_edges():
     img = ndi.gaussian_filter(np.where(r <= 60, ball, 20.0), 1.0)
     c = measure_lines(img, [(45, 45, 153, 153)], 1.0)
     assert abs(c["result"]["mean_nm"] - 120) < 6, c["measurements"]
+
+
+def test_background_filter_keeps_a_clear_object():
+    from particert import background, chooser
+
+    img = np.full((200, 200), 60.0)
+    yy, xx = np.mgrid[:200, :200]
+    mask = (xx - 100) ** 2 + (yy - 100) ** 2 <= 30**2
+    img[mask] = 190.0
+    img = ndimage.gaussian_filter(img, 1.0) + np.random.default_rng(5).normal(0, 3, img.shape)
+    gm = chooser.gradient(img)
+    row = background.features(img, img, gm, background.image_stats(img, gm), 100, 100, mask, (0, 0))
+    assert len(row) == len(background.NAMES) and not background.is_background(row)

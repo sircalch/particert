@@ -1,0 +1,26 @@
+Clicks on background with the classic (non-Cellpose) one-click areas.
+
+1. Training banks (EMPS, synthetic AFM geometric and bacteria, BBBC038; 40 images each, 8 background
+   clicks per image; validation/train_background.py), model fitted on one half of the images and
+   scored on the other: 190 of 1280 background clicks returned an object without the filter,
+   38 with it (3.0 %); right outlines lost 0.0 % and 1.9 % in the two halves.
+
+2. Other annotated sets (validation/manual_benchmark.py, 8 images each, 3 background clicks per image),
+   first with the model removing on every image:
+   BAM TiO2 SEM: right outlines 7, rejected 1; wrong outlines 27, rejected 2; background clicks 24, returned 1, with filter 0
+   SEM nanoparticles (Zenodo): right outlines 59, rejected 0; wrong outlines 7, rejected 3; background clicks 24, returned 1, with filter 1
+   Fluorescence nuclei (BBBC039): right outlines 89, rejected 0; wrong outlines 7, rejected 0; background clicks 24, returned 0, with filter 0
+   HRTEM Au/Ge (nNPipe): right outlines 38, rejected 1; wrong outlines 2, rejected 1; background clicks 24, returned 2, with filter 0
+   HRTEM Pd/C (nNPipe): right outlines 30, rejected 12; wrong outlines 35, rejected 34; background clicks 24, returned 14, with filter 1
+   Without the filter 18 of 120 clicks returned an object. On Pd/C it removed 12 of 30 right outlines,
+   and no threshold separated faint particles from noise there.
+
+3. Shipped rule: on noisy images (median gradient over the 2-98 % grey range above 0.04) the model
+   only marks. The cut-off and this rule were chosen after seeing set 2, so these are not independent
+   numbers for it:
+   BAM TiO2 SEM: particles 96, returned 81, right 18; background clicks 24, returned 0, unmarked 0
+   SEM nanoparticles (Zenodo): particles 85, returned 68, right 59; background clicks 24, returned 1, unmarked 0
+   Fluorescence nuclei (BBBC039): particles 96, returned 96, right 89; background clicks 24, returned 0, unmarked 0
+   HRTEM Au/Ge (nNPipe): particles 55, returned 40, right 38; background clicks 24, returned 2, unmarked 0
+   HRTEM Pd/C (nNPipe): particles 96, returned 70, right 30; background clicks 24, returned 14, unmarked 0
+   total background: {'clicks': 120, 'returned': 17, 'unmarked': 0}

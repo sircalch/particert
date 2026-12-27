@@ -20,6 +20,13 @@
 - One-click areas: an outline that barely differs from its surroundings is left
   out (about a quarter of the clicks on background), and a faint one is marked
   to be checked.
+- A click on the background returns an object far less often without Cellpose:
+  a small model (`particert.background`) looks at the outline it found (edge,
+  contrast, shape) and leaves it out. On clean images held out from its
+  training, 15 % to 3 % of background clicks returned something, and about 1 %
+  of correct outlines were lost. On very noisy images (grainy HRTEM) it could
+  not tell faint particles from noise, so there it removes nothing and marks
+  the object to be checked.
 - Fixed: the uncertainty of one-click areas without Cellpose was too small (it
   covered the annotated value in 39 % of 151 images). An outline term of 7 % is
   added; with a correct outline it covers 95 %. It cannot cover a wrong outline,

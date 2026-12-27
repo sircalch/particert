@@ -131,10 +131,10 @@ def score(rows):
     return 1 / (1 + np.exp(-total))
 
 
-def better(a, gm, x, y, current, current_off, notched):
+def better(a, gm, x, y, current, current_off, notched, cands=None):
     """(mask, looser, tighter, offset) of an outline the model prefers to
     ``current``, or None to keep ``current``."""
-    cands = candidates(a, gm, x, y)
+    cands = candidates(a, gm, x, y) if cands is None else cands
     if not cands:
         return None
     rows, agree = features(cands, current, current_off, notched)

@@ -1105,7 +1105,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     ok.sort(key=lambda i: (found[i][2], -int(found[i][3][0][0].sum()), i))
     objects, done, split = [], set(), 0
     divided = set()  # objects cut from a region shared with a neighbour
-    gm = None
+    gm = stats = None
     for i in ok:
         if i in done:
             continue
@@ -1191,17 +1191,30 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             left_out.append({"point": [x, y], "reason": "no particle found at this point"})
             by_rays.pop()
             continue
-        chosen = None
+        chosen = cands = None
         if choose and edge_level == 0.5 and shape != "round" and len(members) == 1 and first not in divided:
-            from .chooser import better, gradient
+            from .chooser import better, candidates, gradient
 
             if gm is None:
                 gm = gradient(a)
-            chosen = better(a, gm, x, y, main, off, _solidity(main) < CONCAVE)
+            cands = candidates(a, gm, x, y)
+            chosen = better(a, gm, x, y, main, off, _solidity(main) < CONCAVE, cands)
             if chosen:
                 main, lo, hi, off = chosen
         stands = _stand_out(main, raw, off)
-        if stands < MIN_STAND_OUT:
+        empty, doubtful = stands < MIN_STAND_OUT, False
+        # Objects cut from a shared region have edges no threshold reproduces.
+        if not empty and edge_level == 0.5 and len(members) == 1 and first not in divided:
+            from . import background, chooser
+
+            if gm is None:
+                gm = chooser.gradient(a)
+            if stats is None:
+                stats = background.image_stats(raw, gm)
+            empty = background.is_background(background.features(raw, a, gm, stats, x, y, main, off, cands))
+            # On a very noisy image it loses real particles: mark, do not remove.
+            doubtful, empty = empty and background.noisy(stats), empty and not background.noisy(stats)
+        if empty:
             warnings.append(f"point ({x}, {y}): what was outlined barely differs from its surroundings (noise or "
                             "background); left out. If it is a particle, outline it with points")
             left_out.append({"point": [x, y], "reason": "no particle found at this point"})
@@ -1210,7 +1223,10 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         m = _measure_mask(main, lo, hi, off, a, noise, px, pixel_size_u, rays, [x, y])
         if m["check"]:
             warnings.append(f"object {number}: {NOTCHES}")
-        if stands < FAINT:
+        if doubtful:
+            m["check"] = True
+            warnings.append(f"object {number}: may be background noise (noisy image); check that it is a particle")
+        elif stands < FAINT:
             m["check"] = True
             warnings.append(f"object {number}: faint against its surroundings; check that it is a particle and "
                             "not noise")
