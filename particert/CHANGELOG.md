@@ -1,45 +1,41 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 (2026-12-28)
 
-- The measuring page shows its notes and errors in Spanish, like the rest of the
-  page (they came out in English); certificate and report stay in English.
-- Line certificates say how often a line without a note was wrong in validation,
-  and the page warns when a circle comes from a short arc (under 60 degrees).
-- README: credits and licences of the image sets the built-in models learned from.
-- One-click areas, rods: the width came out 8 to 50 % too large and thin rods
-  could get a fattened outline; both fixed (`validation/results/shape_click.txt`).
+If you measured lines or one-click areas by hand with 0.12.0, measure again: the
+stated uncertainty was too small, and rod widths came out too large.
+
+### Fixed: wrong values or uncertainties in 0.12.0
+
+- The uncertainty of one-click areas without Cellpose was too small (it
+  covered the annotated value in 39 % of 151 images). An outline term of 7 % is
+  added; with a correct outline it covers 95 %. It cannot cover a wrong outline,
+  so check it on the image. With Cellpose the coverage measured was 94 %.
+- Snapped lines carry the same 7 % outline term as one-click areas; without it
+  the stated uncertainty covered the reference in far fewer than 95 % of images.
+- One-click areas, rods: the width came out 8 % too large on clean images and
+  up to 50 % on noisy ones; now within 1.5 % up to moderate noise, on synthetic
+  rods (`validation/results/shape_click.txt`).
   Each shape now also has the expanded uncertainty of its mean length and width
   (`shapes` in the certificate, shown for rods in the app and in the report).
 - Points tool: a path or polygon drawn with many close points came out too long
   (up to 25 %) with a small uncertainty. The uncertainty now includes that
   lengthening, and the app suggests fewer points
   (`validation/results/points_coverage.txt`).
-- The line tool says "soft edges" when the width depends a lot on where on the
-  edge it is taken (dome-shaped objects, bacteria in AFM, came out 14 % short),
-  and the app now lets you choose the outer edge for lines too, not only for
-  areas (`validation/results/soft_edges.txt`).
-- Certificates of the line, area, threshold, grain and points tools now carry
-  `version` and `schema_version` 1.0 and have JSON schemas. What stays the same
-  between versions is written in `docs/stability.md` and checked by tests.
+
+### More right, fewer false objects
+
 - The line tool stops inside the object far less often: each end is now looked
   for near where it was drawn, with its own object and background levels, so
   shading or texture no longer pulls it inwards. Lines within 10 % of the
   annotated width: SEM 50 to 80 %, cells 62 to 74 %, bacteria 11 to 22 %
   (still poor), simple shapes 100 %. A line whose end is found far from the
   drawn one is left out.
-- Snapped lines carry the same 7 % outline term as one-click areas; without it
-  the stated uncertainty covered the reference in far fewer than 95 % of images.
 - One-click areas without Cellpose are right more often: for a separate object,
   other candidate outlines are compared and a clearly different one is taken
   when it looks more like a particle (`particert.chooser`). On separate
   particles not used to train it: SEM 53 to 68 %, cells 75 to 79 %; on other
   banks 1 to 3 points. About 0.1 s more per object.
-- One-click areas without Cellpose now say how often an unmarked outline was
-  wrong on annotated images (about 1 in 7).
-- One-click areas: an outline that barely differs from its surroundings is left
-  out (about a quarter of the clicks on background), and a faint one is marked
-  to be checked.
 - A click on the background returns an object far less often without Cellpose:
   a small model (`particert.background`) looks at the outline it found (edge,
   contrast, shape) and leaves it out. On clean images held out from its
@@ -47,10 +43,29 @@
   of correct outlines were lost. On very noisy images (grainy HRTEM) it could
   not tell faint particles from noise, so there it removes nothing and marks
   the object to be checked.
-- Fixed: the uncertainty of one-click areas without Cellpose was too small (it
-  covered the annotated value in 39 % of 151 images). An outline term of 7 % is
-  added; with a correct outline it covers 95 %. It cannot cover a wrong outline,
-  so check it on the image. With Cellpose the coverage measured was 94 %.
+- One-click areas: an outline that barely differs from its surroundings is left
+  out (about a quarter of the clicks on background), and a faint one is marked
+  to be checked.
+
+### Limits, said where you read them
+
+- The line tool says "soft edges" when the width depends a lot on where on the
+  edge it is taken (dome-shaped objects, bacteria in AFM, came out 14 % short),
+  and the app now lets you choose the outer edge for lines too, not only for
+  areas (`validation/results/soft_edges.txt`).
+- Line certificates say how often a line without a note was wrong in validation,
+  and the page warns when a circle comes from a short arc (under 60 degrees).
+- One-click areas without Cellpose now say how often an unmarked outline was
+  wrong on annotated images (about 1 in 7).
+- The measuring page shows its notes and errors in Spanish, like the rest of the
+  page (they came out in English); certificate and report stay in English.
+
+### Certificates and documentation
+
+- Certificates of the line, area, threshold, grain and points tools now carry
+  `version` and `schema_version` 1.0 and have JSON schemas. What stays the same
+  between versions is written in `docs/stability.md` and checked by tests.
+- README: credits and licences of the image sets the built-in models learned from.
 
 ## 0.12.0 (2026-12-24)
 
