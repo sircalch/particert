@@ -203,6 +203,10 @@ SOFT = ("soft edges: the width depends a lot on where on the edge it is taken. O
         "bacteria in AFM) lines at half height came out about 14 % shorter than the outline a person draws; if you "
         "mean the base or outer rim, choose the outer edge (edge level 0.2) and check the drawn ends")
 
+# Shares of unmarked lines off by more than 10 %: validation/results/soft_edges.txt.
+UNMARKED_LINE = ("a snapped line without a note can still be wrong: on annotated public images 1 in 12 to 1 in 3 were "
+                 "more than 10 % off, and on TEM images they came out 6 to 9 % short; check the drawn ends")
+
 
 def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, edge_level=0.5,
                   pixel_size_u=DEFAULT_PIXEL_U, what="width") -> dict:
@@ -256,6 +260,8 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
     soft = [abs(q["high_nm"] - q["low_nm"]) / q["value_nm"] for q in meas if q["used"]]
     if snap and edge_level >= 0.5 and float(np.median(soft)) > SOFT_EDGE:
         warnings.append(SOFT)
+    if snap:
+        warnings.append(UNMARKED_LINE)
     return _certificate(meas, warnings, len(meas), what=what, px=px, name=name, sha=sha, edge_level=edge_level,
                         pixel_size_u=pixel_size_u, from_file=from_file, extra={"mode": "manual", "across": across, "snap": snap},
                         rep_basis="edge found again 1 px to each side" if snap else "+/-1 px per click",

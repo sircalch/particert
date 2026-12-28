@@ -29,6 +29,8 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from .manual_es import spanish
+
 MAX_UPLOAD_BYTES = 4 * 1024 ** 3
 IDLE_EXIT_S = 240
 IMAGE_EXT = (".tif", ".tiff", ".dm3", ".dm4", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp",
@@ -319,7 +321,7 @@ class App:
         with open(os.path.join(out, "report.html"), "w", encoding="utf-8") as f:
             f.write(report_html(cert, info["path"]))
         self.runs[rid] = out
-        return {"run": rid, **cert}
+        return {"run": rid, **cert, "warnings_es": [spanish(w) or w for w in cert["warnings"]]}
 
     def points(self, body: dict) -> dict:
         """A value from points the user placed, without any snapping (particert.points)."""
@@ -526,7 +528,7 @@ def _handler(app: App):
                 try:
                     self._json(200, app.full_image((q.get("id") or [""])[0], (q.get("crop") or ["0"])[0] == "1"))
                 except ValueError as e:
-                    self._json(400, {"error": str(e)})
+                    self._json(400, {"error": str(e), "error_es": spanish(str(e))})
                 return
             if u.path == "/api/files":
                 with app.lock:
@@ -561,7 +563,7 @@ def _handler(app: App):
             app.last_seen = time.monotonic()
             n = int(self.headers.get("Content-Length") or 0)
             if n > MAX_UPLOAD_BYTES:
-                self._json(413, {"error": "file too large"})
+                self._json(413, {"error": "file too large", "error_es": spanish("file too large")})
                 return
             try:
                 if u.path == "/api/upload":
@@ -594,7 +596,7 @@ def _handler(app: App):
                 else:
                     self._json(404, {"error": "not found"})
             except ValueError as e:
-                self._json(400, {"error": str(e)})
+                self._json(400, {"error": str(e), "error_es": spanish(str(e))})
             except Exception as e:  # report, keep serving
                 traceback.print_exc()
                 self._json(500, {"error": f"{type(e).__name__}: {e}"})

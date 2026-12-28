@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The measuring page shows its notes and errors in Spanish, like the rest of the
+  page (they came out in English); certificate and report stay in English.
+- Line certificates say how often a line without a note was wrong in validation,
+  and the page warns when a circle comes from a short arc (under 60 degrees).
 - README: credits and licences of the image sets the built-in models learned from.
 - One-click areas, rods: the width came out 8 to 50 % too large and thin rods
   could get a fattened outline; both fixed (`validation/results/shape_click.txt`).
