@@ -94,6 +94,16 @@ def _smooth_outline(p, step=2.0):
     return (np.roll(r, 1, axis=0) + 2 * r + np.roll(r, -1, axis=0)) / 4
 
 
+def _lengthening(p, point_u_px, closed):
+    """How many px a chain of hand-placed points is expected to be longer than
+    the true one: placement errors add to every segment, never subtract on
+    average. About point_u_px**2 / length per segment, so it only matters when
+    many points are placed close together."""
+    q = np.vstack([p, p[:1]]) if closed else p
+    seg = np.hypot(*np.diff(q, axis=0).T)
+    return float(np.sum(seg - np.sqrt(np.maximum(seg ** 2 - 2 * point_u_px ** 2, 0.0))))
+
+
 def measure_points(kind, points, pixel_size_nm, *, point_u_px=DEFAULT_POINT_U,
                    pixel_size_u=DEFAULT_PIXEL_U) -> dict:
     """Value of one measurement from the user's points, in pixels and in nm.
@@ -132,6 +142,11 @@ def measure_points(kind, points, pixel_size_nm, *, point_u_px=DEFAULT_POINT_U,
             a, b = _values(kind, up), _values(kind, down)
             for k in base:
                 var[k] += ((a[k][0] - b[k][0]) / (2 * h) * point_u_px) ** 2
+    longer = {}  # the freehand outline is smoothed before its length is taken
+    if kind == "path" and len(p) > 2:
+        longer["length"] = _lengthening(p, point_u_px, closed=False)
+    elif kind == "polygon":
+        longer["perimeter"] = _lengthening(p, point_u_px, closed=True)
     values = []
     for name, (v, dim) in base.items():
         unit = {0: "°", 1: "nm", 2: "nm²"}[dim]
@@ -139,6 +154,9 @@ def measure_points(kind, points, pixel_size_nm, *, point_u_px=DEFAULT_POINT_U,
         u = math.hypot(math.sqrt(var[name]) * factor, dim * pixel_size_u * v * factor)
         values.append({"name": name, "pixels": v, "value": v * factor, "unit": unit,
                        "expanded_uncertainty": 2 * u})
+        if name in longer:  # a one-sided error: added whole, the value is not moved
+            values[-1]["noise_lengthening"] = longer[name] * factor
+            values[-1]["expanded_uncertainty"] += longer[name] * factor
     from .manual import _stamp
 
     out = {**_stamp(), "kind": kind, "points": p.tolist(), "pixel_size_nm": px, "point_uncertainty_px": point_u_px,

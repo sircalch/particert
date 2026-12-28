@@ -1,0 +1,86 @@
+Points tool: share of 1500 simulated trials in which the true value lies inside value +/- U (2026-12-28).
+Points are placed with a 1 px Gaussian error on each coordinate, which is what the tool assumes, so this
+checks the propagation and not how well a person clicks (points_coverage.py).
+Found: many close points lengthen a path or polygon (up to +25 %), and U did not include it
+(perimeter covered 0-38 % with 30-60 points, path of 30 points 61 %). The expected lengthening is now
+added to U and the values are not moved. Still below 95 %: circles from an arc of 45 degrees (90-91 %).
+
+distance 10 px                       length               covered  96.3 %  median bias   +1.4 %
+distance 40 px                       length               covered  95.9 %  median bias   +0.1 %
+distance 200 px                      length               covered  95.8 %  median bias   -0.0 %
+circle r=40, 3 points over 360 deg   radius               covered  96.6 %  median bias   +0.1 %
+circle r=40, 3 points over 360 deg   diameter             covered  96.6 %  median bias   +0.1 %
+circle r=40, 3 points over 180 deg   radius               covered  96.1 %  median bias   +0.1 %
+circle r=40, 3 points over 180 deg   diameter             covered  96.1 %  median bias   +0.1 %
+circle r=40, 3 points over 90 deg    radius               covered  95.4 %  median bias   -0.1 %
+circle r=40, 3 points over 90 deg    diameter             covered  95.4 %  median bias   -0.1 %
+circle r=40, 3 points over 45 deg    radius               covered  90.5 %  median bias   -0.5 %
+circle r=40, 3 points over 45 deg    diameter             covered  90.5 %  median bias   -0.5 %
+circle r=40, 6 points over 360 deg   radius               covered  95.5 %  median bias   +0.1 %
+circle r=40, 6 points over 360 deg   diameter             covered  95.5 %  median bias   +0.1 %
+circle r=40, 6 points over 180 deg   radius               covered  95.4 %  median bias   +0.1 %
+circle r=40, 6 points over 180 deg   diameter             covered  95.4 %  median bias   +0.1 %
+circle r=40, 6 points over 90 deg    radius               covered  95.0 %  median bias   -0.1 %
+circle r=40, 6 points over 90 deg    diameter             covered  95.0 %  median bias   -0.1 %
+circle r=40, 6 points over 45 deg    radius               covered  91.4 %  median bias   +0.3 %
+circle r=40, 6 points over 45 deg    diameter             covered  91.4 %  median bias   +0.3 %
+circle r=40, 12 points over 360 deg  radius               covered  95.6 %  median bias   +0.0 %
+circle r=40, 12 points over 360 deg  diameter             covered  95.6 %  median bias   +0.0 %
+circle r=40, 12 points over 180 deg  radius               covered  94.6 %  median bias   -0.0 %
+circle r=40, 12 points over 180 deg  diameter             covered  94.6 %  median bias   -0.0 %
+circle r=40, 12 points over 90 deg   radius               covered  95.9 %  median bias   +0.2 %
+circle r=40, 12 points over 90 deg   diameter             covered  95.9 %  median bias   +0.2 %
+circle r=40, 12 points over 45 deg   radius               covered  91.4 %  median bias   -1.3 %
+circle r=40, 12 points over 45 deg   diameter             covered  91.4 %  median bias   -1.3 %
+angle 3 deg, arms 60 px              angle                covered  96.0 %  median bias   -2.0 %
+angle 20 deg, arms 60 px             angle                covered  95.5 %  median bias   -0.5 %
+angle 90 deg, arms 60 px             angle                covered  95.0 %  median bias   +0.0 %
+angle 160 deg, arms 60 px            angle                covered  94.5 %  median bias   +0.1 %
+angle 177 deg, arms 60 px            angle                covered  98.3 %  median bias   +0.0 %
+polygon r=20, 6 points               area                 covered  95.3 %  median bias   +0.2 %
+polygon r=20, 6 points               perimeter            covered  96.3 %  median bias   +0.3 %
+polygon r=20, 6 points               equivalent diameter  covered  95.1 %  median bias   +0.1 %
+polygon r=20, 12 points              area                 covered  95.4 %  median bias   +0.0 %
+polygon r=20, 12 points              perimeter            covered  98.1 %  median bias   +0.9 %
+polygon r=20, 12 points              equivalent diameter  covered  95.3 %  median bias   +0.0 %
+polygon r=20, 30 points              area                 covered  95.3 %  median bias   -0.0 %
+polygon r=20, 30 points              perimeter            covered 100.0 %  median bias   +5.7 %
+polygon r=20, 30 points              equivalent diameter  covered  95.3 %  median bias   -0.0 %
+polygon r=20, 60 points              area                 covered  96.7 %  median bias   +0.1 %
+polygon r=20, 60 points              perimeter            covered  99.2 %  median bias  +25.5 %
+polygon r=20, 60 points              equivalent diameter  covered  96.7 %  median bias   +0.0 %
+polygon r=100, 6 points              area                 covered  94.7 %  median bias   -0.0 %
+polygon r=100, 6 points              perimeter            covered  95.3 %  median bias   +0.0 %
+polygon r=100, 6 points              equivalent diameter  covered  94.7 %  median bias   -0.0 %
+polygon r=100, 12 points             area                 covered  96.1 %  median bias   -0.0 %
+polygon r=100, 12 points             perimeter            covered  97.1 %  median bias   +0.0 %
+polygon r=100, 12 points             equivalent diameter  covered  96.2 %  median bias   -0.0 %
+polygon r=100, 30 points             area                 covered  95.1 %  median bias   -0.0 %
+polygon r=100, 30 points             perimeter            covered  98.7 %  median bias   +0.2 %
+polygon r=100, 30 points             equivalent diameter  covered  95.1 %  median bias   -0.0 %
+polygon r=100, 60 points             area                 covered  95.9 %  median bias   -0.0 %
+polygon r=100, 60 points             perimeter            covered  99.8 %  median bias   +0.9 %
+polygon r=100, 60 points             equivalent diameter  covered  95.9 %  median bias   -0.0 %
+path 200 px, 3 points                length               covered  95.1 %  median bias   +0.1 %
+path 200 px, 10 points               length               covered  97.8 %  median bias   +0.2 %
+path 200 px, 30 points               length               covered  99.7 %  median bias   +2.1 %
+oval 40x20 px                        width                covered  95.3 %  median bias   +0.3 %
+oval 40x20 px                        height               covered  96.1 %  median bias   +0.6 %
+oval 40x20 px                        area                 covered  95.3 %  median bias   +0.6 %
+oval 40x20 px                        perimeter            covered  94.5 %  median bias   +0.3 %
+oval 40x20 px                        equivalent diameter  covered  95.1 %  median bias   +0.3 %
+ellipse axes 40/20 px                major axis           covered  96.1 %  median bias   +0.1 %
+ellipse axes 40/20 px                minor axis           covered  95.8 %  median bias   +0.1 %
+ellipse axes 40/20 px                area                 covered  96.2 %  median bias   +0.4 %
+ellipse axes 40/20 px                perimeter            covered  95.7 %  median bias   +0.2 %
+ellipse axes 40/20 px                equivalent diameter  covered  96.0 %  median bias   +0.2 %
+oval 200x100 px                      width                covered  95.3 %  median bias   +0.1 %
+oval 200x100 px                      height               covered  95.8 %  median bias   -0.1 %
+oval 200x100 px                      area                 covered  95.7 %  median bias   -0.0 %
+oval 200x100 px                      perimeter            covered  96.1 %  median bias   +0.0 %
+oval 200x100 px                      equivalent diameter  covered  95.7 %  median bias   -0.0 %
+ellipse axes 200/100 px              major axis           covered  95.1 %  median bias   -0.0 %
+ellipse axes 200/100 px              minor axis           covered  95.2 %  median bias   +0.1 %
+ellipse axes 200/100 px              area                 covered  95.7 %  median bias   +0.1 %
+ellipse axes 200/100 px              perimeter            covered  95.9 %  median bias   +0.0 %
+ellipse axes 200/100 px              equivalent diameter  covered  95.7 %  median bias   +0.0 %

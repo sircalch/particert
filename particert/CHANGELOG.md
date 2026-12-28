@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Points tool: a path or polygon drawn with many close points came out too long
+  (up to 25 %) with a small uncertainty. The uncertainty now includes that
+  lengthening, and the app suggests fewer points
+  (`validation/results/points_coverage.txt`).
 - The line tool says "soft edges" when the width depends a lot on where on the
   edge it is taken (dome-shaped objects, bacteria in AFM, came out 14 % short),
   and the app now lets you choose the outer edge for lines too, not only for

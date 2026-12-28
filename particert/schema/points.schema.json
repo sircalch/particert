@@ -83,6 +83,10 @@
      "expanded_uncertainty": {
       "type": "number",
       "minimum": 0
+     },
+     "noise_lengthening": {
+      "type": "number",
+      "minimum": 0
      }
     }
    }

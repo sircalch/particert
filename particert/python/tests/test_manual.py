@@ -284,3 +284,16 @@ def test_soft_edges_are_named_on_the_certificate():
     outer = measure_lines(dome, line, 1.0, edge_level=0.2)
     assert outer["result"]["mean_nm"] > soft["result"]["mean_nm"]
     assert not any("soft edges" in w for w in outer["warnings"])
+
+
+def test_many_close_points_widen_the_uncertainty_of_a_length():
+    from particert.points import measure_points
+
+    rng = np.random.default_rng(0)
+    t = np.linspace(0, 2 * np.pi, 60, endpoint=False)
+    true = np.column_stack([20 * np.cos(t), 20 * np.sin(t)]) + 50
+    for _ in range(20):
+        v = measure_points("polygon", (true + rng.normal(0, 1, true.shape)).tolist(), 1.0, pixel_size_u=0.0)
+        p = {x["name"]: x for x in v["values"]}["perimeter"]
+        assert abs(p["value"] - 2 * 60 * 20 * np.sin(np.pi / 60)) <= p["expanded_uncertainty"]
+        assert p["noise_lengthening"] > 10
