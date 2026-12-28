@@ -726,3 +726,17 @@ https://doi.org/10.5281/zenodo.25616948.
 ## License
 
 MIT © Andrés Monreal Hernández
+
+### Images the built-in models learned from
+
+The two small models of the one-click tool (which outline to keep, and what is
+background) hold only fitted numbers; no image is included or redistributed. They
+were fitted on these public annotated sets, with thanks to their authors:
+
+* EMPS, B. Yildirim and J. M. Cole, *J. Chem. Inf. Model.* 2021,
+  doi:10.1021/acs.jcim.0c01455 (repository github.com/by256/emps, MIT licence; the
+  images come from figures of published articles).
+* AFM Image Dataset: Synthetic and Real, Labeled and Unlabeled, R. Millan-Solsona,
+  Zenodo record 17037230, CC BY 4.0.
+* BBBC038v1 (2018 Data Science Bowl), Broad Bioimage Benchmark Collection, CC0;
+  J. C. Caicedo et al., *Nature Methods* 2019, doi:10.1038/s41592-019-0612-7.

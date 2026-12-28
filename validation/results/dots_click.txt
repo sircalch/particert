@@ -1,0 +1,35 @@
+Very small round particles, like quantum dots (dots_click.py, 36 synthetic dots per case, 2026-12-28).
+Contrast 100 grey levels, blur 1 px; noise is the SD in grey levels. "inside U": the true diameter lies in value +- U.
+Reading: from 6 px up the true diameter lay inside U in 835 of 841 results (4 outside and unmarked); at 4 px in 123 of 126,
+and the 3 misses were marked. Diameters of 6 to 8 px come out 3 to 12 % small, inside the stated U. Real dots in HRTEM are not covered by this.
+
+d  4 px noise  5 click: refused  0/36  bias   +3.6 %  within 10 % 27  inside U 35  outside U and unmarked  0
+d  4 px noise  5 line : refused 19/36  bias   +4.0 %  within 10 % 17  inside U 17  outside U and unmarked  0
+d  4 px noise 15 click: refused  0/36  bias   +7.4 %  within 10 % 20  inside U 34  outside U and unmarked  0
+d  4 px noise 15 line : refused 21/36  bias   +1.2 %  within 10 % 13  inside U 15  outside U and unmarked  0
+d  4 px noise 30 click: refused 14/36  bias   +5.6 %  within 10 % 12  inside U 22  outside U and unmarked  0
+d  4 px noise 30 line : refused 36/36  bias   +nan %  within 10 %  0  inside U  0  outside U and unmarked  0
+d  6 px noise  5 click: refused  0/36  bias   -5.0 %  within 10 % 34  inside U 36  outside U and unmarked  0
+d  6 px noise  5 line : refused  0/36  bias   -6.9 %  within 10 % 35  inside U 36  outside U and unmarked  0
+d  6 px noise 15 click: refused  0/36  bias   -4.1 %  within 10 % 35  inside U 36  outside U and unmarked  0
+d  6 px noise 15 line : refused  0/36  bias   -8.6 %  within 10 % 21  inside U 36  outside U and unmarked  0
+d  6 px noise 30 click: refused  0/36  bias  -11.8 %  within 10 % 12  inside U 36  outside U and unmarked  0
+d  6 px noise 30 line : refused  9/36  bias  -11.6 %  within 10 % 12  inside U 25  outside U and unmarked  0
+d  8 px noise  5 click: refused  0/36  bias   -3.3 %  within 10 % 32  inside U 35  outside U and unmarked  1
+d  8 px noise  5 line : refused  0/36  bias   -6.5 %  within 10 % 36  inside U 36  outside U and unmarked  0
+d  8 px noise 15 click: refused  0/36  bias   -3.3 %  within 10 % 30  inside U 35  outside U and unmarked  1
+d  8 px noise 15 line : refused  0/36  bias   -8.6 %  within 10 % 21  inside U 36  outside U and unmarked  0
+d  8 px noise 30 click: refused  0/36  bias   -8.0 %  within 10 % 24  inside U 36  outside U and unmarked  0
+d  8 px noise 30 line : refused 10/36  bias   -5.2 %  within 10 % 15  inside U 24  outside U and unmarked  2
+d 12 px noise  5 click: refused  0/36  bias   -2.3 %  within 10 % 35  inside U 36  outside U and unmarked  0
+d 12 px noise  5 line : refused  0/36  bias   -3.3 %  within 10 % 36  inside U 36  outside U and unmarked  0
+d 12 px noise 15 click: refused  0/36  bias   -1.8 %  within 10 % 33  inside U 36  outside U and unmarked  0
+d 12 px noise 15 line : refused  0/36  bias   -5.1 %  within 10 % 33  inside U 36  outside U and unmarked  0
+d 12 px noise 30 click: refused  0/36  bias   -1.6 %  within 10 % 35  inside U 36  outside U and unmarked  0
+d 12 px noise 30 line : refused  4/36  bias   -5.4 %  within 10 % 24  inside U 32  outside U and unmarked  0
+d 20 px noise  5 click: refused  0/36  bias   -0.7 %  within 10 % 36  inside U 36  outside U and unmarked  0
+d 20 px noise  5 line : refused  0/36  bias   -1.6 %  within 10 % 36  inside U 36  outside U and unmarked  0
+d 20 px noise 15 click: refused  0/36  bias   -0.8 %  within 10 % 36  inside U 36  outside U and unmarked  0
+d 20 px noise 15 line : refused  0/36  bias   -2.8 %  within 10 % 36  inside U 36  outside U and unmarked  0
+d 20 px noise 30 click: refused  0/36  bias   -0.8 %  within 10 % 36  inside U 36  outside U and unmarked  0
+d 20 px noise 30 line : refused  0/36  bias   -4.2 %  within 10 % 35  inside U 36  outside U and unmarked  0

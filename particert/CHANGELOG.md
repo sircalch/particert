@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- README: credits and licences of the image sets the built-in models learned from.
 - One-click areas, rods: the width came out 8 to 50 % too large and thin rods
   could get a fattened outline; both fixed (`validation/results/shape_click.txt`).
   Each shape now also has the expanded uncertainty of its mean length and width
