@@ -270,3 +270,17 @@ def test_background_filter_keeps_a_clear_object():
     gm = chooser.gradient(img)
     row = background.features(img, img, gm, background.image_stats(img, gm), 100, 100, mask, (0, 0))
     assert len(row) == len(background.NAMES) and not background.is_background(row)
+
+
+def test_soft_edges_are_named_on_the_certificate():
+    yy, xx = np.mgrid[:200, :200]
+    r = np.hypot(xx - 100.0, yy - 100.0)
+    dome = 20 + 200 * np.clip(1 - r / 50.0, 0, None)  # a cone: no flat top, no wall
+    disc = ndimage.gaussian_filter(np.where(r <= 50, 220.0, 20.0), 1.0)
+    line = [(45, 100, 155, 100)]
+    soft = measure_lines(dome, line, 1.0)
+    assert any("soft edges" in w for w in soft["warnings"])
+    assert not any("soft edges" in w for w in measure_lines(disc, line, 1.0)["warnings"])
+    outer = measure_lines(dome, line, 1.0, edge_level=0.2)
+    assert outer["result"]["mean_nm"] > soft["result"]["mean_nm"]
+    assert not any("soft edges" in w for w in outer["warnings"])

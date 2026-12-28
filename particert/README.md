@@ -178,6 +178,13 @@ from 40 px up and 1-3 % low at 10-20 px. Tick *Separar partículas juntas
 (Cellpose)* for objects that touch and for AFM images. Tick *Granos en
 contacto* for grains with no background between them (never certified).
 
+Lines on soft, dome-shaped objects come out short at half height (bacteria in
+AFM: 14 %, only 22 % of lines within 10 % of the annotation). The certificate
+says "soft edges" when that may be happening; choose *Borde exterior* if you mean
+the base of the object (bacteria: 4 % short or less). Lines on TEM images can
+also come out 6-9 % short with sharp edges, and nothing marks that
+(`validation/results/soft_edges.txt`).
+
 Measured against annotated public images, one click per object
 (`validation/results/manual_benchmark.txt`); "right" is the share of objects
 whose outline matched the annotation:
@@ -190,8 +197,9 @@ whose outline matched the annotation:
 | Grains in contact, three materials, grain mode | 68-78 % | |
 
 Limits: about 1 grain in 4 to 1 in 3 is wrong, so check the orange outlines;
-without Cellpose, a click on the noisy background of an AFM image often returns
-an object (22 of 90 clicks); agglomerates with no visible boundary are not
+without Cellpose, a click on grainy background (HRTEM on carbon) can still return
+an object, marked to check (16 of 48 clicks; 1 of 72 on clean images,
+`validation/results/background.txt`); agglomerates with no visible boundary are not
 separated; in a core-shell particle one click finds the core, not the outer
 shell (draw a line across the shell with *Ajustar los extremos al borde*
 unchecked).

@@ -311,7 +311,8 @@ class App:
                 raise ValueError("draw at least one line")
             cert = measure_lines(info["path"], lines, px, across=bool(body.get("across", True)),
                                  snap=bool(body.get("snap", True)),
-                                 what="width" if body.get("across", True) else "distance", **more)
+                                 what="width" if body.get("across", True) else "distance",
+                                 edge_level=0.2 if body.get("edge_level") == 0.2 else 0.5, **more)
         rid = secrets.token_hex(6)
         out = os.path.join(self.root, "runs", rid)
         write(cert, out)

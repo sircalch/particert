@@ -194,6 +194,16 @@ def _measure_one(a, line, frac, noise, across):
     return {"width": widths[0], "low": widths[1], "high": widths[2], "u_rep": max(u_rep, 0.1)}, snapped, widths[0]
 
 
+# A line has a soft edge when its width changes by more than this share of itself
+# between the edge taken at 35 % and at 65 % of the contrast. On dome-shaped
+# objects (bacteria, AFM) the half-height width was 14 % short of the outline drawn
+# by annotators; all those images are over the limit (validation/results/soft_edges.txt).
+SOFT_EDGE = 0.10
+SOFT = ("soft edges: the width depends a lot on where on the edge it is taken. On dome-shaped objects (such as "
+        "bacteria in AFM) lines at half height came out about 14 % shorter than the outline a person draws; if you "
+        "mean the base or outer rim, choose the outer edge (edge level 0.2) and check the drawn ends")
+
+
 def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, edge_level=0.5,
                   pixel_size_u=DEFAULT_PIXEL_U, what="width") -> dict:
     """Measure the lines drawn on an image.
@@ -243,6 +253,9 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
     if not any(m["used"] for m in meas):
         raise ValueError("no line has a clear edge at both ends that matches the line drawn; "
                          "draw from edge to edge or measure with snap=False")
+    soft = [abs(q["high_nm"] - q["low_nm"]) / q["value_nm"] for q in meas if q["used"]]
+    if snap and edge_level >= 0.5 and float(np.median(soft)) > SOFT_EDGE:
+        warnings.append(SOFT)
     return _certificate(meas, warnings, len(meas), what=what, px=px, name=name, sha=sha, edge_level=edge_level,
                         pixel_size_u=pixel_size_u, from_file=from_file, extra={"mode": "manual", "across": across, "snap": snap},
                         rep_basis="edge found again 1 px to each side" if snap else "+/-1 px per click",

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The line tool says "soft edges" when the width depends a lot on where on the
+  edge it is taken (dome-shaped objects, bacteria in AFM, came out 14 % short),
+  and the app now lets you choose the outer edge for lines too, not only for
+  areas (`validation/results/soft_edges.txt`).
 - Certificates of the line, area, threshold, grain and points tools now carry
   `version` and `schema_version` 1.0 and have JSON schemas. What stays the same
   between versions is written in `docs/stability.md` and checked by tests.

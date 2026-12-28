@@ -1,0 +1,41 @@
+Soft edges in the line tool (2026-12-28). Line benchmark of line_coverage.py, per line, at several edge levels.
+spread = |width at 65 % - width at 35 %| / width. Mark: median spread of an image's lines > 0.10.
+
+Banks used to choose the mark
+  emps                         level 0.5: lines 163, median bias -3.8 %, within 10 % 80 %, median spread 0.052
+  emps                         level 0.35: lines 164, median bias -1.5 %, within 10 % 84 %, median spread 0.055
+  emps                         level 0.25: lines 164, median bias -0.2 %, within 10 % 82 %, median spread 0.058
+  emps                         level 0.15: lines 164, median bias +1.5 %, within 10 % 77 %, median spread 0.058
+  afm_geometric                level 0.5: lines 226, median bias -1.2 %, within 10 % 100 %, median spread 0.044
+  afm_geometric                level 0.35: lines 226, median bias +1.1 %, within 10 % 100 %, median spread 0.052
+  afm_geometric                level 0.25: lines 226, median bias +3.1 %, within 10 % 100 %, median spread 0.065
+  afm_geometric                level 0.15: lines 226, median bias +5.4 %, within 10 % 99 %, median spread 0.067
+  afm_bacteria                 level 0.5: lines 206, median bias -14.1 %, within 10 % 22 %, median spread 0.150
+  afm_bacteria                 level 0.35: lines 206, median bias -8.1 %, within 10 % 56 %, median spread 0.147
+  afm_bacteria                 level 0.25: lines 206, median bias -4.0 %, within 10 % 70 %, median spread 0.158
+  afm_bacteria                 level 0.15: lines 206, median bias +1.4 %, within 10 % 73 %, median spread 0.155
+  bbbc038                      level 0.5: lines 187, median bias -2.3 %, within 10 % 74 %, median spread 0.134
+  bbbc038                      level 0.35: lines 187, median bias +3.3 %, within 10 % 71 %, median spread 0.136
+  bbbc038                      level 0.25: lines 187, median bias +7.7 %, within 10 % 52 %, median spread 0.153
+  bbbc038                      level 0.15: lines 187, median bias +13.0 %, within 10 % 34 %, median spread 0.146
+  unmarked: 421 lines, 92 % within 10 % of the annotation
+  marked: 361 lines, 42 % within 10 % of the annotation
+
+Independent sets (not used to choose it)
+  BAM TiO2 SEM                 level 0.5: lines 72, median bias -1.6 %, within 10 % 60 %, median spread 0.065
+  BAM TiO2 SEM                 level 0.2: lines 72, median bias +3.8 %, within 10 % 58 %, median spread 0.090
+  SEM nanoparticles (Zenodo)   level 0.5: lines 65, median bias -11.1 %, within 10 % 48 %, median spread 0.086
+  SEM nanoparticles (Zenodo)   level 0.2: lines 65, median bias +0.8 %, within 10 % 72 %, median spread 0.111
+  Fluorescence nuclei (BBBC039) level 0.5: lines 66, median bias -2.5 %, within 10 % 83 %, median spread 0.100
+  Fluorescence nuclei (BBBC039) level 0.2: lines 66, median bias +8.6 %, within 10 % 65 %, median spread 0.137
+  HRTEM Au/Ge (nNPipe)         level 0.5: lines 43, median bias -6.3 %, within 10 % 72 %, median spread 0.025
+  HRTEM Au/Ge (nNPipe)         level 0.2: lines 43, median bias -1.3 %, within 10 % 86 %, median spread 0.047
+  HRTEM Pd/C (nNPipe)          level 0.5: lines 65, median bias -9.4 %, within 10 % 51 %, median spread 0.046
+  HRTEM Pd/C (nNPipe)          level 0.2: lines 65, median bias -2.4 %, within 10 % 54 %, median spread 0.053
+  unmarked: 263 lines, 65 % within 10 % of the annotation
+  marked: 48 lines, 46 % within 10 % of the annotation
+
+Reading: the mark separates well on the banks (mostly dome-shaped AFM bacteria and soft cell images) and only
+weakly on the independent sets, where lines are also short with sharp edges (TEM) and nothing marks them.
+The outer edge (0.2) helps SEM nanoparticles, TEM and bacteria and hurts nuclei and flat AFM shapes, so the
+default stays at half height and the user chooses.
