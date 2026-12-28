@@ -1,0 +1,23 @@
+One-click areas on synthetic rods and stars (shape_click.py, 2 images per case, 2026-12-28).
+"right": equivalent diameter within 10 % of the truth. "marked": the object has a note of its own.
+Found and fixed: (1) rod width came from the enclosing rectangle and was 8 % too large (rod), 15 % (thin
+rod) and up to 51 % with noise, with no mark; it is now the smaller of that and the width given by area
+and length. (2) On clean thin rods (6-8 px) the outline chooser replaced a right outline with one 16-20 %
+larger; thin straight rods now keep the plain outline. Not met: on very noisy images (noise 90, contrast
+140) most clicks are refused and the few widths returned are about 60 % too large, all marked or right in area.
+Uncertainty of the mean length and width of the rods (added to the certificate): the true mean lay within
+mean +- U in 27 of 28 cases with noise 5 to 60 (the one miss at noise 60, thin rods; no case at noise 90).
+
+contrast 140 grey levels, blur 1 px; noise is the SD in grey levels
+rod      noise  5: n  50  refused   0  right  50  wrong unmarked   0  wrong marked   0  right marked   0  length +0.5 %  width -1.0 %
+rod      noise 30: n  50  refused   0  right  50  wrong unmarked   0  wrong marked   0  right marked   4  length +0.7 %  width -1.2 %
+rod      noise 60: n  50  refused  23  right  25  wrong unmarked   0  wrong marked   2  right marked  25  length +2.2 %  width +0.3 %
+rod      noise 90: n  50  refused  47  right   2  wrong unmarked   0  wrong marked   1  right marked   2  length +10.0 %  width +56.2 %
+rod_thin noise  5: n  50  refused   0  right  50  wrong unmarked   0  wrong marked   0  right marked  30  length +0.0 %  width -0.5 %
+rod_thin noise 30: n  50  refused   0  right  50  wrong unmarked   0  wrong marked   0  right marked  48  length +0.3 %  width -0.6 %
+rod_thin noise 60: n  50  refused   4  right  35  wrong unmarked   0  wrong marked  11  right marked  35  length +1.9 %  width +9.5 %
+rod_thin noise 90: n  50  refused  44  right   2  wrong unmarked   0  wrong marked   4  right marked   2  length +4.2 %  width +64.5 %
+star     noise  5: n  50  refused   0  right  50  wrong unmarked   0  wrong marked   0  right marked  50
+star     noise 30: n  50  refused   0  right  50  wrong unmarked   0  wrong marked   0  right marked  50
+star     noise 60: n  50  refused   0  right  34  wrong unmarked   0  wrong marked  16  right marked  34
+star     noise 90: n  50  refused  49  right   0  wrong unmarked   0  wrong marked   1  right marked   0

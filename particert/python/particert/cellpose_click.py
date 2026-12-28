@@ -253,7 +253,7 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
     mean = float(np.mean([m["value_nm"] for m in meas]))
     extra_term = ("segmentation", "B", u_rel * mean,
                   f"model {100 * U_A:.1f} % and {U_B:.2f} x disagreement with the classic outline", math.inf)
-    shapes = M._shape_means(meas)
+    shapes = M._shape_means(meas, pixel_size_u)
     return M._certificate(meas, warnings, len(points), what="equivalent diameter", px=px, name=name, sha=sha,
                           edge_level=edge_level, pixel_size_u=pixel_size_u, from_file=from_file,
                           extra={"mode": "areas", "segmenter": "cellpose", "shapes": shapes, "left_out": left_out},

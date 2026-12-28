@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- One-click areas, rods: the width came out 8 to 50 % too large and thin rods
+  could get a fattened outline; both fixed (`validation/results/shape_click.txt`).
+  Each shape now also has the expanded uncertainty of its mean length and width
+  (`shapes` in the certificate, shown for rods in the app and in the report).
 - Points tool: a path or polygon drawn with many close points came out too long
   (up to 25 %) with a small uncertainty. The uncertainty now includes that
   lengthening, and the app suggests fewer points

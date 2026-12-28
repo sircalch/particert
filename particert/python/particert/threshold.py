@@ -141,7 +141,7 @@ def measure_threshold(image, pixel_size_nm=None, *, level=None, bright=None, min
     term = ("threshold_level", "B", u_level, f"level moved by +/-{STEP:.0f} grey levels (rectangular)", math.inf)
     cert = M._certificate(meas, warnings, len(meas), what="equivalent diameter", px=px, name=name, sha=sha,
                           edge_level=0.5, pixel_size_u=pixel_size_u, from_file=from_file,
-                          extra={"mode": "areas", "segmenter": "threshold", "shapes": M._shape_means(meas),
+                          extra={"mode": "areas", "segmenter": "threshold", "shapes": M._shape_means(meas, pixel_size_u),
                                  "left_out": [],
                                  "threshold": {"level": level, "bright_objects": bright, "min_area_px": args[1],
                                                "max_area_px": args[2], "min_circularity": args[3],

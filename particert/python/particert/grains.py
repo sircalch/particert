@@ -159,7 +159,7 @@ def measure_grains(image, points, pixel_size_nm=None, *, pixel_size_u=M.DEFAULT_
     extra_term = ("segmentation", "B", U_MODEL * mean, "boundary estimation between touching grains", math.inf)
     cert = M._certificate(meas, warnings, len(points), what="equivalent diameter", px=px, name=name, sha=sha,
                           edge_level=0.5, pixel_size_u=pixel_size_u, from_file=from_file,
-                          extra={"mode": "areas", "segmenter": "grains", "shapes": M._shape_means(meas),
+                          extra={"mode": "areas", "segmenter": "grains", "shapes": M._shape_means(meas, pixel_size_u),
                                  "left_out": left_out},
                           rep_basis="pixel counting along the outline", rep_type="B", extra_terms=[extra_term])
     # Estimated boundaries are never certified, whatever the number of grains.

@@ -382,6 +382,12 @@ def report_html(cert: dict, image_path: str) -> str:
                      f'<td>{t["contribution_percent"]:.0f} %</td><td>{esc(t["basis"])}</td></tr>'
                      for t in cert["uncertainty_budget"])
     areas = cert["mode"] == "areas"
+    by_shape = "".join(f'<tr><td>{esc(k)}</td><td>{s["n"]}</td><td>{s["mean_length_nm"]:.1f} ± {s["U_length_nm"]:.1f}</td>'
+                       f'<td>{s["mean_width_nm"]:.1f} ± {s["U_width_nm"]:.1f}</td></tr>'
+                       for k, s in cert.get("shapes", {}).items())
+    if by_shape:
+        by_shape = ('<h2>By shape (mean ± U, k = 2)</h2><table><tr><th>Shape</th><th>N</th><th>Length (nm)</th>'
+                    f'<th>Width (nm)</th></tr>{by_shape}</table>')
     cols = "<th>Diameter (nm)</th><th>U (nm)</th><th>Area (nm²)</th><th>Shape</th><th>Length × width (nm)</th><th>Inside: diameter / wall (nm)</th>" if areas else "<th>nm</th><th>U (nm)</th><th>In mean</th>"
     how = ("objects picked by the user and outlined by PartiCert (equivalent circle diameter)" if areas else
            "lines drawn by the user, ends snapped to the edge by PartiCert" + (" (direction corrected)" if cert["across"] else ""))
@@ -402,6 +408,7 @@ table{{border-collapse:collapse}}td,th{{border:1px solid #ccd;padding:3px 8px;te
 <p>Median {r["median_nm"]:.1f} nm · SD {r["sd_nm"]:.1f} nm</p>
 {f'<ul>{warns}</ul>' if warns else ''}
 {''.join(svg)}
+{by_shape}
 {hist}
 <h2>Uncertainty budget</h2><table><tr><th>Source</th><th>Type</th><th>u (nm)</th><th>Share</th><th>Basis</th></tr>{budget}</table>
 <h2>Measurements</h2><table><tr><th>#</th>{cols}</tr>{rows}</table>
@@ -860,6 +867,14 @@ def _rect(points):
     return best[1], best[2]
 
 
+def _thin_rod(mask) -> bool:
+    """A straight, smooth rod a few pixels wide. Its half-height outline is right,
+    and the other candidates of the chooser only fatten it (16 to 20 % on synthetic
+    rods 6 to 8 px wide, validation/results/shape_click.txt)."""
+    length, width = _rect(np.array(_contour(mask, (0, 0)), dtype=float))
+    return width < 14 and length >= 3 * width and _solidity(mask) >= 0.8
+
+
 def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
     """Shape class, length and width, and what is inside."""
     from scipy import ndimage as ndi
@@ -871,6 +886,13 @@ def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
     corners = np.concatenate([pts + np.array(d) for d in ((-.5, -.5), (.5, -.5), (-.5, .5), (.5, .5))])
     solidity = min(1.0, area / ConvexHull(corners).volume)
     fill = min(1.0, area / (length * width))
+    if length >= 1.8 * width and fill > 0.65:
+        # A straight rod: the width its area and length give (rounded ends) averages
+        # out the pixel staircase and a rough edge, which only widen the rectangle.
+        # With flat ends that formula is the larger one, so the smaller is kept.
+        k = 1 - math.pi / 4
+        if length * length > 4 * k * area:
+            width = min(width, (length - math.sqrt(length * length - 4 * k * area)) / (2 * k))
     ys, xs = np.nonzero(mask)
     rad = np.hypot(pts[:, 0] - pts[:, 0].mean(), pts[:, 1] - pts[:, 1].mean())
     th = np.arctan2(ys - ys.mean(), xs - xs.mean())
@@ -1040,16 +1062,27 @@ def _measure_mask(main, lo, hi, off, a, noise, px, pixel_size_u, rays, point) ->
                         noise * 0.4, px, rays)}
 
 
-def _shape_means(meas) -> dict:
-    shapes = {}
+def _shape_means(meas, pixel_size_u=None) -> dict:
+    """Mean length and width of each shape, each with its expanded uncertainty
+    (k = 2): scatter between objects, pixel size, where the edge is taken (the
+    same shift of the boundary as in the diameter) and which boundary is the
+    object (U_OUTLINE)."""
+    pixel_size_u = DEFAULT_PIXEL_U if pixel_size_u is None else pixel_size_u
+    groups = {}
     for m in meas:
-        s = shapes.setdefault(m["shape"], {"n": 0, "mean_length_nm": 0.0, "mean_width_nm": 0.0})
-        s["n"] += 1
-        s["mean_length_nm"] += m["length_nm"]
-        s["mean_width_nm"] += m["width_nm"]
-    for s in shapes.values():
-        s["mean_length_nm"] /= s["n"]
-        s["mean_width_nm"] /= s["n"]
+        groups.setdefault(m["shape"], []).append(m)
+    shapes = {}
+    for shape, g in groups.items():
+        n = len(g)
+        edge = float(np.mean([abs(m["low_nm"] - m["high_nm"]) for m in g])) / math.sqrt(12)
+        s = shapes[shape] = {"n": n}
+        for name in ("length", "width"):
+            v = np.array([m[f"{name}_nm"] for m in g])
+            mean = float(v.mean())
+            scatter = float(v.std(ddof=1)) / math.sqrt(n) if n > 1 else 0.0
+            s[f"mean_{name}_nm"] = mean
+            s[f"U_{name}_nm"] = 2 * math.sqrt(scatter ** 2 + edge ** 2 + (pixel_size_u * mean) ** 2
+                                             + (U_OUTLINE * mean) ** 2)
     return shapes
 
 
@@ -1216,7 +1249,8 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             by_rays.pop()
             continue
         chosen = cands = None
-        if choose and edge_level == 0.5 and shape != "round" and len(members) == 1 and first not in divided:
+        if (choose and edge_level == 0.5 and shape != "round" and len(members) == 1 and first not in divided
+                and not _thin_rod(main)):
             from .chooser import better, candidates, gradient
 
             if gm is None:
@@ -1264,7 +1298,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         warnings.append("touching objects were separated at the line between them; check their outlines")
     if shape == "auto" and any(by_rays):
         warnings.append(f"{sum(by_rays)} of {len(meas)} objects were outlined as rounded shapes (grainy image or textured background)")
-    shapes = _shape_means(meas)
+    shapes = _shape_means(meas, pixel_size_u)
     if len(shapes) > 1:
         warnings.append("objects of different shapes are in the same mean; measure each kind on its own")
     warnings.append(UNMARKED)

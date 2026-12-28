@@ -297,3 +297,18 @@ def test_many_close_points_widen_the_uncertainty_of_a_length():
         p = {x["name"]: x for x in v["values"]}["perimeter"]
         assert abs(p["value"] - 2 * 60 * 20 * np.sin(np.pi / 60)) <= p["expanded_uncertainty"]
         assert p["noise_lengthening"] > 10
+
+
+@pytest.mark.parametrize("width", [8, 16])
+def test_the_width_of_a_clicked_rod(width):
+    yy, xx = np.mgrid[:200, :200]
+    c, s = math.cos(0.5), math.sin(0.5)
+    u, v = c * (xx - 100.0) + s * (yy - 100.0), -s * (xx - 100.0) + c * (yy - 100.0)
+    rod = np.hypot(np.clip(np.abs(u) - (80 - width) / 2, 0, None), v) <= width / 2
+    a = ndimage.gaussian_filter(np.where(rod, 190.0, 50.0), 1.0) + np.random.default_rng(1).normal(0, 5, rod.shape)
+    m = measure_areas(a, [(100, 100)], 1.0)["measurements"][0]
+    assert m["width_nm"] == pytest.approx(width, rel=0.07)
+    assert m["length_nm"] == pytest.approx(80, rel=0.05)
+    (s,) = measure_areas(a, [(100, 100)], 1.0)["shapes"].values()
+    assert 0 < s["U_width_nm"] < 0.4 * width and abs(s["mean_width_nm"] - width) <= s["U_width_nm"]
+    assert abs(s["mean_length_nm"] - 80) <= s["U_length_nm"]
