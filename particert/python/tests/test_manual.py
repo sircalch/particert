@@ -353,3 +353,76 @@ def test_faint_shell_around_the_core_is_pointed_out():
     assert measure_areas(_drawn(shell), [[100, 100]], 1.0, edge_level=0.2)["measurements"][0]["check"]
     plain = measure_areas(_drawn(lambda x, y: np.hypot(x, y) < 16), [[100, 100]], 1.0)
     assert not plain["measurements"][0]["check"]
+
+
+def _rod_mask(shape, cx, cy, length, width, angle):
+    yy, xx = np.mgrid[:shape[0], :shape[1]]
+    c, s = np.cos(angle), np.sin(angle)
+    u, v = (xx - cx) * c + (yy - cy) * s, -(xx - cx) * s + (yy - cy) * c
+    return np.hypot(np.maximum(np.abs(u) - (length - width) / 2, 0), v) <= width / 2
+
+
+def _banded_rods():
+    """Large dark rods, side by side, each with zones of different grey level."""
+    rng = np.random.default_rng(5)
+    img = np.full((900, 900), 200.0)
+    xx = np.mgrid[:900, :900][1]
+    # Diffraction contrast: the grey level changes gradually along the rod.
+    inside = 60 + 50 * np.exp(-((xx - 330) / 60) ** 2) - 30 / (1 + np.exp(-(xx - 560) / 12))
+    for cy in (250, 450, 650):
+        rod = _rod_mask(img.shape, 450, cy, 600, 150, 0.1)
+        img[rod] = inside[rod]
+    img = np.clip(ndimage.gaussian_filter(img, 1.5) + rng.normal(0, 8, img.shape), 0, 255)
+    return img
+
+
+@pytest.mark.parametrize("x", [330, 450, 640])
+def test_a_large_rod_with_uneven_inside_is_outlined_whole(x):
+    m = measure_areas(_banded_rods(), [[x, 450]], 1.0)["measurements"][0]
+    assert m["length_nm"] == pytest.approx(600, rel=0.03)
+    assert m["width_nm"] == pytest.approx(150, rel=0.03)
+
+
+def test_two_dark_zones_of_one_rod_count_once():
+    img = np.full((900, 900), 200.0)
+    xx = np.mgrid[:900, :900][1]
+    rod = _rod_mask(img.shape, 450, 450, 600, 150, 0.0)
+    img[rod] = (75 - 50 / (1 + np.exp(-(np.abs(xx - 450) - 130) / 12)))[rod]
+    img = ndimage.gaussian_filter(img, 1.5) + np.random.default_rng(3).normal(0, 6, img.shape)
+    cert = measure_areas(img, [[250, 450], [650, 450]], 1.0)
+    assert len(cert["measurements"]) == 1
+    assert cert["measurements"][0]["length_nm"] == pytest.approx(600, rel=0.03)
+    assert any("counted once" in w for w in cert["warnings"])
+
+
+def test_small_crystals_in_a_dense_array_on_an_uneven_background():
+    rng = np.random.default_rng(4)
+    yy, xx = np.mgrid[:400, :400]
+    img = 60 + 80 * xx / 400
+    centres = [(x, y) for y in range(40, 380, 40) for x in range(40, 380, 40)]
+    for x, y in centres:
+        img[np.hypot(xx - x, yy - y) <= 14] += 45
+    img = np.clip(ndimage.gaussian_filter(img, 2) + rng.normal(0, 14, img.shape), 0, 255)
+    cert = measure_areas(img, [list(c) for c in centres[::4]], 1.0)
+    values = [m["value_nm"] for m in cert["measurements"]]
+    assert len(values) >= 0.85 * len(centres[::4])
+    assert np.median(values) == pytest.approx(28, rel=0.05)
+
+
+def test_the_second_attempt_stays_inside_the_image():
+    from particert.chooser import first
+
+    img = np.full((300, 300), 200.0)
+    img[_rod_mask(img.shape, 60, 60, 110, 50, 0.0)] = 60
+    got = first(ndimage.gaussian_filter(img, 1.5), 60, 60)
+    assert got is not None
+    part, off = got[0], got[3]
+    assert min(off) >= 0 and off[1] + part.shape[0] <= 300 and off[0] + part.shape[1] <= 300
+
+
+def test_the_second_attempt_finds_nothing_in_noise():
+    rng = np.random.default_rng(6)
+    img = np.clip(rng.normal(120, 20, (400, 400)), 0, 255)
+    for p in rng.integers(60, 340, (12, 2)):
+        with pytest.raises(ValueError):
+            measure_areas(img, [[int(p[0]), int(p[1])]], 1.0)

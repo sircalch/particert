@@ -1,0 +1,12 @@
+== PartiCert 0.13.1
+rods: 107 clicks, 67 measured, 67 on the right object; 62 without a mark, 62 of them right
+  length / reference: median 1.001, 5-95 % 0.991-1.008
+  width / reference: median 0.975, 5-95 % 0.949-1.025
+crystals: 132 clicks, 36 measured, 33 on the right object; 1 without a mark, 1 of them right
+  diameter / reference: median 0.982, 5-95 % 0.839-1.123
+== after the changes for 0.14
+rods: 107 clicks, 105 measured, 105 on the right object; 97 without a mark, 97 of them right
+  length / reference: median 1.001, 5-95 % 0.996-1.011
+  width / reference: median 1.005, 5-95 % 0.969-1.067
+crystals: 132 clicks, 111 measured, 107 on the right object; 3 without a mark, 3 of them right
+  diameter / reference: median 1.038, 5-95 % 0.872-1.200

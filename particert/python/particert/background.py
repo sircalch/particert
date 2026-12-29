@@ -19,6 +19,10 @@ from . import chooser
 # AFM and fluorescence images stay below 0.03-0.06, grainy HRTEM is 0.04-0.09.
 NOISY = 0.04
 
+# Longest side, in pixels, that still fits in the windows of the candidates when
+# the click is not at the centre.
+LARGE = 280
+
 NAMES = ("sharp_share", "edge_strength", "contrast", "solidity", "stand_out", "threshold_agreement")
 _model = None
 
@@ -49,9 +53,34 @@ def features(arr, a, gm, stats, x, y, mask, off, cands=None):
     cands = chooser.candidates(a, gm, x, y) if cands is None else cands
     if cands:
         agreement = float(chooser.features(cands, mask, off, solid < CONCAVE)[1].max())
+    ys, xs = np.nonzero(mask)
+    size = max(np.ptp(ys), np.ptp(xs)) + 1
+    if size > LARGE:
+        agreement = max(agreement, _agreement_reduced(a, x, y, mask, off, math.ceil(size / LARGE)))
     stands = _stand_out(mask, np.asarray(arr[crop], dtype=float), (0, 0))
     return [float((edge > strong).mean()), math.log1p(min(float(np.median(edge)) / (usual + 1e-9), 100.0)),
             abs(inside - around) / spread, solid, math.log1p(min(stands, 50.0)), agreement]
+
+
+def _agreement_reduced(a, x, y, mask, off, b):
+    """Threshold agreement of an object too large for the windows of the
+    candidates, on the image reduced ``b`` times."""
+    r = (chooser.RADII[-1] + 8) * b
+    y0, x0 = max(y - r, 0) // b * b, max(x - r, 0) // b * b
+    view = a[y0:y + r + 1, x0:x + r + 1]
+    h, w = view.shape[0] // b, view.shape[1] // b
+    full = np.zeros(view.shape, bool)
+    ys, xs = np.nonzero(mask)
+    ys, xs = ys + off[1] - y0, xs + off[0] - x0
+    keep = (ys >= 0) & (xs >= 0) & (ys < view.shape[0]) & (xs < view.shape[1])
+    full[ys[keep], xs[keep]] = True
+
+    def reduce(v):
+        return v[:h * b, :w * b].reshape(h, b, w, b).mean(axis=(1, 3))
+
+    small, part = reduce(view), reduce(full.astype(float)) > 0.5
+    cands = chooser.candidates(small, chooser.gradient(small), (x - x0) // b, (y - y0) // b)
+    return max((chooser._overlap(c["mask"], c["off"], part, (0, 0)) for c in cands), default=0.0)
 
 
 def noisy(stats) -> bool:

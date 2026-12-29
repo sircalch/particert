@@ -87,6 +87,8 @@ _TEXTS = {
         "una o delinéala con «Puntos → Área». Está bien si es una sola partícula irregular",
     "object {}: may be background noise (noisy image); check that it is a particle":
         "objeto {}: puede ser ruido del fondo (imagen con mucho ruido); revisa que sea una partícula",
+    "object {}: found on a second attempt and its edge is blurred; check that the outline follows it":
+        "objeto {}: se encontró en un segundo intento y su borde es borroso; revisa que el contorno lo siga",
     "object {}: faint against its surroundings; check that it is a particle and not noise":
         "objeto {}: casi no resalta de su alrededor; revisa que sea una partícula y no ruido",
     "touching objects were separated at the line between them; check their outlines":

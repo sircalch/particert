@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- One-click areas no longer refuse, or outline only a zone of, particles with
+  zones of different grey level (diffraction contrast in metal nanorods), and
+  large particles (longer than about 280 px) are no longer taken for background.
+- Small crystals packed in an array or on an uneven background: when no outline
+  closes, a second attempt is made. If the edge found is blurred the result is
+  marked to be checked.
+- The width of rods is the mean of their middle part, so it no longer depends on
+  how round the ends are.
+- Two clicks that end in the same outline are counted once.
+
 ## 0.13.1 (2026-12-28)
 
 - **Fixed (introduced in 0.13.0):** one-click areas took long ovals (about twice

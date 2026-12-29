@@ -937,15 +937,35 @@ def _closest_shape(mask):
     return name, best[name], 0.05 + 0.4 / r0
 
 
+def _along(mask):
+    """Position of each pixel along the longest axis, from the middle, and half
+    the length."""
+    ys, xs = np.nonzero(mask)
+    pts = np.stack([xs - xs.mean(), ys - ys.mean()], axis=1)
+    u = pts @ np.linalg.eigh(np.cov(pts.T))[1][:, 1]
+    return np.abs(u - (u.max() + u.min()) / 2), (u.max() - u.min()) / 2
+
+
+def _inside(mask, off, whole, whole_off) -> bool:
+    """Is ``mask`` a part of the clearly larger ``whole``?"""
+    ys, xs = np.nonzero(mask)
+    ys, xs = ys + off[1] - whole_off[1], xs + off[0] - whole_off[0]
+    ok = (ys >= 0) & (xs >= 0) & (ys < whole.shape[0]) & (xs < whole.shape[1])
+    return whole.sum() > 1.2 * len(ys) and whole[ys[ok], xs[ok]].sum() > 0.95 * len(ys)
+
+
+def _middle_width(mask) -> float:
+    """Mean width over the middle 40 % of an elongated mask, in pixels."""
+    u, half = _along(mask)
+    reach = 0.4 * half
+    return np.count_nonzero(u < reach) / (2 * reach)
+
+
 def _taper(mask) -> float:
     """Width towards the ends of an elongated mask over its width in the
     middle: 1 for a straight rod, about 0.8 for an oval."""
-    ys, xs = np.nonzero(mask)
-    pts = np.stack([xs - xs.mean(), ys - ys.mean()], axis=1)
-    axis = np.linalg.eigh(np.cov(pts.T))[1][:, 1]
-    u = pts @ axis
-    half = (u.max() - u.min()) / 2
-    u = np.abs(u - (u.max() + u.min()) / 2) / half
+    u, half = _along(mask)
+    u = u / half
     middle, ends = np.count_nonzero(u < 0.2) / 0.2, np.count_nonzero((u > 0.5) & (u < 0.65)) / 0.15
     return ends / max(middle, 1e-9)
 
@@ -964,12 +984,10 @@ def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
     long = length >= 1.8 * width
     oval = long and fill > 0.65 and solidity > 0.85 and _taper(mask) < 0.9
     if long and fill > 0.65 and not oval:
-        # A straight rod: the width its area and length give (rounded ends) averages
-        # out the pixel staircase and a rough edge, which only widen the rectangle.
-        # With flat ends that formula is the larger one, so the smaller is kept.
-        k = 1 - math.pi / 4
-        if length * length > 4 * k * area:
-            width = min(width, (length - math.sqrt(length * length - 4 * k * area)) / (2 * k))
+        # A straight rod: the mean width of its middle part averages out the pixel
+        # staircase and a rough edge, which only widen the rectangle, and does not
+        # depend on the shape of the ends.
+        width = min(width, _middle_width(mask))
     ys, xs = np.nonzero(mask)
     th = np.arctan2(ys - ys.mean(), xs - xs.mean())
     reach = np.zeros(72)
@@ -1058,6 +1076,7 @@ def _contour(mask, off):
 # On real micrographs, outlines below this solidity were wrong (mostly a whole
 # cluster taken as one particle) in 85 to 100 % of cases.
 CONCAVE = 0.88
+SECOND = "found on a second attempt and its edge is blurred; check that the outline follows it"
 
 
 ROUNDED = ("outlined as a rounded object, but it does not look round (corners may have been cut); check it on the "
@@ -1232,6 +1251,21 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
 
     seg_level = max(0.5, edge_level)
     found, warnings = [], []
+    gm = stats = None
+    second = set()  # points outlined on the second attempt (chooser.first)
+
+    def again(x, y, reason):
+        """A second attempt at a point where no outline closed, or the reason."""
+        if not (choose and edge_level == 0.5 and shape == "auto"):
+            return reason
+        from . import chooser
+
+        got = chooser.first(a, x, y)
+        if got is None or _solidity(got[0]) < CONCAVE:
+            return reason
+        second.add((x, y))
+        return got[:3], got[3]
+
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
         rays = shape == "round"
@@ -1248,6 +1282,8 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             res2 = _round_one(a, x, y, edge_level, noise)
             if not isinstance(res2, str):
                 res, rays = res2, True
+            else:
+                res = again(x, y, res)
         found.append((x, y, rays, res))
 
     # Group the points by the region they fall in, largest regions first, and
@@ -1265,13 +1301,15 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         if any(j != i and holds(i, j) for j in range(len(found))) or _neighbours(a, res[0][0], res[1]):
             continue
         other = _round_one(a, x, y, edge_level, noise) if shape == "auto" else CUT
-        found[i] = (x, y, not isinstance(other, str), CUT if isinstance(other, str) else other)
+        if isinstance(other, str):
+            found[i] = (x, y, False, again(x, y, CUT))
+        else:
+            found[i] = (x, y, True, other)
 
     ok = [i for i, f in enumerate(found) if not isinstance(f[3], str)]
     ok.sort(key=lambda i: (found[i][2], -int(found[i][3][0][0].sum()), i))
     objects, done, split = [], set(), 0
     divided = set()  # objects cut from a region shared with a neighbour
-    gm = stats = None
     for i in ok:
         if i in done:
             continue
@@ -1338,6 +1376,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
                     grown.setdefault(n, [None] * 3)[slot] = mask
 
     meas, by_rays = [], []
+    from .chooser import _overlap
+
+    kept = []
     for number, (first, rays, res, regs, off, members) in enumerate(objects, 1):
         x, y = found[first][0], found[first][1]
         for j in members:
@@ -1349,6 +1390,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         from scipy import ndimage as ndi
 
         lo = lo & ndi.binary_dilation(main, iterations=8)
+        told = len(warnings)
         if rays and res[2] > 0.12:
             warnings.append(f"object {number}: irregular outline for a round object; check it on the image")
         elif rays and (lambda c: c[1] > c[2])(_closest_shape(main)):
@@ -1372,6 +1414,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
                 main, lo, hi, off = chosen
         stands = _stand_out(main, raw, off)
         empty, doubtful = stands < MIN_STAND_OUT, False
+        soft = (x, y) in second  # unless its edge turns out to be sharp
         # Objects cut from a shared region have edges no threshold reproduces.
         if not empty and edge_level == 0.5 and len(members) == 1 and first not in divided:
             from . import background, chooser
@@ -1380,15 +1423,43 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
                 gm = chooser.gradient(a)
             if stats is None:
                 stats = background.image_stats(raw, gm)
-            empty = background.is_background(background.features(raw, a, gm, stats, x, y, main, off, cands))
+            row = background.features(raw, a, gm, stats, x, y, main, off, cands)
+            empty = background.is_background(row)
+            soft = soft and row[0] < 0.3
+            part = 0.1 <= row[0] < 0.7 and not empty and not background.noisy(stats)
+            if (empty or row[0] < 0.1 or part) and (x, y) not in second:
+                # The outline follows no sharp edge: it may be one zone of an object
+                # that is not even inside. Look for the whole object.
+                other = again(x, y, None)
+                if other and _holds(other[0][0], x - other[1][0], y - other[1][1]):
+                    row2 = background.features(raw, a, gm, stats, x, y, other[0][0], other[1], cands)
+                    better_edge = row2[0] > row[0] + 0.1 and not background.is_background(row2)
+                    if part:  # sharp on one side only: replaced by a whole that is sharp all round
+                        better_edge = better_edge and row2[0] >= 0.7 and _inside(main, off, other[0][0], other[1])
+                    if better_edge:
+                        (main, lo, hi), off = other
+                        rays, empty, chosen = False, False, True
+                        by_rays[-1], soft = False, row2[0] < 0.3
+                        del warnings[told:]
+                        stands = _stand_out(main, raw, off)
+                    else:
+                        second.discard((x, y))
             # On a very noisy image it loses real particles: mark, do not remove.
-            doubtful, empty = empty and background.noisy(stats), empty and not background.noisy(stats)
+            # An outline of the second attempt is weaker evidence: it is removed.
+            keep = background.noisy(stats) and (x, y) not in second
+            doubtful, empty = empty and keep, empty and not keep
         if empty:
             warnings.append(f"point ({x}, {y}): what was outlined barely differs from its surroundings (noise or "
                             "background); left out. If it is a particle, outline it with points")
             left_out.append({"point": [x, y], "reason": "no particle found at this point"})
             by_rays.pop()
             continue
+        twin = next((k for k, (part, o) in enumerate(kept, 1) if _overlap(main, off, part, o) > 0.5), 0)
+        if twin:
+            warnings.append(f"point ({x}, {y}): same object as number {twin}; counted once")
+            by_rays.pop()
+            continue
+        kept.append((main, off))
         m = _measure_mask(main, lo, hi, off, a, noise, px, pixel_size_u, rays, [x, y])
         if m["check"]:
             warnings.append(f"object {number}: {NOTCHES}")
@@ -1398,6 +1469,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         if doubtful:
             m["check"] = True
             warnings.append(f"object {number}: may be background noise (noisy image); check that it is a particle")
+        elif soft:
+            m["check"] = True
+            warnings.append(f"object {number}: {SECOND}")
         elif stands < FAINT:
             m["check"] = True
             warnings.append(f"object {number}: faint against its surroundings; check that it is a particle and "
