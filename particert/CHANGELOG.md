@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.1 (2026-12-28)
 
 - **Fixed (introduced in 0.13.0):** one-click areas took long ovals (about twice
   as long as wide, or more) for rods and gave their width 13 to 18 % too small.

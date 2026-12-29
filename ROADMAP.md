@@ -3,7 +3,7 @@
 1.0 is released when every line below is measured and met, or the limit is
 written where the user sees it (app, certificate and README).
 
-| # | Criterion | How it is measured | Now (0.13.0) |
+| # | Criterion | How it is measured | Now (0.13.1) |
 |---|---|---|---|
 | 1 | The stated uncertainty covers the reference value about 95 % of the time | `validation/manual_coverage.py` and `coverage_test.py`, on images not used to set the terms | areas: Cellpose 94 %; classic 39 % before the 7 % outline term, 95 % with it when the outline is right. Lines (with the same 7 % term): SEM 97 %, simple shapes 100 %, cells 85 %, bacteria 45 % (not met there: the edges stop inside the annotated outline; the certificate now says "soft edges" and the outer edge can be chosen for lines too). Points (simulated 1 px placement error): 95 % or more, except circles from a 45 degree arc (90 %); how far real clicks are from 1 px is not measured |
 | 2 | A click on background returns nothing (under 5 %) | background clicks on annotated banks | classic: met on clean images (3 % held out, 1/72 on other sets); **not met** on grainy HRTEM (16/48 return an object, all marked to check). Cellpose 0-4/90 (AFM), 8/81 (SEM) |
