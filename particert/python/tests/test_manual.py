@@ -312,3 +312,44 @@ def test_the_width_of_a_clicked_rod(width):
     (s,) = measure_areas(a, [(100, 100)], 1.0)["shapes"].values()
     assert 0 < s["U_width_nm"] < 0.4 * width and abs(s["mean_width_nm"] - width) <= s["U_width_nm"]
     assert abs(s["mean_length_nm"] - 80) <= s["U_length_nm"]
+
+
+def _drawn(inside, noise=5.0, n=200, levels=(60.0, 200.0)):
+    """Image of a region (function of x, y centred at 100, 100), blurred."""
+    from scipy.ndimage import gaussian_filter
+
+    yy, xx = (np.mgrid[0:4 * n, 0:4 * n] + 0.5) / 4 - 100
+    cov = np.asarray(inside(xx, yy), float).reshape(n, 4, n, 4).mean(axis=(1, 3))
+    a = gaussian_filter(levels[0] + (levels[1] - levels[0]) * cov, 1.0)
+    return np.clip(a + np.random.default_rng(0).normal(0, noise, a.shape), 0, 255).astype(np.uint8)
+
+
+@pytest.mark.parametrize("noise", [5, 30])
+@pytest.mark.parametrize("name, inside", [
+    ("sphere / disc", lambda x, y: np.hypot(x, y) < 25),
+    ("cube / square", lambda x, y: np.maximum(abs(.9 * x + .436 * y), abs(.9 * y - .436 * x)) < 22),
+    ("triangle", lambda x, y: (y > -17) & (abs(x) * 1.732 + y < 34)),
+    ("hexagon or faceted", lambda x, y: np.maximum(abs(x), abs(x) / 2 + abs(y) * .866) < 26),
+    ("ellipse / oval", lambda x, y: (x / 32) ** 2 + (y / 22) ** 2 < 1),
+])
+def test_shape_is_named_right_also_with_noise(name, inside, noise):
+    m = measure_areas(_drawn(inside, noise), [[100, 100]], 1.0)["measurements"][0]
+    assert m["shape"] == name
+
+
+def test_long_oval_is_not_a_rod_and_keeps_its_width():
+    m = measure_areas(_drawn(lambda x, y: (x / 50) ** 2 + (y / 20) ** 2 < 1), [[100, 100]], 1.0)["measurements"][0]
+    assert m["shape"] == "ellipse / oval"
+    assert m["width_nm"] == pytest.approx(40, rel=0.04)
+
+
+def test_faint_shell_around_the_core_is_pointed_out():
+    def shell(x, y):
+        r = np.hypot(x, y)
+        return np.where(r < 16, 1.0, np.where(r < 28, 0.35, 0.0))
+
+    c = measure_areas(_drawn(shell), [[100, 100]], 1.0)
+    assert c["measurements"][0]["check"] and any("fainter layer" in w for w in c["warnings"])
+    assert measure_areas(_drawn(shell), [[100, 100]], 1.0, edge_level=0.2)["measurements"][0]["check"]
+    plain = measure_areas(_drawn(lambda x, y: np.hypot(x, y) < 16), [[100, 100]], 1.0)
+    assert not plain["measurements"][0]["check"]

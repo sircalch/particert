@@ -57,7 +57,7 @@ ul{padding-left:18px;color:#b06a00}
 <div class="card" style="position:relative"><div id="wrap"><canvas id="cv"></canvas></div><canvas id="loupe" width="168" height="168" hidden style="position:absolute;top:20px;right:20px;border:2px solid var(--acc);border-radius:8px;pointer-events:none;background:#000"></canvas></div>
 </main>
 <script>
-const ES={'grain':'grano','sphere / disc':'esfera / disco','cube / square':'cubo / cuadrado','rod':'barra (rod)','star or branched':'estrella o ramificada','irregular / amorphous':'irregular / amorfa','elongated, irregular':'alargada irregular','triangle':'triángulo','hexagon or faceted':'hexágono o facetada','ellipse / oval':'elipse / óvalo','too small to tell (under 10 px)':'muy pequeña para saberlo (<10 px)'};
+const ES={'grain':'grano','sphere / disc':'esfera / disco','cube / square':'cubo / cuadrado','rectangle':'rectángulo','rod':'barra (rod)','star or branched':'estrella o ramificada','irregular / amorphous':'irregular / amorfa','elongated, irregular':'alargada irregular','triangle':'triángulo','hexagon or faceted':'hexágono o facetada','ellipse / oval':'elipse / óvalo','too small to tell (under 10 px)':'muy pequeña para saberlo (<10 px)'};
 const TOKEN='__TOKEN__',$=id=>document.getElementById(id);
 let timer=null,turn=0,busy=false,again=false,done=0,out=[],files=[],img=null,scale=1,lines=[],fitted=[],drag=null;
 const thr=()=>$('tool').value==='threshold',areas=()=>$('tool').value==='areas'||thr(),pointing=()=>$('tool').value==='points';

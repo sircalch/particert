@@ -71,6 +71,14 @@ _TEXTS = {
         "dendrita, amorfa), desmarca «Separar partículas juntas»",
     "point ({}, {}): same object as number {}; counted once":
         "punto ({}, {}): es el mismo objeto que el número {}; se cuenta una vez",
+    "object {}: outlined as a rounded object, but it does not look round (corners may have been cut); check it on the "
+    "image or outline it yourself with points (polygon)":
+        "objeto {}: se contorneó como objeto redondeado, pero no parece redondo (pueden faltarle las esquinas); "
+        "revísalo en la imagen o trázalo tú con puntos (polígono)",
+    "object {}: there is a fainter layer around the outline (shell, coating or halo). If it is part of the particle, "
+    "outline the whole with the oval or with points (polygon)":
+        "objeto {}: hay una capa más tenue alrededor del contorno (corteza, recubrimiento o halo). Si es parte de la "
+        "partícula, traza el conjunto con el óvalo o con puntos (polígono)",
     "object {}: irregular outline for a round object; check it on the image":
         "objeto {}: contorno irregular para un objeto redondo; revísalo en la imagen",
     "object {}: the outline has deep notches, so it is probably several touching particles; click each one, or outline "

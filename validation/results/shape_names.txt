@@ -1,0 +1,107 @@
+Shape names of one-click areas on synthetic particles (shape_names.py, 3 images per case, 2026-12-28).
+Medium: 30 to 80 px. Small: 12 to 24 px. "size right": equivalent diameter within 10 % of the truth.
+Before this change, at noise 30 triangles were named right in 7-8 of 32 clicks and squares in 19-21 of 32.
+Medium particles are now named right in every case up to noise 30. Not met: small hexagons (taken for
+spheres), very noisy triangles (outlined as round; now marked), small core-shell particles, whose shell is
+often too thin to be told from a soft edge (15 to 40 % of the diameters wrong, about half without a mark).
+Long ovals (aspect 1.9 to 3.5): width within 3 % (13 to 18 % too small in 0.13.0, taken for rods).
+Real banks (B.run_set, 428 particles, half-height edge): the same outlines right as before; "fainter layer" never shown.
+
+--- bright on dark, contrast 140, blur 1 px
+medium sphere   noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium sphere   noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium sphere   noise 60: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium square   noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium square   noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium square   noise 60: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium triangle noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium triangle noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium triangle noise 60: n 12  size right  4  wrong unmarked  0  marked 12  named right  0  irregular / amorphous 12
+medium hexagon  noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium hexagon  noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium hexagon  noise 60: n 12  size right 12  wrong unmarked  0  marked  0  named right 11  sphere / disc 1
+medium ellipse  noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium ellipse  noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium ellipse  noise 60: n 12  size right 12  wrong unmarked  0  marked  1  named right 12
+medium rod      noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium rod      noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium rod      noise 60: n 12  size right  2  wrong unmarked  0  marked  2  named right  2  refused 10
+medium star     noise  5: n 12  size right 12  wrong unmarked  0  marked 12  named right 12
+medium star     noise 30: n 12  size right 12  wrong unmarked  0  marked 12  named right 12
+medium star     noise 60: n 12  size right  4  wrong unmarked  0  marked 12  named right 10  irregular / amorphous 2
+medium core     noise  5: n 12  size right  9  wrong unmarked  0  marked  3  named right 12  inner found 9, error -1 %
+medium core     noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12  inner found 12, error -1 %
+medium core     noise 60: n 12  size right 10  wrong unmarked  1  marked  0  named right 10  inner found 9, error -4 %  ellipse / oval 1, refused 1
+small  sphere   noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+small  sphere   noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 11  hexagon or faceted 1
+small  sphere   noise 60: n 12  size right 11  wrong unmarked  1  marked  0  named right  9  ellipse / oval 3
+small  square   noise  5: n 12  size right 11  wrong unmarked  1  marked  1  named right 12
+small  square   noise 30: n 12  size right 12  wrong unmarked  0  marked  5  named right 12
+small  square   noise 60: n 12  size right 12  wrong unmarked  0  marked  1  named right  6  sphere / disc 5, ellipse / oval 1
+small  triangle noise  5: n 12  size right 10  wrong unmarked  2  marked  0  named right 12
+small  triangle noise 30: n 12  size right 11  wrong unmarked  0  marked  7  named right 12
+small  triangle noise 60: n 12  size right  3  wrong unmarked  1  marked 11  named right  3  irregular / amorphous 7, sphere / disc 1, star or branched 1
+small  hexagon  noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 10  sphere / disc 2
+small  hexagon  noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 10  sphere / disc 2
+small  hexagon  noise 60: n 12  size right 12  wrong unmarked  0  marked  2  named right  3  sphere / disc 7, ellipse / oval 2
+small  ellipse  noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+small  ellipse  noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+small  ellipse  noise 60: n 12  size right  8  wrong unmarked  4  marked  2  named right 12
+small  rod      noise  5: n 12  size right 12  wrong unmarked  0  marked  2  named right  2  too small to tell 10
+small  rod      noise 30: n 12  size right 12  wrong unmarked  0  marked  8  named right  3  too small to tell 9
+small  rod      noise 60: n 12  size right  6  wrong unmarked  0  marked 12  named right  0  too small to tell 6, irregular / amorphous 5, rectangle 1
+small  star     noise  5: n 12  size right 12  wrong unmarked  0  marked 12  named right 12
+small  star     noise 30: n 12  size right 12  wrong unmarked  0  marked 12  named right 12
+small  star     noise 60: n 12  size right  5  wrong unmarked  0  marked 12  named right  7  sphere / disc 4, hexagon or faceted 1
+small  core     noise  5: n 12  size right  9  wrong unmarked  3  marked  0  named right 12  inner found 4, error -6 %
+small  core     noise 30: n 12  size right 10  wrong unmarked  1  marked  3  named right  9  inner found 4, error -12 %  ellipse / oval 3
+small  core     noise 60: n 12  size right  7  wrong unmarked  2  marked  5  named right  6  inner found 1, error -32 %  ellipse / oval 2, star or branched 2, too small to tell 1
+--- dark on bright, contrast 140, blur 1 px
+medium sphere   noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium sphere   noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium sphere   noise 60: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium square   noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium square   noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium square   noise 60: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium triangle noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium triangle noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium triangle noise 60: n 12  size right  6  wrong unmarked  0  marked 12  named right  2  irregular / amorphous 10
+medium hexagon  noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium hexagon  noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium hexagon  noise 60: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium ellipse  noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium ellipse  noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium ellipse  noise 60: n 12  size right 12  wrong unmarked  0  marked  2  named right 12
+medium rod      noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium rod      noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+medium rod      noise 60: n 12  size right  3  wrong unmarked  0  marked  2  named right  3  refused 9
+medium star     noise  5: n 12  size right 12  wrong unmarked  0  marked 12  named right 12
+medium star     noise 30: n 12  size right 12  wrong unmarked  0  marked 12  named right 12
+medium star     noise 60: n 12  size right  6  wrong unmarked  0  marked 12  named right  9  irregular / amorphous 3
+medium core     noise  5: n 12  size right  9  wrong unmarked  0  marked  3  named right 12  inner found 9, error -0 %
+medium core     noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12  inner found 12, error -2 %
+medium core     noise 60: n 12  size right 10  wrong unmarked  1  marked  0  named right 11  inner found 10, error -4 %  refused 1
+small  sphere   noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+small  sphere   noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+small  sphere   noise 60: n 12  size right 12  wrong unmarked  0  marked  2  named right  7  ellipse / oval 4, hexagon or faceted 1
+small  square   noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 12
+small  square   noise 30: n 12  size right 12  wrong unmarked  0  marked  2  named right 12
+small  square   noise 60: n 12  size right 12  wrong unmarked  0  marked  3  named right 10  sphere / disc 1, ellipse / oval 1
+small  triangle noise  5: n 12  size right 12  wrong unmarked  0  marked  1  named right 12
+small  triangle noise 30: n 12  size right 12  wrong unmarked  0  marked  6  named right 12
+small  triangle noise 60: n 12  size right  7  wrong unmarked  2  marked 10  named right  4  irregular / amorphous 4, sphere / disc 2, star or branched 2
+small  hexagon  noise  5: n 12  size right 12  wrong unmarked  0  marked  0  named right 10  sphere / disc 2
+small  hexagon  noise 30: n 12  size right 12  wrong unmarked  0  marked  0  named right  7  sphere / disc 5
+small  hexagon  noise 60: n 12  size right 12  wrong unmarked  0  marked  2  named right  3  sphere / disc 7, ellipse / oval 2
+small  ellipse  noise  5: n 12  size right 11  wrong unmarked  1  marked  0  named right 12
+small  ellipse  noise 30: n 12  size right 12  wrong unmarked  0  marked  1  named right 12
+small  ellipse  noise 60: n 12  size right 11  wrong unmarked  1  marked  1  named right 12
+small  rod      noise  5: n 12  size right 12  wrong unmarked  0  marked  2  named right  2  too small to tell 10
+small  rod      noise 30: n 12  size right 12  wrong unmarked  0  marked 10  named right  3  too small to tell 9
+small  rod      noise 60: n 12  size right  9  wrong unmarked  0  marked 11  named right  1  too small to tell 7, irregular / amorphous 3, refused 1
+small  star     noise  5: n 12  size right 12  wrong unmarked  0  marked 12  named right 12
+small  star     noise 30: n 12  size right 12  wrong unmarked  0  marked 12  named right 12
+small  star     noise 60: n 12  size right  8  wrong unmarked  1  marked 11  named right  9  sphere / disc 2, ellipse / oval 1
+small  core     noise  5: n 12  size right  8  wrong unmarked  4  marked  0  named right 12  inner found 4, error -5 %
+small  core     noise 30: n 12  size right 11  wrong unmarked  1  marked  2  named right 11  inner found 3, error -7 %  ellipse / oval 1
+small  core     noise 60: n 12  size right  9  wrong unmarked  1  marked  6  named right  7  inner found 0, error +nan %  ellipse / oval 3, star or branched 1, irregular / amorphous 1

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed (introduced in 0.13.0):** one-click areas took long ovals (about twice
+  as long as wide, or more) for rods and gave their width 13 to 18 % too small.
+  Diameter, area and length were right. Ovals are now told from rods; their
+  width is within 3 % on synthetic images.
+- One-click areas name the shape much better on noisy images: the outline is
+  compared as a whole with ideal shapes. Before, moderate noise turned most
+  triangles and many squares into "irregular". New name: "rectangle".
+- A particle with a fainter shell, of which only the core was outlined, now says
+  so (outline the whole with the oval or with points). Shells thinner than about 6 px are not seen.
+- On very noisy images, an object outlined as round that does not look round
+  (corners cut) is now marked to be checked.
+- One-click areas are somewhat faster; the results are the same.
+
 ## 0.13.0 (2026-12-28)
 
 If you measured lines or one-click areas by hand with 0.12.0, measure again: the

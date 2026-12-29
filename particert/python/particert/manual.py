@@ -881,6 +881,75 @@ def _thin_rod(mask) -> bool:
     return width < 14 and length >= 3 * width and _solidity(mask) >= 0.8
 
 
+_TH = (np.arange(72) + 0.5) / 72 * 2 * math.pi - math.pi
+
+
+def _low(radius):
+    """Radius per angle without the detail finer than 8 waves around the
+    outline: that is noise and pixel steps, not shape."""
+    f = np.fft.rfft(radius)
+    f[9:] = 0
+    return np.fft.irfft(f, len(radius))
+
+
+def _ideal_shapes() -> list:
+    """(name, radius per angle) of ideal outlines, for equal areas."""
+    c, s = np.maximum(np.abs(np.cos(_TH)), 1e-9), np.maximum(np.abs(np.sin(_TH)), 1e-9)
+    out = [("sphere / disc", np.ones(72))]
+    for name, k in (("hexagon or faceted", 6), ("triangle", 3)):
+        apothem = 1 / math.sqrt(k / math.pi * math.tan(math.pi / k))
+        out.append((name, apothem / np.cos((_TH + math.pi) % (2 * math.pi / k) - math.pi / k)))
+    for q in (1.0, 1.1, 1.2, 1.35, 1.5, 1.7):
+        side = math.sqrt(math.pi) / 2
+        name = "cube / square" if q < 1.25 else "rectangle"
+        out.append((name, np.minimum(side * math.sqrt(q) / c, side / math.sqrt(q) / s)))
+    for q in (1.2, 1.3, 1.4, 1.5, 1.6, 1.75):
+        out.append(("ellipse / oval", 1 / np.sqrt(c * c / q + s * s * q)))
+    return [(name, _low(r)) for name, r in out]
+
+
+_IDEAL = _ideal_shapes()
+
+
+def _closest_shape(mask):
+    """(name, misfit, allowed misfit) of the ideal shape closest to a mask.
+
+    The outline is compared as a whole, at every rotation, so a rough outline
+    does not hide the shape as it does in a corner or a convexity test. The
+    misfit is the rms difference of the radius, relative to the mean radius."""
+    from scipy import ndimage as ndi
+
+    ys, xs = np.nonzero(mask)
+    cy, cx, r0 = ys.mean(), xs.mean(), math.sqrt(ys.size / math.pi)
+    r = np.arange(0, np.hypot(ys - cy, xs - cx).max() + 2, 0.25)
+    inside = ndi.map_coordinates(mask.astype(float), [cy + np.outer(np.sin(_TH), r), cx + np.outer(np.cos(_TH), r)],
+                                 order=1)
+    rad = _low((inside >= 0.5).sum(axis=1) * 0.25 / r0)
+    f = np.fft.fft(rad)
+    best = {}
+    for name, ideal in _IDEAL:
+        match = np.fft.ifft(f * np.conj(np.fft.fft(ideal))).real.max()
+        misfit = math.sqrt(max(0.0, float(rad @ rad + ideal @ ideal - 2 * match) / rad.size))
+        best[name] = min(misfit, best.get(name, math.inf))
+    name = min(best, key=best.get)
+    if name == "hexagon or faceted" and best["sphere / disc"] - best[name] < 0.006:
+        name = "sphere / disc"  # facets that cannot be told from roughness
+    return name, best[name], 0.05 + 0.4 / r0
+
+
+def _taper(mask) -> float:
+    """Width towards the ends of an elongated mask over its width in the
+    middle: 1 for a straight rod, about 0.8 for an oval."""
+    ys, xs = np.nonzero(mask)
+    pts = np.stack([xs - xs.mean(), ys - ys.mean()], axis=1)
+    axis = np.linalg.eigh(np.cov(pts.T))[1][:, 1]
+    u = pts @ axis
+    half = (u.max() - u.min()) / 2
+    u = np.abs(u - (u.max() + u.min()) / 2) / half
+    middle, ends = np.count_nonzero(u < 0.2) / 0.2, np.count_nonzero((u > 0.5) & (u < 0.65)) / 0.15
+    return ends / max(middle, 1e-9)
+
+
 def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
     """Shape class, length and width, and what is inside."""
     from scipy import ndimage as ndi
@@ -892,7 +961,9 @@ def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
     corners = np.concatenate([pts + np.array(d) for d in ((-.5, -.5), (.5, -.5), (-.5, .5), (.5, .5))])
     solidity = min(1.0, area / ConvexHull(corners).volume)
     fill = min(1.0, area / (length * width))
-    if length >= 1.8 * width and fill > 0.65:
+    long = length >= 1.8 * width
+    oval = long and fill > 0.65 and solidity > 0.85 and _taper(mask) < 0.9
+    if long and fill > 0.65 and not oval:
         # A straight rod: the width its area and length give (rounded ends) averages
         # out the pixel staircase and a rough edge, which only widen the rectangle.
         # With flat ends that formula is the larger one, so the smaller is kept.
@@ -900,36 +971,25 @@ def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
         if length * length > 4 * k * area:
             width = min(width, (length - math.sqrt(length * length - 4 * k * area)) / (2 * k))
     ys, xs = np.nonzero(mask)
-    rad = np.hypot(pts[:, 0] - pts[:, 0].mean(), pts[:, 1] - pts[:, 1].mean())
     th = np.arctan2(ys - ys.mean(), xs - xs.mean())
     reach = np.zeros(72)
     np.maximum.at(reach, ((th + math.pi) / (2 * math.pi) * 72).astype(int) % 72, np.hypot(ys - ys.mean(), xs - xs.mean()))
     reach = ndi.uniform_filter1d(reach, 3, mode="wrap")
     peaks = int(np.sum((reach > np.roll(reach, 1)) & (reach >= np.roll(reach, -1)) & (reach > 1.1 * np.median(reach))))
     aspect = length / width
-    round_cv = float(rad.std() / rad.mean())
+    closest, misfit, allowed = _closest_shape(mask)
     if width < 10:
         kind = "too small to tell (under 10 px)"
+    elif aspect < 1.8 and solidity >= 0.8 and misfit <= allowed:
+        kind = closest
     elif solidity < 0.85:
         kind = "star or branched" if peaks >= 4 and aspect < 1.6 else "irregular / amorphous"
+    elif oval:
+        kind = "ellipse / oval"
     elif aspect >= 1.8:
         kind = "rod" if fill > 0.7 else "elongated, irregular"
-    elif solidity < 0.93:
-        kind = "irregular / amorphous"
-    elif aspect < 1.25 and fill > 0.89:
-        kind = "cube / square"
-    elif fill < 0.64 and solidity > 0.93:
-        kind = "triangle"
-    elif aspect < 1.15 and round_cv < 0.035:
-        kind = "sphere / disc"
-    elif aspect < 1.2 and fill < 0.86:
-        kind = "hexagon or faceted"
-    elif solidity > 0.95 and fill < 0.85:
-        kind = "ellipse / oval"
     else:
         kind = "irregular / amorphous"
-    if rays and width >= 10 and aspect < 1.2 and solidity > 0.93 and fill < 0.86:
-        kind = "sphere / disc"  # a grainy outline cannot tell facets from roughness
     out = {"shape": kind, "length_nm": length * px, "width_nm": width * px, "aspect_ratio": aspect,
            "solidity": solidity}
 
@@ -1000,15 +1060,58 @@ def _contour(mask, off):
 CONCAVE = 0.88
 
 
+ROUNDED = ("outlined as a rounded object, but it does not look round (corners may have been cut); check it on the "
+           "image or outline it yourself with points (polygon)")
+
+LAYER = ("there is a fainter layer around the outline (shell, coating or halo). If it is part of the particle, "
+         "outline the whole with the oval or with points (polygon)")
+
+
+def _layer(mask, raw, off) -> bool:
+    """True if a fainter layer with an outer edge of its own surrounds the
+    outline: outside the edge the grey level stays at a plateau and then drops."""
+    from scipy import ndimage as ndi
+
+    reach = int(min(40, max(12, 1.2 * math.sqrt(mask.sum() / math.pi)))) + 8
+    m = np.pad(mask, reach)
+    y0, x0 = off[1] - reach, off[0] - reach
+    view = raw[max(y0, 0):y0 + m.shape[0], max(x0, 0):x0 + m.shape[1]]
+    m = m[max(-y0, 0):, max(-x0, 0):][:view.shape[0], :view.shape[1]]
+    d = np.ceil(ndi.distance_transform_edt(~m)).astype(int)
+    if (d > 0).sum() < 50:
+        return False
+    ring = np.array([np.median(view[d == k]) if np.count_nonzero(d == k) > 8 else np.nan for k in range(1, reach + 1)])
+    ring = ring[~np.isnan(ring)]
+    core = view[m & ~ndi.binary_erosion(m, iterations=6) & ndi.binary_erosion(m, iterations=2)]
+    if ring.size < 14 or core.size < 8:
+        return False
+    far = float(np.median(ring[-5:]))
+    step = float(np.median(core)) - far
+    if abs(step) < 1e-6:
+        return False
+    rel = (ring - far) / step  # 1 inside, 0 far away
+    for k in range(6, ring.size - 5):  # the drop from ring k - 1 to ring k + 2
+        flat = rel[2:k]
+        drop = flat[-3:].mean() - rel[k + 2]
+        if flat.mean() > 0.12 and drop > 0.6 * flat.mean() and flat.max() - flat.min() < 0.35 * flat.mean() \
+                and np.abs(rel[k + 2:]).max() < 0.4 * flat.mean():
+            return True
+    return False
+
+
 def _solidity(mask) -> float:
     """Area of a mask over the area of its convex hull."""
     from scipy.spatial import ConvexHull
 
-    ys, xs = np.nonzero(mask)
-    if ys.size < 3:
+    size = int(np.count_nonzero(mask))
+    if size < 3:
         return 1.0
-    corners = np.concatenate([np.stack([xs + dx, ys + dy], axis=1) for dx in (-0.5, 0.5) for dy in (-0.5, 0.5)])
-    return float(ys.size / ConvexHull(corners).volume)  # .volume is the area in 2-D
+    # Only the first and last pixel of each row can be on the hull.
+    ys = np.flatnonzero(mask.any(axis=1))
+    left = mask[ys].argmax(axis=1) - 0.5
+    right = mask.shape[1] - mask[ys][:, ::-1].argmax(axis=1) - 0.5
+    corners = np.concatenate([np.stack([xs, ys + dy], axis=1) for xs in (left, right) for dy in (-0.5, 0.5)])
+    return float(size / ConvexHull(corners).volume)  # .volume is the area in 2-D
 
 
 def _holds(mask: np.ndarray, x: int, y: int, reach: int = 3) -> bool:
@@ -1248,6 +1351,8 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         lo = lo & ndi.binary_dilation(main, iterations=8)
         if rays and res[2] > 0.12:
             warnings.append(f"object {number}: irregular outline for a round object; check it on the image")
+        elif rays and (lambda c: c[1] > c[2])(_closest_shape(main)):
+            warnings.append(f"object {number}: {ROUNDED}")
         by_rays.append(rays)
         if not _holds(main, x - off[0], y - off[1]):
             warnings.append(f"point ({x}, {y}): the outline found does not contain the click; left out")
@@ -1287,6 +1392,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         m = _measure_mask(main, lo, hi, off, a, noise, px, pixel_size_u, rays, [x, y])
         if m["check"]:
             warnings.append(f"object {number}: {NOTCHES}")
+        elif _layer(main, raw, off):
+            m["check"] = True
+            warnings.append(f"object {number}: {LAYER}")
         if doubtful:
             m["check"] = True
             warnings.append(f"object {number}: may be background noise (noisy image); check that it is a particle")
