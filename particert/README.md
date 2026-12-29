@@ -194,7 +194,14 @@ whose outline matched the annotation:
 | AFM, circles, hexagons, squares (158), Cellpose | 100 % | 2.6 % |
 | AFM, bacilli and cocci (154), Cellpose | 90 % | 6.0 % |
 | SEM particles of many shapes (116), Cellpose | 91 % | 3.8 % |
+| Gold nanorods, TEM (107), without Cellpose* | 98 % | length 0.3 %, width 1.2 % |
+| CsPbBr3 nanocrystals of 6-8 nm, STEM (132), without Cellpose* | 81 % | 8 % |
 | Grains in contact, three materials, grain mode | 68-78 % | |
+
+\* Used while improving the program, so not an independent test. The rods are
+compared with a plain threshold and the nanocrystals with the authors' ImageJ
+mask, not with annotations; nearly all nanocrystals are marked to be checked
+(`validation/results/real_rods_crystals.txt`).
 
 Limits: about 1 grain in 4 to 1 in 3 is wrong, so check the orange outlines;
 without Cellpose, a click on grainy background (HRTEM on carbon) can still return
@@ -202,7 +209,7 @@ an object, marked to check (16 of 48 clicks; 1 of 72 on clean images,
 `validation/results/background.txt`); agglomerates with no visible boundary are not
 separated; in a core-shell particle one click finds the core, not the outer
 shell (draw a line across the shell with *Ajustar los extremos al borde*
-unchecked).
+unchecked); two clicks in one object of uneven grey can split it, with a warning.
 
 ### As in ImageJ
 
@@ -705,7 +712,7 @@ particert.certificate_pdf("results")            # results/certificate.pdf: print
 A preprint is in preparation. Until then, please cite the software:
 
 > Monreal Hernández, A. (2026). *PartiCert: SEM/TEM nanoparticle sizing with an
-> automatic uncertainty budget* (v0.13.1) [Computer software]. Zenodo.
+> automatic uncertainty budget* (v0.14.0) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.25140351
 
 The DOI above always resolves to the latest version; version 0.1.0 specifically is
@@ -742,3 +749,7 @@ were fitted on these public annotated sets, with thanks to their authors:
   Zenodo record 17037230, CC BY 4.0.
 * BBBC038v1 (2018 Data Science Bowl), Broad Bioimage Benchmark Collection, CC0;
   J. C. Caicedo et al., *Nature Methods* 2019, doi:10.1038/s41592-019-0612-7.
+
+Real nanorods and nanocrystals were measured on images shared, also under CC BY
+4.0, by A. Sánchez-Iglesias, K. Jenkinson, S. Bals and L. M. Liz-Marzán (Zenodo
+record 5720202) and by M. Gomes Ferreira and D. Baranov (Zenodo record 14911318).

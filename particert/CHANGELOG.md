@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 (2026-12-29)
 
 - One-click areas no longer refuse, or outline only a zone of, particles with
   zones of different grey level (diffraction contrast in metal nanorods), and
