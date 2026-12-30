@@ -1,0 +1,33 @@
+One-click areas next to an information strip that crosses the image (particert.manual._strip)
+2026-12-30. strip_click.py, SEM images of zenodo 23770920.
+
+In these images the white strip with the scale and the instrument data usually lies inside the picture,
+with image above and below it. Only bars at the bottom were removed when the file is read, so objects cut
+off by the strip were measured as if they were whole, and a few outlines entered it. The strip is now
+painted as background and taken as a border: what touches it is left out, and so is a click on it.
+
+Detection: found in 76 of the 77 even images; the other one has its bar removed on reading. None found in
+1069 images of other banks (a first version took a drawn grid for a strip; text inside is now required).
+
+Clicks on annotated objects within 60 px of the strip, up to four per image. Right: IoU >= 0.7 with the
+annotation shrunk 1.5 px; for objects cut off, with the part that is seen.
+
+                                    even images        odd images
+                                  before    now      before    now
+cut off by the strip, clicks          73                 88
+  measured (they should not be)       50      9          69     11
+  outlines that enter the strip        2      0           1      0
+whole, clicks                        142                138
+  measured                           137    136         125    124
+  right                              102    107         110    110
+  wrong without a mark                10      6           1      1
+
+The odd images are not a fully independent check: a first version lost seven whole particles there, most of
+them joined to a group that touches the strip, and was corrected after looking at them (the clicked particle
+is now separated from its group first). The objects still measured as cut off end within a pixel or two of
+the strip, or their outline does.
+
+All clicks of sem_click.py, shrunk 1.5 px: odd 305 of 366 right before, 287 of 341 now; even 300 of 371
+before, 287 of 356 now. Fewer are measured because cut-off particles are left out.
+
+Lines, points and Cellpose clicks do not use the strip yet.

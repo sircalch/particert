@@ -669,9 +669,42 @@ def _split(a, main, off, seeds):
 CUT = "the outline runs to the image border (object cut off, or no closed edge at this point)"
 
 
-def _cut(mask, off, shape):
-    """Whether a mask placed at ``off`` reaches the border of the image."""
+BY_STRIP = "the object is cut off by the information strip"
+IN_STRIP = "the point is on the information strip"
+
+
+def _strip(a):
+    """Rows (first, last + 1) of a white strip with dark text that crosses the
+    image, or was left at its bottom (most bars there are removed when the file
+    is read); None if there is none."""
+    h, w = a.shape
+    low, high = float(a.min()), float(a.max())
+    if high <= low or h < 40:
+        return None
+    white = (a >= high - 0.06 * (high - low)).mean(axis=1)
+    dark = (a <= low + 0.35 * (high - low)).mean(axis=1)
+    best, first, last = (0, 0), None, 0
+    for y in np.flatnonzero(white >= 0.6):
+        if first is None or y - last > 4:  # up to three rows of dense text in between
+            first = y
+        last = y
+        if last + 1 - first > best[1] - best[0]:
+            best = (int(first), int(last) + 1)
+    y0, y1 = best
+    if not 12 <= y1 - y0 <= h / 4 or y0 < 8:
+        return None
+    outside = np.concatenate([white[y0 - 4:y0 - 1], white[y1 + 1:y1 + 4]])
+    if outside.max() > 0.4 or white[y0:y1].mean() < 0.8 or dark[y0 + 4:y1 - 4].max() < 0.03:
+        return None
+    return y0 - 1, min(h, y1 + 1)  # with the blurred row of its edges
+
+
+def _cut(mask, off, shape, strip=None):
+    """Whether a mask placed at ``off`` reaches the border of the image or the
+    information strip."""
     ys, xs = np.nonzero(mask)
+    if strip and ys.size and ((ys + off[1] >= strip[0] - 1) & (ys + off[1] <= strip[1])).any():
+        return True
     return bool(ys.size) and bool(xs.min() + off[0] <= 0 or ys.min() + off[1] <= 0
                                   or xs.max() + off[0] >= shape[1] - 1 or ys.max() + off[1] >= shape[0] - 1)
 
@@ -1288,6 +1321,10 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     if not points:
         raise ValueError("no points to measure")
     raw = np.asarray(arr, dtype=np.float64)
+    strip, untouched = _strip(raw), raw
+    if strip:  # its white would join the objects beside it: painted as background
+        raw = raw.copy()
+        raw[strip[0]:strip[1]] = np.median(np.delete(raw, np.s_[strip[0]:strip[1]], axis=0))
     a = _smooth(raw)
     d = np.abs(np.diff(raw, axis=1))
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
@@ -1312,6 +1349,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
         rays = shape == "round"
+        if strip and strip[0] <= y < strip[1]:
+            found.append((x, y, rays, IN_STRIP))
+            continue
         # A click inside a region already grown is the same region: reuse it.
         same = None if rays else next(
             (f for f in found if not f[2] and not isinstance(f[3], str)
@@ -1465,7 +1505,8 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             if gm is None:
                 gm = chooser.gradient(a)
             if stats is None:
-                stats = background.image_stats(raw, gm)
+                # With the strip: the limits were set on whole images.
+                stats = background.image_stats(untouched, chooser.gradient(_smooth(untouched)) if strip else gm)
             row = background.features(raw, a, gm, stats, x, y, main, off, cands)
             empty = background.is_background(row)
             soft = soft and row[0] < 0.3
@@ -1507,6 +1548,11 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
                 # The looser outline may not enter the particles that were cut off.
                 lo = part | (lo & ~main & ndi.binary_dilation(part, iterations=8))
                 main, hi, cut_out = part, hi & part, True
+        if strip and _cut(main, off, a.shape, strip) and not _cut(main, off, a.shape):
+            warnings.append(f"point ({x}, {y}): {BY_STRIP}; left out")
+            left_out.append({"point": [x, y], "reason": BY_STRIP})
+            by_rays.pop()
+            continue
         twin = next((k for k, (part, o) in enumerate(kept, 1) if _overlap(main, off, part, o) > 0.5), 0)
         if twin:
             warnings.append(f"point ({x}, {y}): same object as number {twin}; counted once")

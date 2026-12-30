@@ -16,6 +16,9 @@
   18 % depending on where on the edge it is taken, and suggest the outer edge if
   the halo is part of the particle. On public images not used to set it, it
   marks 25 of 59 wrong outlines that had no mark, and 51 of 679 right ones.
+- One-click areas recognise a white information strip that crosses the image
+  (not only a bar at the bottom) and treat it as a border: particles cut off by
+  it are left out, with the reason, instead of being measured as if whole.
 
 ## 0.14.0 (2026-12-29)
 

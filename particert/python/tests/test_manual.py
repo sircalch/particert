@@ -512,3 +512,37 @@ def test_a_blurred_edge_is_marked_and_a_sharp_one_is_not():
     blurred = measure_areas(ndi.gaussian_filter(disk, 5) + noise, [(100, 100)], 1.0)
     assert not sharp["measurements"][0]["check"] and not any("blurred edge" in w for w in sharp["warnings"])
     assert blurred["measurements"][0]["check"] and any("blurred edge" in w for w in blurred["warnings"])
+
+
+def _with_strip():
+    """Disks above, beside and cut by a white strip with text, and one below it."""
+    yy, xx = np.mgrid[:400, :500]
+    img = np.full(xx.shape, 50.0)
+    for x, y, r in ((100, 100, 20), (200, 300, 25), (300, 270, 20), (400, 370, 14)):
+        img[np.hypot(xx - x, yy - y) <= r] = 170
+    img += np.random.default_rng(5).normal(0, 3, img.shape)
+    img[305:345] = 255  # the strip
+    img[315:335, 40:440:8] = 0
+    img[315:335, 41:441:8] = 0
+    return img
+
+
+def test_an_information_strip_inside_the_image_is_a_border():
+    cert = measure_areas(_with_strip(), [(100, 100), (200, 290), (300, 270), (400, 370), (250, 325)], 1.0)
+    assert [m["point"] for m in cert["measurements"]] == [[100, 100], [300, 270], [400, 370]]
+    assert [m["value_nm"] for m in cert["measurements"]] == pytest.approx([40, 40, 28], rel=0.05)
+    assert [q["point"] for q in cert["left_out"]] == [[200, 290], [250, 325]] or \
+        [q["point"] for q in cert["left_out"]] == [[250, 325], [200, 290]]
+    assert any("information strip" in w for w in cert["warnings"])
+
+
+def test_a_bright_band_without_text_is_not_a_strip():
+    from particert.manual import _strip
+
+    img = _with_strip()
+    assert _strip(img) == (304, 346)
+    img[305:345] = 255
+    assert _strip(img) is None
+    img[:, 60::80] = 255  # a grid of fibres, the horizontal one slightly tilted
+    img[303:305, :200] = 255
+    assert _strip(img) is None
