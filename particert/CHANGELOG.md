@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- One click on a group of touching particles now measures the clicked one when
+  it can be told from the others: the group is divided in five ways and a piece
+  is used only if two of them agree. It is always marked to be checked; on
+  public images 43 of 66 such pieces were right. Otherwise the group stays
+  whole and marked. Clicking each particle still works as before.
 - Several touching particles outlined as one are marked much more often: an
   outline with two or more notches deeper than 6 % of its diameter is taken for
   a group. Before, compact groups (three or four spheres) passed without a mark.

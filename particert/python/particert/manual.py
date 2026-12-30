@@ -1176,6 +1176,9 @@ NOTCHES = ("the outline has deep notches, so it is probably several touching par
            "or outline it yourself with points (polygon). Fine if it is one irregular particle")
 
 
+ISOLATED = ("cut from a group of touching particles; check that the outline follows the one you clicked")
+
+
 # How far the body or rim of an outline differs from the ring around it, in
 # spreads of the ring. Below MIN_STAND_OUT it is taken for noise (23 % of
 # background clicks, none of 310 correct particles); below FAINT it is only
@@ -1265,7 +1268,8 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     ``points``: (x, y) in pixels of the analysed image, one inside each object.
     The object is grown from the point up to the edge (``edge_level`` of the
     local contrast, sub-pixel by counting at that level) and holes are filled.
-    Objects that touch each other are outlined together.
+    Of touching objects outlined together, the clicked one is cut out when it
+    can be told from the others (particert.cluster); otherwise the group is marked.
 
     ``shape``: "any" grows the region from the point; "round" looks for the
     edge along rays (for grainy images or a textured background; convex,
@@ -1488,6 +1492,16 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             left_out.append({"point": [x, y], "reason": "no particle found at this point"})
             by_rays.pop()
             continue
+        cut_out = False
+        if choose and edge_level == 0.5 and shape != "round" and len(members) == 1 and first not in divided \
+                and _second_notch(main) > TWO_NOTCHES and not _thin_rod(main):  # a ragged edge is not a group
+            from .cluster import isolate
+
+            part = isolate(main, a, off, x, y)
+            if part is not None:
+                # The looser outline may not enter the particles that were cut off.
+                lo = part | (lo & ~main & ndi.binary_dilation(part, iterations=8))
+                main, hi, cut_out = part, hi & part, True
         twin = next((k for k, (part, o) in enumerate(kept, 1) if _overlap(main, off, part, o) > 0.5), 0)
         if twin:
             warnings.append(f"point ({x}, {y}): same object as number {twin}; counted once")
@@ -1495,7 +1509,10 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             continue
         kept.append((main, off))
         m = _measure_mask(main, lo, hi, off, a, noise, px, pixel_size_u, rays, [x, y])
-        if m["check"]:
+        if cut_out:
+            m["check"] = True
+            warnings.append(f"object {number}: {ISOLATED}")
+        elif m["check"]:
             warnings.append(f"object {number}: {NOTCHES}")
         elif _layer(main, raw, off):
             m["check"] = True

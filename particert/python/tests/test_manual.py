@@ -436,17 +436,44 @@ def _touching(centres, r=30, size=220):
     return mask
 
 
-def test_four_touching_disks_measured_as_one_are_marked():
+def _painted(mask):
+    return np.where(mask, 180.0, 60.0) + np.random.default_rng(0).normal(0, 3, mask.shape)
+
+
+def test_group_that_cannot_be_divided_is_marked(monkeypatch):
     """Four disks in a square fill their convex hull as well as one rough particle."""
+    from particert import cluster
     from particert.manual import CONCAVE, _solidity
 
+    monkeypatch.setattr(cluster, "isolate", lambda *a: None)
     group = _touching([(80, 80), (136, 80), (80, 136), (136, 136)])
-    arr = np.where(group, 180.0, 60.0) + np.random.default_rng(0).normal(0, 3, group.shape)
-    cert = measure_areas(arr, [[80, 80]], 1.0)
+    cert = measure_areas(_painted(group), [[80, 80]], 1.0)
     m = cert["measurements"][0]
     assert m["value_nm"] > 90  # the whole group was outlined ...
     assert _solidity(ndimage.binary_fill_holes(group)) >= CONCAVE
     assert m["check"] and any("deep notches" in w for w in cert["warnings"])  # ... and it says so
+
+
+@pytest.mark.parametrize("scale", [1, 3])
+@pytest.mark.parametrize("centres", [[(80, 80), (138, 80)], [(80, 80), (139, 80), (109, 131)],
+                                     [(80, 80), (139, 80), (80, 139), (139, 139)]])
+def test_one_click_takes_one_particle_of_a_group(centres, scale):
+    group = np.kron(_touching(centres), np.ones((scale, scale), bool))
+    for cx, cy in centres[:2]:
+        cert = measure_areas(_painted(group), [[cx * scale, cy * scale]], 1.0)
+        m = cert["measurements"][0]
+        assert m["value_nm"] == pytest.approx(60 * scale, rel=0.06)
+        assert m["check"] and any("cut from a group" in w for w in cert["warnings"])
+
+
+def test_ragged_thin_rod_is_not_cut():
+    """Noise makes the outline of a thin rod ragged; it is still one particle."""
+    y, x = np.indices((160, 260))
+    rod = (abs(x - 130) <= 40) & (abs(y - 80) <= 4)
+    ragged = rod & ~((y > 82) & (x % 23 < 5)) & ~((y < 78) & (x % 31 < 5))
+    cert = measure_areas(_painted(ragged), [[130, 80]], 1.0)
+    assert cert["measurements"][0]["length_nm"] > 75
+    assert not any("cut from a group" in w for w in cert["warnings"])
 
 
 def test_second_notch_of_single_shapes():

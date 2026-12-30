@@ -1,0 +1,30 @@
+One classic click on a group of touching particles: is the clicked one cut out? (particert/cluster.py)
+2026-12-30. Right: IoU with the annotation >= 0.7. Every particle cut out carries a mark.
+
+The group is divided in five ways; a piece is used when two of them agree (overlap 0.85) and it looks
+like one particle (solidity 0.90, no second notch over 8 %). Chosen on 127 groups of the first 40
+images of EMPS, AFM bacteria and BBBC038, and of BAM and SEM: 62 cut out, 53 of them right; 3 of 46
+marked outlines that were right whole were cut.
+
+Checked with isolate_click.py. EMPS, AFM and BBBC038: images from number 40 on, not used above.
+SEM, BAM and nuclei: other clicks on the same sets, some images repeat. HRTEM: not used above.
+
+set              measured   right: before -> now   cut out   right   was right whole   mean error when right
+EMPS                  152        117 -> 131           14       14          0                 3 %
+AFM bacteria           96         49 -> 57            13        8          0                10 %
+BBBC038 cells         151        103 -> 107           13        5          1                4-5 %
+AFM geometric          95         95 -> 95             0
+SEM nanoparticles      83         41 -> 42             9        1          0                13 %
+BAM TiO2 SEM           34          9 -> 13             8        6          2                 3 %
+nuclei (BBBC039)       98         84 -> 93             9        9          0                 6 %
+HRTEM Au/Ge            34         33 -> 33             0
+all                   743        531 -> 571           66       43          3
+
+The 23 pieces that are wrong come mostly from groups that were wrong before too. Reliable on
+particles and nuclei, not on cells, bacteria or the small SEM particles. About 0.5 s more per click
+on a group (1 to 4 s on large or very noisy images).
+
+A thin rod with a ragged edge was cut in a first version (15 of 75 synthetic ones at medium noise), so
+only outlines with two notches over 6 % that are not thin rods are divided: synthetic rods and stars
+of noise 5 and 30 are then never cut (0 of 300), at noise 60 three of 100 rods, marked; the real
+nanorods and crystals of real_rods_crystals.py give the same results as before.

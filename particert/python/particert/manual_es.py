@@ -85,6 +85,8 @@ _TEXTS = {
     "it yourself with points (polygon). Fine if it is one irregular particle":
         "objeto {}: el contorno tiene entrantes profundas, así que quizá son varias partículas juntas; haz clic en cada "
         "una o delinéala con «Puntos → Área». Está bien si es una sola partícula irregular",
+    "object {}: cut from a group of touching particles; check that the outline follows the one you clicked":
+        "objeto {}: se separó de un grupo de partículas que se tocan; revisa que el contorno siga la que elegiste",
     "object {}: may be background noise (noisy image); check that it is a particle":
         "objeto {}: puede ser ruido del fondo (imagen con mucho ruido); revisa que sea una partícula",
     "object {}: found on a second attempt and its edge is blurred; check that the outline follows it":
