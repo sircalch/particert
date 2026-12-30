@@ -1,0 +1,29 @@
+One-click areas: the "blurred edge" mark (particert.manual.BLUR = 0.18)
+2026-12-30. blurred_edges.py.
+
+Why. On the even SEM images (zenodo 23770920) 39 of 260 outlines without a mark were wrong, 33 of them too
+small. In about 30 the outline sits at half height (median grey level 0.54; 0.50 in the right ones) of an
+edge almost twice as wide (25-75 % in 4.0 px against 2.3), while the annotation encloses the whole halo
+(level 0.12). The outline does what it says; what is missing is a warning that the size depends on where
+the edge is taken. The other 7 or so are plain errors (only a bright zone, a joined neighbour, the
+information bar), which this mark is not meant to find.
+
+Rule. Marked when the diameter changes by more than 18 % between the looser and the tighter edge. Chosen
+on the even SEM images and the first images of EMPS, AFM, BBBC038, BAM and nuclei: 29 of 71 wrong and
+40 of 585 right ones would be marked.
+
+Check, on other images. Objects without any other mark; right: IoU >= 0.7 (SEM: annotation shrunk 1.5 px)
+
+set                 right   marked     wrong   marked     diameter error of the marked: half height, outer edge
+SEM (odd images)     240      18         19       7          -26 %    -5 %
+EMPS                 111       3          9       1          -10 %     0 %
+AFM bacteria          41       0          9       2           -5 %   +11 %
+AFM geometric         77       1          0                   -1 %    +9 %
+BBBC038 cells        111      20         19      13          -10 %   +12 %
+nuclei (BBBC039)      95       9          2       1           -5 %   +10 %
+HRTEM Au/Ge            4       0          1       1
+all                  679      51 (8 %)   59      25 (42 %)
+
+Right among the unmarked: 679 of 738 (92 %) before, 628 of 662 (95 %) now. The outer edge (level 0.2) agrees
+better with the annotation on SEM and EMPS, not on cells, nuclei and AFM: hence "if the halo is part of the
+particle" in the note. Real nanorods: 1 of 97 right ones newly marked. No outline changes.

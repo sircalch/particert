@@ -87,6 +87,10 @@ _TEXTS = {
         "una o delinéala con «Puntos → Área». Está bien si es una sola partícula irregular",
     "object {}: cut from a group of touching particles; check that the outline follows the one you clicked":
         "objeto {}: se separó de un grupo de partículas que se tocan; revisa que el contorno siga la que elegiste",
+    "object {}: blurred edge: its size depends a lot on where on the edge it is taken (here, at half height); if the "
+    "halo around it is part of the particle, choose the outer edge (edge level 0.2)":
+        "objeto {}: borde borroso: su tamaño depende mucho de dónde se tome el borde (aquí, a media altura); si el halo "
+        "que lo rodea es parte de la partícula, elige el borde exterior (nivel de borde 0.2)",
     "object {}: may be background noise (noisy image); check that it is a particle":
         "objeto {}: puede ser ruido del fondo (imagen con mucho ruido); revisa que sea una partícula",
     "object {}: found on a second attempt and its edge is blurred; check that the outline follows it":

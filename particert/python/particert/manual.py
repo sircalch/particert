@@ -1076,6 +1076,11 @@ def _contour(mask, off):
 # On real micrographs, outlines below this solidity were wrong (mostly a whole
 # cluster taken as one particle) in 85 to 100 % of cases.
 CONCAVE = 0.88
+# An outline is marked when its diameter changes by more than this share between
+# the looser and the tighter edge (validation/results/blurred_edges.txt).
+BLUR = 0.18
+BLURRED = ("blurred edge: its size depends a lot on where on the edge it is taken (here, at half height); if the halo "
+           "around it is part of the particle, choose the outer edge (edge level 0.2)")
 SECOND = "found on a second attempt and its edge is blurred; check that the outline follows it"
 
 
@@ -1517,6 +1522,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         elif _layer(main, raw, off):
             m["check"] = True
             warnings.append(f"object {number}: {LAYER}")
+        elif edge_level == 0.5 and not soft and abs(m["low_nm"] - m["high_nm"]) > BLUR * m["value_nm"]:
+            m["check"] = True
+            warnings.append(f"object {number}: {BLURRED}")
         if doubtful:
             m["check"] = True
             warnings.append(f"object {number}: may be background noise (noisy image); check that it is a particle")

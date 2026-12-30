@@ -500,3 +500,15 @@ def test_one_click_takes_a_particle_much_smaller_than_its_group():
     m = cert["measurements"][0]
     assert m["value_nm"] == pytest.approx(44, rel=0.08)
     assert m["check"] and any("cut from a group" in w for w in cert["warnings"])
+
+
+def test_a_blurred_edge_is_marked_and_a_sharp_one_is_not():
+    from scipy import ndimage as ndi
+
+    yy, xx = np.mgrid[:200, :200]
+    disk = 40 + 140.0 * (np.hypot(xx - 100, yy - 100) <= 14)
+    noise = np.random.default_rng(3).normal(0, 2, disk.shape)
+    sharp = measure_areas(ndi.gaussian_filter(disk, 0.8) + noise, [(100, 100)], 1.0)
+    blurred = measure_areas(ndi.gaussian_filter(disk, 5) + noise, [(100, 100)], 1.0)
+    assert not sharp["measurements"][0]["check"] and not any("blurred edge" in w for w in sharp["warnings"])
+    assert blurred["measurements"][0]["check"] and any("blurred edge" in w for w in blurred["warnings"])

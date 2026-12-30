@@ -12,6 +12,10 @@
 - Several touching particles outlined as one are marked much more often: an
   outline with two or more notches deeper than 6 % of its diameter is taken for
   a group. Before, compact groups (three or four spheres) passed without a mark.
+- One-click areas mark a "blurred edge" when the diameter changes by more than
+  18 % depending on where on the edge it is taken, and suggest the outer edge if
+  the halo is part of the particle. On public images not used to set it, it
+  marks 25 of 59 wrong outlines that had no mark, and 51 of 679 right ones.
 
 ## 0.14.0 (2026-12-29)
 
