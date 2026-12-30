@@ -1,0 +1,32 @@
+One classic click on SEM nanoparticles (zenodo 23770920, expert-verified, 153 images, six clicks per image)
+2026-12-30. sem_click.py. Right: IoU with the annotation >= 0.7.
+
+1. The annotation lies outside the visible edge
+On 192 clicks the grey level at the annotated edge is 0.24 (0 background, 0.5 half height), a median of
+1.4 px outside the half-height edge on each side (middle half of the particles: 0.9 to 2.0 px). On a
+particle 15 px across that alone gives IoU below 0.7, so the score is given as drawn and with the
+annotation shrunk. 1.5 px is the shrinkage that fits best, so read that row as the upper estimate.
+
+2. The clicked particle is looked for at several sizes
+particert/cluster.py divided the whole group at one scale and missed particles much smaller than their
+group. It now also divides smaller windows around the click (0.6 to 0.08 of the group's diameter), and
+wants a neck or a line of another grey level between the piece and its neighbours.
+
+                          odd images (check)       even images (design)
+                          before      now          before      now
+as drawn                     243      252             215      222
+shrunk 1 px                  290      303             281      293
+shrunk 1.5 px                293      305             287      300
+measured (of 401, 399)       366      366             371      371
+cut out of a group, right  33/37    43/45           34/39    46/54     (shrunk 1.5 px)
+without a mark, right    243/263  243/263         221/260  221/260     (shrunk 1.5 px)
+
+On the odd images 16 clicks got better and 4 worse. The rule was chosen on part of the even images and on
+groups of other banks, but two limits were added after seeing a first run on the odd ones: no piece under
+10 px, and no small windows when the noise is over 0.12 of the contrast. The run before those limits gave
+305 too. Every particle cut out carries a mark.
+
+3. Other sets: isolate_click.txt.
+
+4. What still fails: groups without necks or lines, only the bright zone of large blurred particles,
+particles cut by the information bar, faint particles under 20 px.

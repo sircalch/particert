@@ -490,3 +490,13 @@ def test_second_notch_of_single_shapes():
     for d in range(4, 14):  # small round particles
         assert _second_notch(_touching([(20, 20)], r=d / 2, size=40)) <= TWO_NOTCHES
     assert _second_notch(_touching([(80, 110), (138, 110)])) > TWO_NOTCHES
+
+
+def test_one_click_takes_a_particle_much_smaller_than_its_group():
+    """Thirty touching disks: each is a small part of the group."""
+    centres = [(40 + 43 * i + (21 if j % 2 else 0), 40 + 38 * j) for j in range(5) for i in range(6)]
+    group = _touching(centres, r=22, size=330)
+    cert = measure_areas(_painted(group), [[centres[14][0], centres[14][1]]], 1.0)
+    m = cert["measurements"][0]
+    assert m["value_nm"] == pytest.approx(44, rel=0.08)
+    assert m["check"] and any("cut from a group" in w for w in cert["warnings"])
