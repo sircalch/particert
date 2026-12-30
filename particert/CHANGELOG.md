@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Several touching particles outlined as one are marked much more often: an
+  outline with two or more notches deeper than 6 % of its diameter is taken for
+  a group. Before, compact groups (three or four spheres) passed without a mark.
+
 ## 0.14.0 (2026-12-29)
 
 - One-click areas no longer refuse, or outline only a zone of, particles with

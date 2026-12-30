@@ -426,3 +426,40 @@ def test_the_second_attempt_finds_nothing_in_noise():
     for p in rng.integers(60, 340, (12, 2)):
         with pytest.raises(ValueError):
             measure_areas(img, [[int(p[0]), int(p[1])]], 1.0)
+
+
+def _touching(centres, r=30, size=220):
+    y, x = np.indices((size, size))
+    mask = np.zeros((size, size), bool)
+    for cx, cy in centres:
+        mask |= (x - cx) ** 2 + (y - cy) ** 2 <= r * r
+    return mask
+
+
+def test_four_touching_disks_measured_as_one_are_marked():
+    """Four disks in a square fill their convex hull as well as one rough particle."""
+    from particert.manual import CONCAVE, _solidity
+
+    group = _touching([(80, 80), (136, 80), (80, 136), (136, 136)])
+    arr = np.where(group, 180.0, 60.0) + np.random.default_rng(0).normal(0, 3, group.shape)
+    cert = measure_areas(arr, [[80, 80]], 1.0)
+    m = cert["measurements"][0]
+    assert m["value_nm"] > 90  # the whole group was outlined ...
+    assert _solidity(ndimage.binary_fill_holes(group)) >= CONCAVE
+    assert m["check"] and any("deep notches" in w for w in cert["warnings"])  # ... and it says so
+
+
+def test_second_notch_of_single_shapes():
+    from particert.manual import TWO_NOTCHES, _second_notch
+
+    y, x = np.indices((220, 220))
+    ellipse = ((x - 110) / 80) ** 2 + ((y - 110) / 35) ** 2 <= 1
+    square = (abs(x - 110) < 45) & (abs(y - 110) < 45)
+    triangle = (y > 60) & (y < 160) & (abs(x - 110) < (y - 60) * 0.58)
+    bean = ellipse & ((x - 110) ** 2 + (y - 60) ** 2 > 35 ** 2)  # one deep notch only
+    for shape in (ellipse, square, triangle, bean):
+        assert _second_notch(shape) <= TWO_NOTCHES
+        assert _second_notch(np.kron(shape, np.ones((3, 3), bool))) <= TWO_NOTCHES
+    for d in range(4, 14):  # small round particles
+        assert _second_notch(_touching([(20, 20)], r=d / 2, size=40)) <= TWO_NOTCHES
+    assert _second_notch(_touching([(80, 110), (138, 110)])) > TWO_NOTCHES

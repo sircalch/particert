@@ -1133,6 +1133,40 @@ def _solidity(mask) -> float:
     return float(size / ConvexHull(corners).volume)  # .volume is the area in 2-D
 
 
+# Depth of the second deepest notch of an outline, as a share of its diameter,
+# from which it is taken for several touching particles. A group of round
+# particles can fill its convex hull well (four in a square: 0.9) but always has
+# two notches or more; one irregular particle seldom has two this deep.
+TWO_NOTCHES = 0.06
+
+
+def _second_notch(mask) -> float:
+    """Depth of the second deepest notch over the equivalent diameter."""
+    from scipy import ndimage as ndi
+    from scipy.spatial import ConvexHull
+
+    b = max(1, math.ceil(max(mask.shape) / 250))  # large outlines on a reduced copy
+    if b > 1:
+        h, w = (math.ceil(n / b) * b for n in mask.shape)
+        full = np.zeros((h, w))
+        full[:mask.shape[0], :mask.shape[1]] = mask
+        mask = full.reshape(h // b, b, w // b, b).mean(axis=(1, 3)) > 0.5
+    size = 2 * math.sqrt(np.count_nonzero(mask) / math.pi)
+    if size < 8:  # too few pixels to have a shape
+        return 0.0
+    # Pixel steps are not notches.
+    m = ndi.gaussian_filter(np.pad(mask, 4).astype(float), max(0.7, 0.02 * size)) > 0.5
+    ys, xs = np.nonzero(m)
+    if ys.size < 20:
+        return 0.0
+    corners = np.concatenate([np.stack([xs + dx, ys + dy], axis=1) for dx in (-.5, .5) for dy in (-.5, .5)])
+    gy, gx = np.indices(m.shape)
+    # Distance inside the hull: to its nearest side.
+    depth = np.min([-(nx * gx + ny * gy + c) for nx, ny, c in ConvexHull(corners).equations], axis=0)
+    lab, k = ndi.label((depth > 0) & ~m)
+    return float(np.sort(ndi.maximum(depth, lab, range(1, k + 1)))[-2] / size) if k > 1 else 0.0
+
+
 def _holds(mask: np.ndarray, x: int, y: int, reach: int = 3) -> bool:
     """True if (x, y) lies in ``mask`` or within ``reach`` pixels of it."""
     return bool(mask[max(y - reach, 0):y + reach + 1, max(x - reach, 0):x + reach + 1].any())
@@ -1181,7 +1215,7 @@ def _measure_mask(main, lo, hi, off, a, noise, px, pixel_size_u, rays, point) ->
     edge = _contour(main, off)
     proj = np.array(edge, dtype=float) @ np.stack([np.cos(theta), np.sin(theta)])
     feret = proj.max(axis=0) - proj.min(axis=0) + 1.0
-    return {"check": _solidity(main) < CONCAVE, "point": point, "value_nm": ecd * px,
+    return {"check": _solidity(main) < CONCAVE or _second_notch(main) > TWO_NOTCHES, "point": point, "value_nm": ecd * px,
             "low_nm": ecd_lo * px, "high_nm": ecd_hi * px,
             "u_rep_nm": u_rep * px, "expanded_uncertainty_nm": 2 * u1, "area_nm2": area_px * px * px,
             "feret_max_nm": float(feret.max()) * px, "feret_min_nm": float(feret.min()) * px,

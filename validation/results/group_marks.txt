@@ -1,0 +1,24 @@
+Several touching particles outlined as one by a single classic click: are they marked?
+2026-12-30. Rule: second deepest notch of the outline > 6 % of its equivalent diameter -> mark.
+
+Chosen on 590 outlines without a mark, 527 right and 63 groups (EMPS, synthetic AFM, BBBC038, SEM, BAM): it marks 50 of the
+63 groups and 17 of the 527 right outlines. Narrowings between the parts (distance transform) and
+seams of background tone were tried first: 3 and 18-24 of the 63 groups.
+
+Checked with other clicks. EMPS, AFM and BBBC038: 40 images each not used above. SEM, BAM and nuclei:
+the same sets, so some images repeat; HRTEM Au/Ge: not used to choose the rule. Right: IoU with the annotation >= 0.7.
+
+set              measured   unmarked, right: before    now       groups without mark: before -> now
+BAM TiO2 SEM           32          7/10                6/7                  1 -> 0
+nuclei (BBBC039)      115         93/97               93/94                 0 -> 0
+HRTEM Au/Ge            40          9/9                 9/9                  0 -> 0
+SEM nanoparticles     104         60/76               60/76                 0 -> 0
+AFM bacteria           96         41/55               41/49                12 -> 6
+AFM geometric         167        167/167             167/167                0 -> 0
+BBBC038 cells         148        100/116              99/111                4 -> 1
+EMPS                  154         98/112              96/102                7 -> 0
+all                   856        575/642             571/615               24 -> 7
+
+Wrong outlines without a mark: 67 -> 44. Right outlines that are now marked: 4.
+What is left on SEM (16 of 76) is mostly small particles whose annotation is drawn about one pixel
+further out than the outline, and particles of which only one zone was outlined.
