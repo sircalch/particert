@@ -206,8 +206,8 @@ mask, not with annotations; nearly all nanocrystals are marked to be checked
 
 Limits: about 1 grain in 4 to 1 in 3 is wrong, so check the orange outlines;
 without Cellpose, a click on grainy background (HRTEM on carbon) can still return
-an object, marked to check (16 of 48 clicks; 1 of 72 on clean images,
-`validation/results/background.txt`); agglomerates with no visible boundary are not
+an object, marked to check (14 of 144 clicks on Pd/C, 0 of 80 on Au/Ge,
+`validation/results/grain_click.txt`; 1 of 72 on clean images); agglomerates with no visible boundary are not
 separated; a particle cut out of a clump is often wrong on cells and dense TiO2
 (`validation/results/isolate_click.txt`); an outline without a mark can still join
 two particles or take only a part of one, so look at every outline; a white

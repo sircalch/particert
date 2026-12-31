@@ -1347,7 +1347,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
 
     seg_level = max(0.5, edge_level)
     found, warnings = [], []
-    gm = stats = None
+    gm = stats = grain = None
     second = set()  # points outlined on the second attempt (chooser.first)
 
     def again(x, y, reason):
@@ -1548,6 +1548,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             # An outline of the second attempt is weaker evidence: it is removed.
             keep = background.noisy(stats) and (x, y) not in second
             doubtful, empty = empty and keep, empty and not keep
+            if not empty and background.noisy(stats):
+                grain = background.grain_size(a) if grain is None else grain
+                empty = background.is_grain(a, main, off, grain)
         if empty:
             warnings.append(f"point ({x}, {y}): what was outlined barely differs from its surroundings (noise or "
                             "background); left out. If it is a particle, outline it with points")

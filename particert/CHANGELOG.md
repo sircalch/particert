@@ -12,6 +12,14 @@
   of what a level takes looks like noise or texture. On 30 SEM images not used
   to set it, 3 % of the objects were right in images with the note and 74 % in
   the others.
+- One click on a noisy image no longer returns an outline that is only grain:
+  its contrast must be clear of what the same shape gives at random places, and
+  it must be more than a few grains wide, unless it is plainly unlike the pixels
+  around it. On 56 HRTEM images not used to set it, background clicks that
+  returned something fell from 70 to 14 of 224 (Au/Ge 0 of 80, Pd/C on carbon 14
+  of 144), wrong outlines from 97 to 45, and none of the 100 right ones was lost.
+  Dots 4 px wide in very strong noise are refused a little more often (17 of 36
+  synthetic ones, before 14).
 - **Fixed:** in the app, a file that cannot be used (wrong type, too many
   images) could cut the connection instead of showing the reason.
 

@@ -1,0 +1,46 @@
+Classic one-click areas on noisy images: outlines that are only grain (grain_click.py, 2026-12-31).
+"a -> b": without the rule -> with it. Right: IoU 0.7 or more. Rule: particert.background.is_grain.
+
+1. Images used to set the rule (first half of each set)
+HRTEM Pd/C (nNPipe): 30 images, 29 noisy
+  clicks on objects 120: right 32 -> 32, wrong 72 -> 38
+  clicks on background 120: returned 66 -> 7, without a mark 0 -> 0
+HRTEM Au/Ge (nNPipe): 9 images, 8 noisy
+  clicks on objects 36: right 30 -> 30, wrong 1 -> 0
+  clicks on background 36: returned 2 -> 0, without a mark 0 -> 0
+
+2. Second half. A first version of the rule, without the exception for objects plainly unlike their
+   surroundings, had been seen on it: background 44 -> 6 of 120 (Pd/C). That version also refused clear
+   synthetic dots (dots_click.py), so the exception was added and these images were measured again.
+HRTEM Pd/C (nNPipe): 30 images, 24 noisy
+  clicks on objects 120: right 29 -> 29, wrong 62 -> 31
+  clicks on background 120: returned 44 -> 8, without a mark 1 -> 1
+HRTEM Au/Ge (nNPipe): 9 images, 9 noisy
+  clicks on objects 32: right 28 -> 28, wrong 0 -> 0
+  clicks on background 36: returned 2 -> 0, without a mark 0 -> 0
+
+3. THE RESULT TO QUOTE: remaining images, measured once with the final rule
+   (IMAGES 30-48 of both Pd/C halves, 12-32 of the second Au/Ge half)
+HRTEM Pd/C (nNPipe): 36 images, 36 noisy
+  clicks on objects 144: right 36 -> 36, wrong 92 -> 43
+  clicks on background 144: returned 65 -> 14, without a mark 0 -> 0
+HRTEM Au/Ge (nNPipe): 20 images, 20 noisy
+  clicks on objects 76: right 64 -> 64, wrong 5 -> 2
+  clicks on background 80: returned 5 -> 0, without a mark 0 -> 0
+Together 14 of 224 background clicks (6.3 %): the aim of 5 % is met on Au/Ge, not on Pd/C (9.7 %).
+
+4. Other images, where the rule should change nothing right. It acts on noisy images only, so these
+   say little about it: just 2 of them are noisy.
+afm_bacteria: 32 images, 0 noisy
+  clicks on objects 121: right 60 -> 60, wrong 56 -> 56
+  clicks on background 128: returned 5 -> 5, without a mark 2 -> 2
+afm_geometric: 38 images, 0 noisy
+  clicks on objects 144: right 143 -> 143, wrong 1 -> 1
+  clicks on background 152: returned 1 -> 1, without a mark 0 -> 0
+emps: 40 images, 2 noisy
+  clicks on objects 120: right 87 -> 87, wrong 19 -> 19
+  clicks on background 156: returned 13 -> 10, without a mark 4 -> 4
+Gold nanorods and CsPbBr3 nanocrystals (real_rods_crystals.py): measured 105 of 107 and 111 of 132, as before.
+
+5. Synthetic dots 4 to 20 px wide (dots_click.py, 36 per case): the same as in dots_click.txt except
+d  4 px noise 30 click: refused 17/36 (before 14/36)

@@ -24,3 +24,5 @@ Clicks on background with the classic (non-Cellpose) one-click areas.
    HRTEM Au/Ge (nNPipe): particles 55, returned 40, right 38; background clicks 24, returned 2, unmarked 0
    HRTEM Pd/C (nNPipe): particles 96, returned 70, right 30; background clicks 24, returned 14, unmarked 0
    total background: {'clicks': 120, 'returned': 17, 'unmarked': 0}
+
+Later rule for noisy images (2026-12-31): see grain_click.txt.

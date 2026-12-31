@@ -87,6 +87,102 @@ def noisy(stats) -> bool:
     return stats[1] / stats[2] > NOISY
 
 
+def above_noise(a, mask, off, places=600) -> float:
+    """How far the contrast of ``mask`` (inside against the ring around it) is from
+    what the same shape gives at random places of the image, in robust standard
+    deviations. Grain in the support gives 0 to 4; a particle seen by eye, more."""
+    ys, xs = np.nonzero(mask)
+    r = math.sqrt(len(ys) / math.pi)
+    b = max(1, int(r / 6))  # averaged down, so that the radius is at least 6 px
+    grow = max(2, round(0.6 * r / b))
+    pad = (grow + 1) * b
+    y0, x0 = ys.min() + off[1] - pad, xs.min() + off[0] - pad
+    shape = np.zeros([(int(np.ptp(v)) + 1 + 2 * pad + b - 1) // b * b for v in (ys, xs)])
+    shape[ys - ys.min() + pad, xs - xs.min() + pad] = 1
+    h, w = shape.shape[0] // b, shape.shape[1] // b
+
+    def reduced(v):
+        return v[:v.shape[0] // b * b, :v.shape[1] // b * b].reshape(v.shape[0] // b, b, -1, b).mean(axis=(1, 3))
+
+    inside = reduced(shape) > 0.5
+    ring = ndi.binary_dilation(inside, iterations=grow) & ~ndi.binary_dilation(inside)
+    if not inside.any() or not ring.any():
+        return 0.0
+    small = reduced(a)
+    here_y, here_x = round(y0 / b), round(x0 / b)
+    if small.shape[0] < h or small.shape[1] < w:
+        return math.inf  # as large as the image: nothing to compare with
+    # Places where the shape and its ring do not touch the object itself.
+    ys, xs = np.indices((small.shape[0] - h + 1, small.shape[1] - w + 1))
+    free = (np.abs(ys - here_y) >= h - grow) | (np.abs(xs - here_x) >= w - grow)
+    ys, xs = ys[free], xs[free]
+    if len(ys) < places:
+        return math.inf
+
+    def contrast(y, x):
+        """Without the part that lies outside the image."""
+        cut = slice(max(-y, 0), small.shape[0] - y), slice(max(-x, 0), small.shape[1] - x)
+        view = small[max(y, 0):y + h, max(x, 0):x + w]
+        return view[inside[cut]].mean() - view[ring[cut]].mean()
+
+    here = contrast(here_y, here_x)
+    pick = np.random.default_rng(0).integers(len(ys), size=places)
+    other = np.array([contrast(y, x) for y, x in zip(ys[pick], xs[pick])])
+    usual = float(np.median(other))
+    return float(abs(here - usual) / (1.4826 * np.median(np.abs(other - usual)) + 1e-9))
+
+
+def grain_size(a) -> float:
+    """Width in pixels of the grain of the image: the diameter at which its
+    autocorrelation has fallen to a half (median of 25 windows of 64 px)."""
+    n = 64
+    if min(a.shape) < n:
+        return 0.0
+    yy, xx = np.indices((n, n)) - n // 2
+    radius = np.rint(np.hypot(yy, xx)).astype(int)
+    count = np.bincount(radius.ravel())
+    widths = []
+    for y in np.linspace(0, a.shape[0] - n, 5).astype(int):
+        for x in np.linspace(0, a.shape[1] - n, 5).astype(int):
+            w = a[y:y + n, x:x + n]
+            w = w - ndi.gaussian_filter(w, 8)
+            c = np.fft.fftshift(np.fft.ifft2(np.abs(np.fft.fft2(w)) ** 2).real)
+            c = np.bincount(radius.ravel(), c.ravel()) / count
+            if c[0] > 0:
+                k = int(np.argmax(c < 0.5 * c[0]))
+                widths.append(2 * (k - (0.5 * c[0] - c[k]) / (c[k - 1] - c[k])) if k else 2.0 * n)
+    return float(np.median(widths)) if widths else 0.0
+
+
+def above_surroundings(a, mask, off) -> float:
+    """Contrast of ``mask`` against the ring around it, in robust standard
+    deviations of the pixels of that ring. A speck of grain is made of the same
+    values as its ring; a small particle on a crowded image is not."""
+    pad = max(4, round(0.6 * math.sqrt(mask.sum() / math.pi))) + 2
+    mask = np.pad(mask, pad)
+    y0, x0 = off[1] - pad, off[0] - pad
+    view = a[max(y0, 0):y0 + mask.shape[0], max(x0, 0):x0 + mask.shape[1]]
+    mask = mask[max(-y0, 0):, max(-x0, 0):][:view.shape[0], :view.shape[1]]
+    ring = view[ndi.binary_dilation(mask, iterations=pad - 1) & ~ndi.binary_dilation(mask, iterations=2)]
+    if not mask.any() or not ring.size:
+        return 0.0
+    usual = float(np.median(ring))
+    return float(abs(np.median(view[mask]) - usual) / (1.4826 * np.median(np.abs(ring - usual)) + 1e-9))
+
+
+# On a noisy image an outline is grain, not an object, when its contrast is not
+# clear of the noise or it is only a few grains wide, unless it is plainly unlike
+# the pixels around it. Set on half of the nNPipe HRTEM images and on synthetic
+# dots, checked on the other half (validation/results/grain_click.txt).
+CLEAR, GRAINS, PLAIN = 4.5, 6.0, 4.0
+
+
+def is_grain(a, mask, off, grain) -> bool:
+    if above_surroundings(a, mask, off) >= PLAIN:
+        return False
+    return 2 * math.sqrt(mask.sum() / math.pi) < GRAINS * grain or above_noise(a, mask, off) < CLEAR
+
+
 def is_background(row) -> bool:
     global _model
     if _model is None:

@@ -174,6 +174,28 @@ def test_clicks_on_a_noisy_background_are_refused():
         measure_areas(img, [(150, 150), (150, 60)], 1.0)
 
 
+def test_grain_is_told_from_a_particle_on_a_noisy_image():
+    from particert import background, chooser
+
+    rng = np.random.default_rng(4)
+    yy, xx = np.mgrid[:400, :400]
+    img = ndimage.gaussian_filter(rng.normal(0, 1, (400, 400)), 2.0)
+    img = 100 + 20 * img / img.std()  # grain about 5 px wide
+    disk = (xx - 100) ** 2 + (yy - 100) ** 2 <= 25**2
+    small = (xx - 300) ** 2 + (yy - 100) ** 2 <= 5**2
+    img[disk] += 60  # 3 times the grain and wide: a faint particle
+    img[small] += 150  # few grains wide, but plainly brighter
+    grain = background.grain_size(img)
+    assert 3 < grain < 8
+    assert background.noisy(background.image_stats(img, chooser.gradient(img)))
+    assert not background.is_grain(img, disk, (0, 0), grain)
+    assert not background.is_grain(img, small, (0, 0), grain)
+    speck, n = ndimage.label(ndimage.gaussian_filter(img, 1.0)[250:] > 120)
+    size = np.bincount(speck.ravel())[1:]
+    for k in np.argsort(size)[-5:] + 1:  # the largest specks of grain
+        assert background.is_grain(img, speck == k, (0, 250), grain)
+
+
 def test_object_next_to_a_black_data_bar():
     img = np.full((240, 320), 95.0)
     img[60:140, 100:180] = 180.0
