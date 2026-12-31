@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 (2026-12-30)
 
 - One click on a group of touching particles now measures the clicked one when
   it can be told from the others, also when it is much smaller than the group:
   the group is divided in five ways and at several sizes, and a piece is used
   only if two ways agree. It is always marked to be checked; on public images 50
   of 69 such pieces were right, and 43 of 45 on SEM nanoparticles (annotation
-  shrunk 1.5 px, because it is drawn outside the visible edge). Otherwise the group stays
-  whole and marked. Clicking each particle still works as before.
+  shrunk 1.5 px, because it is drawn outside the visible edge). Otherwise the
+  group stays whole and marked. Clicking each particle still works as before.
 - Several touching particles outlined as one are marked much more often: an
   outline with two or more notches deeper than 6 % of its diameter is taken for
   a group. Before, compact groups (three or four spheres) passed without a mark.

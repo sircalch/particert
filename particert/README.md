@@ -168,8 +168,9 @@ Set the scale first with *Calibrar con la barra de escala*: trace the bar and
 type its value. Each clicked object is also given a shape (sphere, cube, rod
 with length and diameter, star, irregular...) and, if it has a hollow centre
 or a core, its inner diameter and wall. Shape names are a suggestion to check
-by eye, and clumps of touching particles are not separated: draw lines across
-single particles there.
+by eye. In a clump of touching particles the clicked one is cut out when it can
+be told from the others, always marked to be checked; if the whole clump is
+outlined, click each particle or draw lines across them.
 
 For areas, choose *Área* and click inside each object (particle, pore, grain,
 plate): it is outlined on its own and you get area, equivalent diameter and
@@ -207,7 +208,11 @@ Limits: about 1 grain in 4 to 1 in 3 is wrong, so check the orange outlines;
 without Cellpose, a click on grainy background (HRTEM on carbon) can still return
 an object, marked to check (16 of 48 clicks; 1 of 72 on clean images,
 `validation/results/background.txt`); agglomerates with no visible boundary are not
-separated; in a core-shell particle one click finds the core, not the outer
+separated; a particle cut out of a clump is often wrong on cells and dense TiO2
+(`validation/results/isolate_click.txt`); an outline without a mark can still join
+two particles or take only a part of one, so look at every outline; a white
+information strip across the image is recognised by one-click areas, not by lines,
+points or Cellpose; in a core-shell particle one click finds the core, not the outer
 shell (draw a line across the shell with *Ajustar los extremos al borde*
 unchecked); two clicks in one object of uneven grey can split it, with a warning.
 
@@ -712,7 +717,7 @@ particert.certificate_pdf("results")            # results/certificate.pdf: print
 A preprint is in preparation. Until then, please cite the software:
 
 > Monreal Hernández, A. (2026). *PartiCert: SEM/TEM nanoparticle sizing with an
-> automatic uncertainty budget* (v0.14.0) [Computer software]. Zenodo.
+> automatic uncertainty budget* (v0.15.0) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.25140351
 
 The DOI above always resolves to the latest version; version 0.1.0 specifically is
