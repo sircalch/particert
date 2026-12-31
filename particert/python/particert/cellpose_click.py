@@ -174,7 +174,7 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
     arr, px, name, sha, from_file = M._open(image, pixel_size_nm)
     if not points:
         raise ValueError("no points to measure")
-    raw = np.asarray(arr, dtype=np.float64)
+    strip, raw = M._without_strip(np.asarray(arr, dtype=np.float64))
     a = M._smooth(raw)
     d = np.abs(np.diff(raw, axis=1))
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
@@ -195,6 +195,10 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
         if not (0 <= y < lab.shape[0] and 0 <= x < lab.shape[1]):
             left_out.append({"point": [x, y], "reason": "point outside the image"})
+            continue
+        if strip and strip[0] <= y < strip[1]:
+            left_out.append({"point": [x, y], "reason": M.IN_STRIP})
+            warnings.append(f"point ({x}, {y}): {M.IN_STRIP}; left out")
             continue
         other = next((m for m in classic["measurements"] if m["point"] == [x, y] or _inside(m["outline"], x, y)), None)
         k = int(lab[y, x])
@@ -218,6 +222,10 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                 warnings.append(f"point ({x}, {y}): {M.CUT}; left out")
                 continue
             mask, off = refine(a, lab, k, edge_level)
+            if M._cut(mask, off, lab.shape, strip) and not M._cut(mask, off, lab.shape):
+                left_out.append({"point": [x, y], "reason": M.BY_STRIP})
+                warnings.append(f"point ({x}, {y}): {M.BY_STRIP}; left out")
+                continue
             looser, tighter = (refine(a, lab, k, edge_level + d)[0] for d in (-0.15, 0.15))
             m = M._measure_mask(mask, looser, tighter, off, a, noise, px, pixel_size_u, False, [x, y])
             if m["check"]:
@@ -235,7 +243,10 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
             m = dict(other, px=other["value_nm"] / px)
             disagreement.append(1.0)
         else:
-            if other is None:
+            if any(q["point"] == [x, y] and q["reason"] == M.BY_STRIP for q in classic["left_out"]):
+                left_out.append({"point": [x, y], "reason": M.BY_STRIP})
+                warnings.append(f"point ({x}, {y}): {M.BY_STRIP}; left out")
+            elif other is None:
                 left_out.append({"point": [x, y], "reason": "no particle found at this point"})
                 warnings.append(f"point ({x}, {y}): no particle found at this point; left out")
             continue

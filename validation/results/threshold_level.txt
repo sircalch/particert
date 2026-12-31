@@ -1,0 +1,93 @@
+Automatic threshold on SEM images with an information strip (particert.threshold)
+2026-12-30. threshold_level.py, first 30 even and 30 odd SEM images of zenodo 23770920.
+
+The strip and its letters are no longer objects, and objects that touch it are left out. The automatic level
+(Otsu) is now taken without the strip, whose white pulled it up:
+
+                                       even images            odd images
+                                    objects  found        objects  found       (annotated: 2331 and 3321)
+strip left in (0.15)                  1119     414          2091    1296
+strip out, level of the whole image   1056     394          1942    1210
+strip out, level without it (now)     6342     749          3743    1296
+
+Without the strip it finds more particles in 27 images and fewer in 11, but where the contrast is low it takes
+hundreds of specks of the support. A note now says so: speckle comes and goes when the image is smoothed a
+little (sigma 0.7), so the note appears when fewer than 86 % of the object pixels stay on their side of the
+level. The limit was set on the even images and checked once on the odd ones:
+
+                                       even images            odd images
+images with the note                   7 of 30                8 of 30
+  objects right                     51 of 5417             62 of 2072
+images without it, objects right   698 of 925            1234 of 1671
+
+On the odd images it marks 6 of the 7 where almost nothing is right, and also one with 5 of 12 right and one
+with 21 of 24 right. Even so, a threshold finds only about a third of the particles in these images: clicks
+are the better choice.
+
+Per image: number, annotated, objects and found for the three rows above, steady share.
+
+even
+0 28 13 0 12 0 462 0 0.71 noise
+2 470 300 32 294 28 147 86 0.95 
+4 22 9 1 8 1 17 16 0.98 
+6 30 10 1 9 1 23 16 0.99 
+8 17 6 0 5 0 14 13 0.99 
+10 35 1 0 0 0 26 22 0.95 
+12 123 74 50 70 47 70 47 1.00 
+14 38 6 0 5 0 349 0 0.60 noise
+16 17 12 1 10 0 8 0 0.54 noise
+18 113 33 4 32 4 59 26 0.97 
+20 43 29 9 26 8 34 21 0.98 
+22 6 2 0 1 0 1 0 0.97 
+24 50 38 37 35 35 35 35 0.98 
+26 56 2 0 1 0 22 16 0.99 
+28 7 10 4 9 4 6 6 1.00 
+30 37 1 0 0 0 547 12 0.49 noise
+32 198 31 17 30 17 3585 39 0.83 noise
+34 13 13 0 10 0 7 0 0.82 noise
+36 71 14 2 10 2 8 1 0.99 
+38 49 31 19 24 16 22 17 0.98 
+40 97 56 43 55 43 55 43 0.99 
+42 52 3 1 2 1 459 0 0.61 noise
+44 12 10 8 9 8 8 8 1.00 
+46 196 0 0 0 0 0 0 1.00 
+48 104 85 77 82 75 82 75 1.00 
+50 20 13 12 11 11 11 11 1.00 
+52 272 260 55 255 54 247 209 0.90 
+54 77 24 13 23 13 12 5 0.95 
+56 30 26 24 22 22 22 22 1.00 
+58 48 7 4 6 4 4 3 1.00 
+total 2331 1119 414 1056 394 6342 749
+
+odd
+1 54 25 0 23 0 330 32 0.54 noise
+3 42 18 9 12 6 12 5 0.84 noise
+5 337 296 287 285 277 282 280 0.95 
+7 6 2 0 1 0 15 5 0.96 
+9 66 28 26 27 26 190 0 0.55 noise
+11 66 1 0 0 0 1081 0 0.52 noise
+13 14 25 1 20 1 7 7 1.00 
+15 183 149 1 143 0 19 0 0.85 noise
+17 54 39 9 37 8 43 27 0.99 
+19 87 57 1 47 0 25 8 0.98 
+21 27 14 7 13 7 12 5 0.99 
+23 44 36 33 28 27 39 27 0.99 
+25 111 58 41 52 39 52 41 0.99 
+27 73 31 15 30 15 27 12 0.99 
+29 90 62 49 53 42 57 50 0.99 
+31 379 157 34 157 34 75 32 0.98 
+33 18 7 3 6 3 6 3 0.99 
+35 63 30 16 26 13 29 20 0.99 
+37 79 59 52 52 47 52 50 0.98 
+39 113 95 85 93 84 93 84 0.98 
+41 100 95 72 88 66 229 64 0.98 
+43 460 286 124 268 113 186 137 0.96 
+45 285 268 265 254 252 255 249 0.98 
+47 38 34 22 28 17 24 21 0.86 noise
+49 45 1 0 0 0 144 0 0.54 noise
+51 22 19 16 15 13 17 15 0.97 
+53 91 6 0 3 0 3 0 0.96 
+55 273 155 104 147 98 147 98 0.99 
+57 32 23 20 20 18 20 20 1.00 
+59 69 15 4 14 4 272 4 0.63 noise
+total 3321 2091 1296 1942 1210 3743 1296

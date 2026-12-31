@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The information strip inside an image is now a border for Cellpose clicks,
+  grains, lines and the threshold too, not only for classic one-click areas.
+  Lines that end on it are not in the mean; the threshold no longer counts the
+  strip, its letters or the objects it cuts off. On SEM images, objects cut off
+  by the strip were measured in 16 of 20 Cellpose clicks, now in 1, and in 117
+  of 161 lines, now in 27; whole objects came out right as often as before.
+- The automatic threshold is taken without the strip, and a note says when most
+  of what a level takes looks like noise or texture. On 30 SEM images not used
+  to set it, 3 % of the objects were right in images with the note and 74 % in
+  the others.
 - **Fixed:** in the app, a file that cannot be used (wrong type, too many
   images) could cut the connection instead of showing the reason.
 

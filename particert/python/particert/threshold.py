@@ -15,6 +15,10 @@ from . import manual as M
 
 STEP = 5.0  # grey levels: how much another user might set the level apart
 MAX_OBJECTS = 2000
+# Speckle comes and goes when the image is smoothed a little: below this share of
+# object pixels still on their side of the level, the objects are mostly noise.
+# Set on 30 SEM images, checked on 30 others (validation/results/threshold_level.txt).
+STEADY = 0.86
 
 
 def to_8bit(a: np.ndarray) -> np.ndarray:
@@ -47,11 +51,13 @@ def _split(mask):
     return lab > 0
 
 
-def _objects(g, level, bright, min_area, max_area, min_circ, exclude_edges, fill_holes, split):
+def _objects(g, level, bright, min_area, max_area, min_circ, exclude_edges, fill_holes, split, strip=None):
     """(label image, numbers of the kept objects, their mask)."""
     from scipy import ndimage as ndi
 
     mask = g > level if bright else g <= level
+    if strip:  # neither the strip nor its text is an object
+        mask[strip[0]:strip[1]] = False
     if fill_holes:
         mask = ndi.binary_fill_holes(mask)
     if split:
@@ -67,6 +73,8 @@ def _objects(g, level, bright, min_area, max_area, min_circ, exclude_edges, fill
             continue
         rows, cols = boxes[k - 1]
         if exclude_edges and (rows.start <= 0 or cols.start <= 0 or rows.stop >= g.shape[0] or cols.stop >= g.shape[1]):
+            continue
+        if exclude_edges and strip and M._cut(lab[rows, cols] == k, (cols.start, rows.start), g.shape, strip):
             continue
         if min_circ > 0:
             m = np.pad(lab[rows, cols] == k, 1)
@@ -96,17 +104,19 @@ def measure_threshold(image, pixel_size_nm=None, *, level=None, bright=None, min
     arr, px, name, sha, from_file = M._open(image, pixel_size_nm)
     raw = np.asarray(arr, dtype=np.float64)
     g = to_8bit(raw)
-    level = auto_level(g) if level is None else float(level)
+    strip = M._strip(raw)
+    seen = np.delete(g, np.s_[strip[0]:strip[1]], axis=0) if strip else g
+    level = auto_level(seen) if level is None else float(level)
     if bright is None:
-        bright = bool((g > level).mean() <= 0.5)
+        bright = bool((seen > level).mean() <= 0.5)
     args = (bright, max(int(min_area_px), 4), int(max_area_px or 0), float(min_circularity), exclude_edges,
-            fill_holes, watershed)
+            fill_holes, watershed, strip)
     lab, keep, mask = _objects(g, level, *args)
     if not keep:
         raise ValueError("no object at this threshold: move the level or lower the smallest area")
     if len(keep) > MAX_OBJECTS:
         raise ValueError(f"{len(keep)} objects: raise the smallest area (or check bright/dark)")
-    a = M._smooth(raw)
+    a = M._smooth(M._without_strip(raw)[1])
     d = np.abs(np.diff(raw, axis=1))
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
     boxes = ndi.find_objects(lab)
@@ -135,6 +145,12 @@ def measure_threshold(image, pixel_size_nm=None, *, level=None, bright=None, min
     u_level = (max(change) if change else here) * px / math.sqrt(3)
     if u_level > 0.05 * mean:
         warnings.append("the mean size changes a lot with the threshold level: check the outlines")
+    lo, hi = float(raw.min()), float(raw.max())
+    smooth = (a - lo) * (255.0 / (hi - lo))
+    objects = np.isin(lab, keep)
+    if ((smooth > level) == bright)[objects].mean() < STEADY:
+        warnings.append("most of what this level takes looks like noise or texture, not particles: move the level, raise "
+                        "the smallest area or measure by clicks")
     frac = float(mask.mean())
     if frac > 0.6:
         warnings.append(f"the objects cover {100 * frac:.0f} % of the image: check bright/dark")

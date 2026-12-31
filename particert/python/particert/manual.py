@@ -226,10 +226,16 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
 
     meas, warnings = [], []
-    not_found = far = 0
+    not_found = far = cut = 0
+    strip = _strip(raw) if snap else None
     for line in lines:
         line = tuple(float(v) for v in line)
         m, seg, length = _measure_one(a, line, edge_level, noise, across) if snap else (None, line, None)
+        # An end on the strip is the edge of the strip, not of the object; smoothing
+        # puts that edge up to 2 px before it.
+        if strip and any(strip[0] - 2.5 <= y <= strip[1] + 1.5 for y in ((line if m is None or m is FAR else seg)[k] for k in (1, 3))):
+            m = None
+            cut += 1
         if m is FAR:
             far += 1
         if m is None or m is FAR:
@@ -247,8 +253,10 @@ def measure_lines(image, lines, pixel_size_nm=None, *, across=True, snap=True, e
                      "high_nm": m["high"] * px, "u_rep_nm": u_px, "expanded_uncertainty_nm": 2 * u1,
                      "edges_found": snapped, "px": m["width"]})
 
-    if not_found - far:
-        warnings.append(f"{not_found - far} of {len(meas)} lines had no clear edge at both ends and are not in the mean")
+    if cut:
+        warnings.append(f"{cut} of {len(meas)} lines end on the information strip, which cuts the object off, and are not in the mean")
+    if not_found - far - cut:
+        warnings.append(f"{not_found - far - cut} of {len(meas)} lines had no clear edge at both ends and are not in the mean")
     if far:
         warnings.append(f"{far} of {len(meas)} lines: the edges found did not match the ends drawn (inner detail or a "
                         "neighbour) and are not in the mean; draw from edge to edge, or untick edge snapping to keep your ends")
@@ -697,6 +705,16 @@ def _strip(a):
     if outside.max() > 0.4 or white[y0:y1].mean() < 0.8 or dark[y0 + 4:y1 - 4].max() < 0.03:
         return None
     return y0 - 1, min(h, y1 + 1)  # with the blurred row of its edges
+
+
+def _without_strip(raw):
+    """(strip, image with it painted as background): its white would join the
+    objects beside it."""
+    strip = _strip(raw)
+    if strip:
+        raw = raw.copy()
+        raw[strip[0]:strip[1]] = np.median(np.delete(raw, np.s_[strip[0]:strip[1]], axis=0))
+    return strip, raw
 
 
 def _cut(mask, off, shape, strip=None):
@@ -1321,10 +1339,8 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     if not points:
         raise ValueError("no points to measure")
     raw = np.asarray(arr, dtype=np.float64)
-    strip, untouched = _strip(raw), raw
-    if strip:  # its white would join the objects beside it: painted as background
-        raw = raw.copy()
-        raw[strip[0]:strip[1]] = np.median(np.delete(raw, np.s_[strip[0]:strip[1]], axis=0))
+    untouched = raw
+    strip, raw = _without_strip(raw)
     a = _smooth(raw)
     d = np.abs(np.diff(raw, axis=1))
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0

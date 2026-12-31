@@ -57,6 +57,18 @@ def test_threshold_discs():
     assert not dark["threshold"]["bright_objects"] and len(dark["measurements"]) == 4
 
 
+def test_threshold_says_when_it_takes_noise():
+    from particert.threshold import measure_threshold
+
+    from scipy import ndimage as ndi
+
+    note = "looks like noise"
+    rng = np.random.default_rng(2)
+    noise = 100 + 20 * ndi.gaussian_filter(rng.normal(0, 1, (200, 200)), 2) / 0.14 + rng.normal(0, 25, (200, 200))
+    assert any(note in w for w in measure_threshold(noise, 1.0, min_area_px=10)["warnings"])
+    assert not any(note in w for w in measure_threshold(_discs(), 1.0)["warnings"])
+
+
 def test_threshold_watershed_separates_touching_discs():
     pytest.importorskip("skimage")
     from particert.threshold import measure_threshold

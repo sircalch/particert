@@ -112,7 +112,7 @@ def measure_grains(image, points, pixel_size_nm=None, *, pixel_size_u=M.DEFAULT_
     arr, px, name, sha, from_file = M._open(image, pixel_size_nm)
     if not points:
         raise ValueError("no points to measure")
-    raw = np.asarray(arr, dtype=np.float64)
+    strip, raw = M._without_strip(np.asarray(arr, dtype=np.float64))
     a = M._smooth(raw)
     d = np.abs(np.diff(raw, axis=1))
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
@@ -124,11 +124,15 @@ def measure_grains(image, points, pixel_size_nm=None, *, pixel_size_u=M.DEFAULT_
         if not (0 <= y < lab.shape[0] and 0 <= x < lab.shape[1]):
             left_out.append({"point": [x, y], "reason": "point outside the image"})
             continue
+        if strip and strip[0] <= y < strip[1]:
+            left_out.append({"point": [x, y], "reason": M.IN_STRIP})
+            warnings.append(f"point ({x}, {y}): {M.IN_STRIP}; left out")
+            continue
         found = _candidates(lab, cp, a, x, y)
         # the estimate closest to the others (a missing one agrees with nothing)
         agree = [sum(_iou(m, q) for j, q in enumerate(found) if j != i) for i, m in enumerate(found)]
         # an estimate that runs into the image edge gives way to one that does not
-        inner = [i for i, m in enumerate(found) if not (m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any())]
+        inner = [i for i, m in enumerate(found) if not M._cut(m, (0, 0), lab.shape, strip)]
         best = max(inner or range(len(found)), key=agree.__getitem__)
         full = found[best]
         same = next((i for i, m in enumerate(taken) if _iou(full, m) > 0.5), None)
@@ -139,6 +143,10 @@ def measure_grains(image, points, pixel_size_nm=None, *, pixel_size_u=M.DEFAULT_
         if rows.start <= 0 or cols.start <= 0 or rows.stop >= lab.shape[0] or cols.stop >= lab.shape[1]:
             left_out.append({"point": [x, y], "reason": M.CUT})
             warnings.append(f"point ({x}, {y}): {M.CUT}; left out")
+            continue
+        if M._cut(full, (0, 0), lab.shape, strip):
+            left_out.append({"point": [x, y], "reason": M.BY_STRIP})
+            warnings.append(f"point ({x}, {y}): {M.BY_STRIP}; left out")
             continue
         r0, c0 = rows.start - 1, cols.start - 1
         mask = full[r0:rows.stop + 1, c0:cols.stop + 1]

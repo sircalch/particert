@@ -536,6 +536,36 @@ def test_an_information_strip_inside_the_image_is_a_border():
     assert any("information strip" in w for w in cert["warnings"])
 
 
+def test_lines_ending_on_the_information_strip_are_left_out():
+    whole, cut = (78, 100, 122, 100), (200, 273, 200, 307)
+    cert = measure_lines(_with_strip(), [whole, cut], 1.0)
+    assert [m["used"] for m in cert["measurements"]] == [True, False]
+    assert any("end on the information strip" in w for w in cert["warnings"])
+    assert measure_lines(_with_strip(), [cut], 1.0, snap=False)["result"]["n"] == 1  # the user's own ends
+
+
+def test_the_other_area_tools_take_the_strip_as_a_border():
+    from particert.cellpose_click import measure_areas_cellpose
+    from particert.grains import measure_grains
+    from particert.threshold import measure_threshold
+
+    img = _with_strip()
+    yy, xx = np.mgrid[:400, :500]
+    lab = np.zeros(img.shape, dtype=np.int32)
+    for k, (x, y, r) in enumerate(((100, 100, 20), (200, 300, 25), (300, 270, 20), (400, 370, 14)), 1):
+        lab[(np.hypot(xx - x, yy - y) <= r) & ((yy < 303) | (yy > 346))] = k
+    points = [(100, 100), (200, 290), (300, 270), (250, 325)]
+    cert = measure_areas_cellpose(img, points, 1.0, label_image=lab)
+    assert [m["point"] for m in cert["measurements"]] == [[100, 100], [300, 270]]
+    assert ["strip" in q["reason"] for q in cert["left_out"]] == [True, True]
+    # Whole disks only, and no letters of the strip.
+    cert = measure_threshold(img, 1.0)
+    assert sorted(m["value_nm"] for m in cert["measurements"]) == pytest.approx([28, 40, 40], rel=0.05)
+    assert 50 < cert["threshold"]["level"] < 170
+    cert = measure_grains(img, points, 1.0, second=False)
+    assert [q["point"] for q in cert["left_out"] if "strip" in q["reason"]] == [[200, 290], [250, 325]]
+
+
 def test_a_bright_band_without_text_is_not_a_strip():
     from particert.manual import _strip
 

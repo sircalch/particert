@@ -1,0 +1,33 @@
+Cellpose clicks and lines next to an information strip that crosses the image (particert.manual._strip)
+2026-12-30. strip_tools.py, SEM images of zenodo 23770920, annotated objects within 60 px of the strip, up to
+four per image. "Before" ignores the strip (0.15); "now" takes it as a border.
+
+Cellpose clicks, the first 8 odd images with an object cut off by the strip (Cellpose is slow, so not all).
+Right: IoU >= 0.7 with the annotation shrunk 1.5 px; for objects cut off, with the part that is seen.
+
+                                       before    now
+cut off by the strip, 20 clicks
+  measured (they should not be)          16       1
+whole, 12 clicks
+  measured                               12      12
+  right                                  12      12
+
+Lines down the middle of the object, from 3 px over one end to 3 px over the other, with the ends snapped.
+Right: within 10 % of the annotation.
+
+                                    even images (60)    odd images (61)
+                                     before    now       before    now
+cut off by the strip, lines            73                  88
+  in the mean (they should not be)     48      10          69      17
+whole, lines                          142                 138
+  in the mean                         139     136         134     129
+  right                                83      83          84      84
+
+A first version left 17 of 35 lines at cut-off objects in the mean on 30 odd images: smoothing puts the edge
+of the strip up to 2 px before it. The margin was widened after looking at those, so the odd images are not an
+independent check for the lines. Those still measured end some pixels away from the strip, on a rim or an
+inner edge.
+
+Lines measured with "snap" off keep the ends the user drew. The points tool only gets coordinates, not the
+image, so nothing changes there. Grain mode uses the same border; it was only tested on a synthetic image.
+The threshold is in threshold_level.txt.

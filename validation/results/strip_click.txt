@@ -30,4 +30,4 @@ the strip, or their outline does.
 All clicks of sem_click.py, shrunk 1.5 px: odd 305 of 366 right before, 287 of 341 now; even 300 of 371
 before, 287 of 356 now. Fewer are measured because cut-off particles are left out.
 
-Lines, points and Cellpose clicks do not use the strip yet.
+Cellpose clicks and lines: strip_tools.txt; threshold: threshold_level.txt.

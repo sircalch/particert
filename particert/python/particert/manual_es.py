@@ -14,6 +14,8 @@ _TEXTS = {
     # Lines
     "{} of {} lines had no clear edge at both ends and are not in the mean":
         "{} de {} líneas no tienen un borde claro en los dos extremos y no entran en la media",
+    "{} of {} lines end on the information strip, which cuts the object off, and are not in the mean":
+        "{} de {} líneas terminan en la franja de información, que corta el objeto, y no entran en la media",
     "{} of {} lines: the edges found did not match the ends drawn (inner detail or a neighbour) and are not in the "
     "mean; draw from edge to edge, or untick edge snapping to keep your ends":
         "{} de {} líneas: los bordes encontrados no coinciden con los extremos que trazaste (detalle interno o una "
@@ -134,6 +136,10 @@ _TEXTS = {
     # Threshold
     "the mean size changes a lot with the threshold level: check the outlines":
         "el tamaño medio cambia mucho con el nivel del umbral: revisa los contornos",
+    "most of what this level takes looks like noise or texture, not particles: move the level, raise the smallest area "
+    "or measure by clicks":
+        "casi todo lo que toma este nivel parece ruido o textura, no partículas: mueve el nivel, sube el área mínima o "
+        "mide con clics",
     "the objects cover {} % of the image: check bright/dark":
         "los objetos cubren {} % de la imagen: revisa si son claros u oscuros",
     "the image has a single grey value: nothing to threshold": "la imagen tiene un solo tono de gris: no hay qué separar",

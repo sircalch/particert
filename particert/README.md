@@ -211,8 +211,10 @@ an object, marked to check (16 of 48 clicks; 1 of 72 on clean images,
 separated; a particle cut out of a clump is often wrong on cells and dense TiO2
 (`validation/results/isolate_click.txt`); an outline without a mark can still join
 two particles or take only a part of one, so look at every outline; a white
-information strip across the image is recognised by one-click areas, not by lines,
-points or Cellpose; in a core-shell particle one click finds the core, not the outer
+information strip across the image is taken as a border, but a particle it cuts
+off can still be measured (about 1 line in 6); an automatic threshold finds only
+about a third of the particles in SEM images like ours
+(`validation/results/threshold_level.txt`); in a core-shell particle one click finds the core, not the outer
 shell (draw a line across the shell with *Ajustar los extremos al borde*
 unchecked); two clicks in one object of uneven grey can split it, with a warning.
 
