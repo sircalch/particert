@@ -568,7 +568,13 @@ def _handler(app: App):
             try:
                 if u.path == "/api/upload":
                     name = (q.get("name") or ["image.tif"])[0]
-                    self._json(200, app.add_image(name, _Limited(self.rfile, n)))
+                    data = _Limited(self.rfile, n)
+                    try:
+                        added = app.add_image(name, data)
+                    finally:  # a rejected file is read to its end too, or the browser never sees the answer
+                        while data.read(1 << 20):
+                            pass
+                    self._json(200, added)
                     return
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if u.path == "/api/points":

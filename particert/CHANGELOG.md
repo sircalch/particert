@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed:** in the app, a file that cannot be used (wrong type, too many
+  images) could cut the connection instead of showing the reason.
+
 ## 0.15.0 (2026-12-30)
 
 - One click on a group of touching particles now measures the clicked one when

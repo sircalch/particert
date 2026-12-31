@@ -118,6 +118,13 @@ def test_bad_inputs_give_clear_errors(app, tmp_path):
     assert code == 400 and b"no images" in body
 
 
+def test_a_large_rejected_upload_gets_its_reason(app):
+    # Answered before the file was read, the connection was cut on Windows.
+    for _ in range(3):
+        code, body, _h = call(app, "/api/upload?name=notes.txt", data=bytes(20_000_000))
+        assert code == 400 and b"TIFF" in body
+
+
 def test_upload_name_is_sanitised(app, tmp_path):
     p = tmp_path / "a.tif"
     disks(p, seed=1)
