@@ -54,3 +54,16 @@ def test_a_gap_between_particles_is_marked():
     img[middle] += 90  # a real particle there, darker than its neighbours
     c = measure_areas_cellpose(img, [[150, 150]], 1.0, label_image=lab)
     assert not c["measurements"][0]["check"]
+
+
+def test_a_click_at_the_edge_of_the_outline_is_marked():
+    yy, xx = np.mgrid[:200, :200]
+    big, behind = np.hypot(xx - 90, yy - 100) <= 40, np.hypot(xx - 118, yy - 100) <= 25
+    img = np.full((200, 200), 40.0)
+    img[behind], img[big] = 150.0, 180.0
+    img = ndi.gaussian_filter(img, 1.0) + np.random.default_rng(1).normal(0, 2, img.shape)
+    lab = (big | behind).astype(np.int32)  # Cellpose joined the half hidden one
+    for point, marked in (([137, 100], True), ([92, 100], False)):
+        c = measure_areas_cellpose(img, [point], 1.0, label_image=lab)
+        assert c["measurements"][0]["check"] is marked
+        assert any("the click is at the edge" in w for w in c["warnings"]) is marked

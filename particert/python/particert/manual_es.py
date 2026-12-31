@@ -73,6 +73,10 @@ _TEXTS = {
     "with particles around it); check it":
         "objeto {}: puede ser el hueco entre otras partículas y no una partícula (es tan oscuro o tan claro como el "
         "fondo y tiene partículas alrededor); revísalo",
+    "object {}: the click is at the edge of this outline; if you meant a smaller particle beside or behind it, "
+    "outline that one with points; if not, click nearer the centre":
+        "objeto {}: el clic quedó en el borde de este contorno; si querías una partícula más pequeña, al lado o detrás, "
+        "delinéala con «Puntos»; si no, haz clic más cerca del centro",
     "point ({}, {}): only a part of a uniform region was taken; if it is one irregular particle (star, dendrite, "
     "amorphous), untick the Cellpose separation":
         "punto ({}, {}): solo se tomó una parte de una zona uniforme; si es una sola partícula irregular (estrella, "

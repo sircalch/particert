@@ -1,0 +1,33 @@
+Cellpose clicks on annotated particles of 80 px or more (cellpose_objects.py, 2026-12-31). Right: IoU 0.5 or more.
+"a -> b": without and with the mark for a click at the edge of the outline returned (particert.cellpose_click.near_edge).
+
+Why: cellpose_background.txt counted 32 wrong outlines of 120 on BAM TiO2, 23 of them without a mark. Of those 23, 17 were
+clicks on annotated pieces under 80 px (often 1 to 20 px), slivers at the rim of overlapping particles; the outline
+returned there was usually that of the whole particle. That study had no lower size limit. This one has.
+
+What the wrong outlines on TiO2 are (22 on the design images, looked at one by one): mostly a partly hidden particle that
+Cellpose joined to the one covering it. The grey values show no usable seam between the two. The click does tell:
+it lies near the edge of the joint outline. Limit: 0.35 of the depth of the deepest point, set on part 1.
+
+1. Images used to set the limit (positions 0-24 of each set)
+EMPS, SEM and TEM: 20 images, 91 clicks
+  right 87, of them without a mark 70 -> 69; wrong 2, without a mark 0 -> 0; nothing returned 2
+SEM nanoparticles (Zenodo): 24 images, 141 clicks
+  right 123, of them without a mark 104 -> 98; wrong 5, without a mark 1 -> 1; nothing returned 13
+BAM TiO2 SEM: 24 images, 144 clicks
+  right 120, of them without a mark 78 -> 76; wrong 22, without a mark 15 -> 6; nothing returned 2
+
+2. Images not used for it, measured once (EMPS 24-84, SEM 24-54, TiO2 24-40)
+EMPS, SEM and TEM: 57 images, 260 clicks
+  right 226, of them without a mark 190 -> 190; wrong 14, without a mark 2 -> 2; nothing returned 20
+SEM nanoparticles (Zenodo): 29 images, 172 clicks
+  right 136, of them without a mark 118 -> 110; wrong 15, without a mark 7 -> 6; nothing returned 21
+BAM TiO2 SEM: 16 images, 96 clicks
+  right 80, of them without a mark 49 -> 48; wrong 15, without a mark 5 -> 3; nothing returned 1
+
+Part 2 together: wrong without a mark 14 -> 11 of 44; right without a mark 357 -> 348 of 442; right among the unmarked
+96.2 -> 96.9 %. A small gain, less than on part 1 (16 -> 7 of 29).
+
+Limits: the simulated clicks fall in the inner half of the particle (at least half its depth). A careless click near the
+rim of a well outlined particle is marked too; clicking nearer its centre removes the mark. A hidden particle
+clicked far from the rim of the joint outline is still not noticed.

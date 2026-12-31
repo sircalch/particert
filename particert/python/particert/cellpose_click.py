@@ -193,6 +193,26 @@ def _inside(poly, x, y) -> bool:
     return hit
 
 
+#: A click this near the edge of the returned outline (share of the depth of its
+#: deepest point) may have been meant for a smaller particle beside or behind it.
+NEAR_EDGE = 0.35
+
+
+def near_edge(outline, x: int, y: int) -> bool:
+    """Is the clicked point near the edge of ``outline``, or outside it? Cellpose
+    joins a partly hidden particle to the one that covers it, and the click then
+    lies in a corner of the joint outline. (validation/results/cellpose_objects.txt)"""
+    from scipy import ndimage as ndi
+
+    p = np.asarray(outline, dtype=float)
+    x0, y0 = np.floor(p.min(axis=0)).astype(int) - 1
+    x1, y1 = np.ceil(p.max(axis=0)).astype(int) + 2
+    depth = ndi.distance_transform_edt(_raster(p - (x0, y0), (y1 - y0, x1 - x0)))
+    if depth.max() < 4:  # too small to tell
+        return False
+    return not (x0 <= x < x1 and y0 <= y < y1) or bool(depth[y - y0, x - x0] < NEAR_EDGE * depth.max())
+
+
 def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                            pixel_size_u=M.DEFAULT_PIXEL_U, edge_level=0.5, label_image=None) -> dict:
     """As :func:`particert.manual.measure_areas`, separating particles with
@@ -284,6 +304,10 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                 left_out.append({"point": [x, y], "reason": "no particle found at this point"})
                 warnings.append(f"point ({x}, {y}): no particle found at this point; left out")
             continue
+        if near_edge(m["outline"], x, y):
+            m["check"] = True
+            warnings.append(f"object {len(meas) + 1}: the click is at the edge of this outline; if you meant a smaller "
+                            "particle beside or behind it, outline that one with points; if not, click nearer the centre")
         meas.append(m)
     if not meas:
         raise ValueError("no object found under the points; click inside objects with a clear edge")

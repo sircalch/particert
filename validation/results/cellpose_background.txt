@@ -33,3 +33,6 @@ Letters and scale bars are not detected: do not click on them.
 
 is_gap was first meant to reject. On part 2 it would have removed 3 background answers and lost 2 of 225 right
 particles, so it only marks. That choice was made after seeing part 2, so the counts of the mark are not an independent test.
+
+Correction (2026-12-31): the clicks on objects had no lower size limit, and 17 of the 23 wrong TiO2 outlines without a mark
+were clicks on annotated slivers under 80 px. For right and wrong outlines use cellpose_objects.txt; the background counts stand.
