@@ -1,0 +1,35 @@
+Cellpose clicks on the background of SEM images (cellpose_background.py, 2026-12-31). Right: IoU 0.5 or more.
+"a -> b": without and with the mark for gaps between particles (particert.cellpose_click.is_gap).
+
+The "8/81" of manual_benchmark.txt (2026-12-23) was the EMPS bank only, before later filters.
+
+1. Images used to look for the mark (positions 0-24 of each set)
+EMPS, SEM and TEM: 24 images
+  clicks on objects 53: right 46, of them without a mark 39 -> 39; wrong 1, without a mark 1 -> 1
+  clicks on background 144: returned 11, without a mark 2 -> 1
+SEM nanoparticles (Zenodo): 24 images
+  clicks on objects 72: right 60, of them without a mark 47 -> 47; wrong 3, without a mark 0 -> 0
+  clicks on background 144: returned 1, without a mark 0 -> 0
+BAM TiO2 SEM: 24 images
+  clicks on objects 72: right 51, of them without a mark 36 -> 36; wrong 20, without a mark 13 -> 13
+  clicks on background 144: returned 2, without a mark 0 -> 0
+
+2. Images not used for it, measured once (EMPS 24-84, SEM 24-54, TiO2 24-40)
+EMPS, SEM and TEM: 60 images
+  clicks on objects 150: right 123, of them without a mark 100 -> 99; wrong 11, without a mark 2 -> 2
+  clicks on background 360: returned 11, without a mark 5 -> 4
+SEM nanoparticles (Zenodo): 30 images
+  clicks on objects 90: right 66, of them without a mark 54 -> 54; wrong 14, without a mark 4 -> 4
+  clicks on background 180: returned 1, without a mark 0 -> 0
+BAM TiO2 SEM: 16 images
+  clicks on objects 48: right 36, of them without a mark 18 -> 18; wrong 12, without a mark 10 -> 10
+  clicks on background 96: returned 5, without a mark 1 -> 1
+
+Background clicks that returned something: 14 of 432 and 17 of 636 (2.7 %), under the aim of 5 %.
+What they were (looked at one by one): part 1, a gap between spheres 6 (two images), letters or a scale bar 5, doubtful
+texture 3; part 2, a gap 1, letters or a scale bar 3, regions between the particles of one image 5, a region of support
+beside a clump 1, a speck 1, texture or shells of SEM and TiO2 images 6 (some may be particles nobody annotated).
+Letters and scale bars are not detected: do not click on them.
+
+is_gap was first meant to reject. On part 2 it would have removed 3 background answers and lost 2 of 225 right
+particles, so it only marks. That choice was made after seeing part 2, so the counts of the mark are not an independent test.

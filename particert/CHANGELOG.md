@@ -20,6 +20,9 @@
   of 144), wrong outlines from 97 to 45, and none of the 100 right ones was lost.
   Dots 4 px wide in very strong noise are refused a little more often (17 of 36
   synthetic ones, before 14).
+- Cellpose clicks: a region that may be the gap between touching particles is
+  marked to be checked, with a note. On 178 SEM and TEM images 31 of 1068 clicks
+  on the background returned something, now 6 of them without a mark (before 8).
 - **Fixed:** in the app, a file that cannot be used (wrong type, too many
   images) could cut the connection instead of showing the reason.
 

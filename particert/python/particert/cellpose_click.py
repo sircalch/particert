@@ -149,6 +149,34 @@ def contrast(a: np.ndarray, mask: np.ndarray) -> float:
 MIN_CONTRAST = 0.3
 
 
+#: A gap: share of its surroundings that are other objects, at least; and its
+#: grey value as a share of the way from the ground to the particles, at most.
+SURROUNDED, GROUND_LIKE = 0.75, 0.45
+
+
+def is_gap(a: np.ndarray, lab: np.ndarray, k: int, usual: float, ground: float, body: float) -> bool:
+    """Is Cellpose object ``k`` the gap between touching particles? Then other
+    objects surround it, it stands below them by most of the usual contrast of
+    a particle (``usual``), and its grey value is nearer to the unlabelled
+    ``ground`` than to the particles (``body``). Looks at the whole Cellpose region:
+    its refined outline is smaller. (validation/results/cellpose_background.txt)"""
+    from scipy import ndimage as ndi
+
+    if not usual or body == ground:
+        return False
+    rows, cols = ndi.find_objects((lab == k).astype(np.uint8))[0]
+    win = (slice(max(rows.start - 8, 0), rows.stop + 8), slice(max(cols.start - 8, 0), cols.stop + 8))
+    sub, near = a[win], lab[win]
+    own = near == k
+    ring = ndi.binary_dilation(own, iterations=6) & ~own
+    others = ring & (near > 0)
+    if others.sum() < SURROUNDED * max(ring.sum(), 1):
+        return False
+    grey = float(np.median(sub[own]))
+    return ((grey - float(np.median(sub[others]))) / usual < -0.7
+            and (grey - ground) / (body - ground) < GROUND_LIKE)
+
+
 def _raster(outline, shape) -> np.ndarray:
     from PIL import Image, ImageDraw
 
@@ -191,6 +219,8 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
     # What a particle looks like in this image: brighter or darker, and by how much.
     some = [k for k, b in enumerate(boxes, 1) if b is not None][:40]
     usual = float(np.median([contrast(a, lab == k) for k in some])) if some else 0.0
+    body = float(np.median(ndi.median(a, lab, some))) if some else 0.0
+    ground = float(np.median(a[lab == 0])) if (lab == 0).any() else body
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
         if not (0 <= y < lab.shape[0] and 0 <= x < lab.shape[1]):
@@ -230,6 +260,10 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
             m = M._measure_mask(mask, looser, tighter, off, a, noise, px, pixel_size_u, False, [x, y])
             if m["check"]:
                 warnings.append(f"object {len(meas) + 1}: {M.NOTCHES}")
+            if is_gap(a, lab, k, usual, ground, body):  # marked, not left out: 2 of 11 were real particles
+                m["check"] = True
+                warnings.append(f"object {len(meas) + 1}: it may be the gap between other particles, not a particle "
+                                "(as dark or as light as the background, with particles around it); check it")
             seen[k] = len(meas) + 1
             n_cp += 1
             disagreement.append(min(abs(other["value_nm"] / m["value_nm"] - 1), 1.0) if other else 1.0)

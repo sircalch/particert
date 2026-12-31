@@ -69,6 +69,10 @@ _TEXTS = {
     "Outline it with points if it is one":
         "punto ({}, {}): parece fondo (un hueco o una mancha tenue), no una partícula como las otras; no se midió. Si "
         "lo es, delinéala con «Puntos»",
+    "object {}: it may be the gap between other particles, not a particle (as dark or as light as the background, "
+    "with particles around it); check it":
+        "objeto {}: puede ser el hueco entre otras partículas y no una partícula (es tan oscuro o tan claro como el "
+        "fondo y tiene partículas alrededor); revísalo",
     "point ({}, {}): only a part of a uniform region was taken; if it is one irregular particle (star, dendrite, "
     "amorphous), untick the Cellpose separation":
         "punto ({}, {}): solo se tomó una parte de una zona uniforme; si es una sola partícula irregular (estrella, "

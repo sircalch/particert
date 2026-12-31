@@ -36,3 +36,21 @@ def test_agreement_gives_a_small_uncertainty_and_empty_points_fall_back(tmp_path
     assert term["u_nm"] == pytest.approx(0.065 * cert["result"]["mean_nm"], rel=0.15)
     none = np.zeros_like(lab)
     assert measure_areas_cellpose(path, [[270, 120]], 1.0, label_image=none)["result"]["mean_nm"] == pytest.approx(60, rel=0.03)
+
+
+def test_a_gap_between_particles_is_marked():
+    yy, xx = np.mgrid[:300, :300]
+    img, lab = np.full((300, 300), 40.0), np.zeros((300, 300), dtype=np.int32)
+    for k in range(6):  # a ring of six touching spheres
+        t = np.pi / 3 * k
+        disk = np.hypot(xx - 150 - 60 * np.cos(t), yy - 150 - 60 * np.sin(t)) <= 30
+        img[disk], lab[disk] = 180.0, k + 1
+    img = ndi.gaussian_filter(img, 1.0) + np.random.default_rng(1).normal(0, 2, img.shape)
+    middle = (np.hypot(xx - 150, yy - 150) <= 34) & (lab == 0)
+    lab[middle] = 7  # Cellpose sometimes labels the gap
+    c = measure_areas_cellpose(img, [[150, 150], [210, 150]], 1.0, label_image=lab)
+    assert [m["check"] for m in c["measurements"]] == [True, False]
+    assert any("object 1: it may be the gap" in w for w in c["warnings"])
+    img[middle] += 90  # a real particle there, darker than its neighbours
+    c = measure_areas_cellpose(img, [[150, 150]], 1.0, label_image=lab)
+    assert not c["measurements"][0]["check"]
