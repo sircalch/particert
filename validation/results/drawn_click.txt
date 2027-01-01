@@ -1,0 +1,43 @@
+Clicks on things drawn on the image: scale bars, letters, label boxes (particert.drawn)
+2026-12-31. drawn_click.py, published micrographs of EMPS; drawn_marks.txt has the boxes drawn by eye.
+
+One click on a letter or a scale bar used to be measured as if it were a particle, often without a mark. A
+mark drawn on the image has one flat tone at the white or black end of the range and a shape no particle
+has: a straight horizontal bar, letters on a common line, or a box with text. These are now left out, with a
+note. A lone shape that only looks like a letter (a panel letter) is measured and marked to be checked.
+
+                                  images 0-74 (64 with marks)     images 75-124 (44 with marks)
+                                  set on the even ones            not used
+                                  rule off    rule on             rule off    rule on
+letters, clicks                        288                             222
+  measured                          214          85                 157          48
+  without a mark                     44           8                  42           6
+scale bars, clicks                     100                              76
+  measured                           88           2                  66           4
+  without a mark                     74           2                  47           0
+label boxes, clicks                     12                               8
+  measured                           10           0                   0           0
+particles, clicks                      280                             190
+  measured                          199         199                 142         142
+  right (IoU >= 0.7)                174         174                 127         127
+
+Real particles taken for a drawn mark. Two new clicks in up to 12 annotated particles per image, rule alone:
+
+                                clicks    left out    marked
+published micrographs (465)       7100       2 (1)         0
+SEM nanoparticles (153)           3486       0            16
+BAM TiO2 SEM (40)                  960       0             0
+HRTEM Au/Ge and Pd/C (189)        3998       0             0
+nuclei, fluorescence (200)        4710       0             0
+(1) both clicks fell on a real letter printed over the annotated particle.
+Gold nanorods (107 clicks) and CsPbBr3 nanocrystals (36): none.
+
+How it was set: on the even images 0-74. Earlier clicks (another seed) on all the images of these sets
+showed two saturated particles taken for letters in odd SEM images, and the limit was tightened for them, so
+the SEM row is not fully independent; images 75-124 were marked and measured only once, at the end.
+
+What is still measured: grey letters that do not reach white or black, very small or blurred ones, panel
+letters standing alone (marked), bars that are not level, and anything in an image that is already black and
+white, where the rule is off. Saturated particles touching each other can get the mark without need (the 16).
+Cellpose clicks use the same rule; only checked there with a synthetic image. Lines and the threshold do not
+use it. Cost: 5 to 14 ms per click.

@@ -214,7 +214,9 @@ separated; a particle cut out of a clump is often wrong on cells and dense TiO2
 (`validation/results/isolate_click.txt`); an outline without a mark can still join
 two particles or take only a part of one, so look at every outline; a white
 information strip across the image is taken as a border, but a particle it cuts
-off can still be measured (about 1 line in 6); an automatic threshold finds only
+off can still be measured (about 1 line in 6); scale bars and letters drawn on the
+image are left out, but grey, blurred or lone letters can still be measured
+(1 click in 6, nearly always marked, `validation/results/drawn_click.txt`); an automatic threshold finds only
 about a third of the particles in SEM images like ours
 (`validation/results/threshold_level.txt`); in a core-shell particle one click finds the core, not the outer
 shell (draw a line across the shell with *Ajustar los extremos al borde*

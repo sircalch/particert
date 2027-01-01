@@ -57,6 +57,12 @@ _TEXTS = {
     "the object is cut by the image border": "la imagen corta el objeto",
     "the object is cut off by the information strip": "la franja de información corta el objeto",
     "the point is on the information strip": "el punto está sobre la franja de información",
+    "the point is on something drawn on the image (scale bar, letters or a label), not on a particle; if it is one, "
+    "outline it with points":
+        "está sobre algo escrito en la imagen (barra de escala, letras o una etiqueta), no sobre una partícula; si lo "
+        "es, delinéala con «Puntos»",
+    "object {}: it looks like a letter or a bar drawn on the image; check that it is a particle":
+        "objeto {}: parece una letra o una barra dibujada en la imagen; revisa que sea una partícula",
     "no particle found at this point": "no hay una partícula ahí",
     "the outline runs to the image border (object cut off, or no closed edge at this point)":
         "el contorno llega a la orilla de la imagen (objeto cortado, o sin borde cerrado ahí)",

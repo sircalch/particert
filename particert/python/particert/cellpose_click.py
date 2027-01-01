@@ -315,6 +315,11 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
             left_out.append({"point": [x, y], "reason": M.IN_STRIP})
             warnings.append(f"point ({x}, {y}): {M.IN_STRIP}; left out")
             continue
+        mark = M._drawn(raw, x, y)
+        if mark and mark != "maybe":
+            left_out.append({"point": [x, y], "reason": M.DRAWN})
+            warnings.append(f"point ({x}, {y}): {M.DRAWN}; left out")
+            continue
         other = next((m for m in classic["measurements"] if m["point"] == [x, y] or _inside(m["outline"], x, y)), None)
         k = int(lab[y, x])
         if k and other is not None:
@@ -385,6 +390,10 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
             m["check"] = True
             warnings.append(f"object {len(meas) + 1}: the click is at the edge of this outline; if you meant a smaller "
                             "particle beside or behind it, outline that one with points; if not, click nearer the centre")
+        if mark:
+            m["check"] = True
+            if not any(w == f"object {len(meas) + 1}: {M.MAYBE}" for w in warnings):
+                warnings.append(f"object {len(meas) + 1}: {M.MAYBE}")
         meas.append(m)
     if not meas:
         raise ValueError("no object found under the points; click inside objects with a clear edge")

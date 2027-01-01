@@ -22,6 +22,9 @@ import os
 
 import numpy as np
 
+from .drawn import DRAWN, MAYBE
+from .drawn import kind as _drawn
+
 STEP = 0.25  # profile sampling step, px
 DEFAULT_PIXEL_U = 0.02  # relative standard uncertainty of the pixel size
 MIN_CERTIFIED = 30
@@ -1348,6 +1351,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
     seg_level = max(0.5, edge_level)
     found, warnings = [], []
     gm = stats = grain = image_tone = None
+    lone = set()  # points that may be on a letter (drawn.kind)
     second = set()  # points outlined on the second attempt (chooser.first)
 
     def again(x, y, reason):
@@ -1367,6 +1371,12 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         rays = shape == "round"
         if strip and strip[0] <= y < strip[1]:
             found.append((x, y, rays, IN_STRIP))
+            continue
+        mark = _drawn(raw, x, y)
+        if mark == "maybe":
+            lone.add((x, y))
+        elif mark:
+            found.append((x, y, rays, DRAWN))
             continue
         # A click inside a region already grown is the same region: reuse it.
         same = None if rays else next(
@@ -1606,6 +1616,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             m["check"] = True
             warnings.append(f"object {number}: faint against its surroundings; check that it is a particle and "
                             "not noise")
+        if (x, y) in lone:
+            m["check"] = True
+            warnings.append(f"object {number}: {MAYBE}")
         meas.append(m)
         if number - 1 in grown and not chosen:  # the shape is named on the half-height outline
             meas[-1]["shape"] = _describe(regs[0], _contour(regs[0], off), a[off[1]:off[1] + regs[0].shape[0],

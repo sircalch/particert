@@ -25,6 +25,12 @@
   tone, or the whole support. With new clicks on those 56 images, background
   clicks that returned something fell from 54 to 28 of 672 (Pd/C 25 of 432, Au/Ge
   3 of 240); no right outline was lost.
+- One click on a scale bar, a letter or a label drawn on the image is no longer
+  measured as a particle; a lone shape that looks like a letter is marked to be
+  checked. On 44 published micrographs not used to set it, clicks on such marks
+  that were measured fell from 223 to 52 of 306, and without a mark from 89 to 6;
+  the same 127 particles were right. In 20254 clicks inside annotated particles
+  none was refused, except two that fell on a letter printed over the particle.
 - Cellpose clicks: a region that may be the gap between touching particles is
   marked to be checked, with a note. On 178 SEM and TEM images 31 of 1068 clicks
   on the background returned something, now 6 of them without a mark (before 8).

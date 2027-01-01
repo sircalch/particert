@@ -623,3 +623,55 @@ def test_a_bright_band_without_text_is_not_a_strip():
     img[:, 60::80] = 255  # a grid of fibres, the horizontal one slightly tilted
     img[303:305, :200] = 255
     assert _strip(img) is None
+
+
+def _with_marks():
+    """Two disks, a horizontal rod, a scale bar with three letters, and a label box."""
+    from scipy import ndimage as ndi
+
+    yy, xx = np.mgrid[:300, :400]
+    img = np.full(xx.shape, 70.0)
+    img[np.hypot(xx - 100, yy - 100) <= 20] = 170
+    img[np.hypot(xx - 220, yy - 90) <= 25] = 170
+    img[(np.abs(yy - 180) <= 6) & (np.abs(xx - 120) <= 40)] = 170
+    img = ndi.gaussian_filter(img, 1.0) + np.random.default_rng(6).normal(0, 3, img.shape)
+    img[270:276, 290:370] = 255  # the bar
+    for x in (300, 320, 340):  # E F E
+        img[245:263, x:x + 3] = 255
+        for y in (245, 252, 260) if x != 320 else (245, 252):
+            img[y:y + 3, x:x + 11] = 255
+    img[10:40, 10:40] = 255  # the box, with an H
+    img[16:34, 18:21] = img[16:34, 29:32] = img[24:27, 18:32] = 0
+    return img
+
+
+def test_bars_letters_and_labels_are_not_particles():
+    from particert.drawn import DRAWN, kind
+
+    img = _with_marks()
+    marks = [(330, 272), (301, 255), (321, 250), (345, 246), (19, 30), (12, 12)]
+    assert [kind(img, *p) for p in marks] == ["bar", "text", "text", "text", "text", "box"]
+    disks = [(100, 100), (220, 90), (120, 180)]
+    assert [kind(img, *p) for p in disks] == [None] * 3
+    cert = measure_areas(img, disks + marks, 1.0)
+    assert [m["point"] for m in cert["measurements"]] == [list(p) for p in disks]
+    assert [(q["point"], q["reason"]) for q in cert["left_out"]] == [(list(p), DRAWN) for p in marks]
+
+
+def test_a_black_and_white_image_has_no_marks():
+    from particert.drawn import kind
+
+    assert kind(np.where(_with_marks() > 120, 255.0, 0.0), 120, 180) is None
+
+
+def test_cellpose_clicks_leave_out_the_marks():
+    from scipy import ndimage as ndi
+
+    from particert.cellpose_click import measure_areas_cellpose
+    from particert.drawn import DRAWN
+
+    img = _with_marks()
+    lab = ndi.label(ndi.gaussian_filter(img, 1) > 120)[0]
+    cert = measure_areas_cellpose(img, [(100, 100), (330, 272), (301, 255)], 1.0, label_image=lab)
+    assert [m["point"] for m in cert["measurements"]] == [[100, 100]]
+    assert [q["reason"] for q in cert["left_out"]] == [DRAWN, DRAWN]
