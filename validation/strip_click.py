@@ -18,6 +18,7 @@ from skimage import measure
 
 import manual_benchmark as MB
 import particert.cellpose_click as C
+from particert.once import forget
 import particert.manual as M
 from particert.report import load_gray
 
@@ -50,6 +51,7 @@ def run(half, part, parts):
             row = {"image": k, "strip": True, "cut": q.bbox[2] >= y0 - 1 and q.bbox[0] <= y1 + 1}
             for name, use in (("before", lambda _: None), ("now", find)):
                 M._strip = use
+                forget()  # what was kept was measured with the other one
                 t = time.time()
                 try:
                     m = M.measure_areas(a, [[x, y]], 1.0)["measurements"][0]

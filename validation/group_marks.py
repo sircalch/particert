@@ -21,6 +21,7 @@ from skimage import measure
 import manual_benchmark as MB
 import manual_coverage as MC
 import particert.cellpose_click as C
+from particert.once import forget
 import particert.manual as M
 from particert.report import load_gray
 
@@ -59,6 +60,7 @@ def main():
             marks = []
             for limit in (float("inf"), KEEP):
                 M.TWO_NOTCHES = limit
+                forget()  # what was kept was measured with the other one
                 try:
                     q = M.measure_areas(arr, [point], 1.0)["measurements"][0]
                 except ValueError:

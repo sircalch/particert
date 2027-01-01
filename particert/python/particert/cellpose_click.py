@@ -15,6 +15,7 @@ import threading
 import numpy as np
 
 from . import manual as M
+from .masks import fill, grow, shrink
 
 MODEL = "cyto3"
 MAX_SIDE = 1200  # larger images are averaged down before Cellpose, for speed
@@ -53,14 +54,21 @@ def _run(a: np.ndarray) -> np.ndarray:
     return out
 
 
-def refine(a: np.ndarray, lab: np.ndarray, k: int, level: float = 0.5, passes: int = 3):
+def _box(lab, k):
+    """Rows and columns of object ``k``."""
+    own = lab == k
+    return tuple(slice(int(at[0]), int(at[-1]) + 1) for at in (np.flatnonzero(own.any(axis=i)) for i in (1, 0)))
+
+
+def refine(a: np.ndarray, lab: np.ndarray, k: int, level: float = 0.5, passes: int = 3, box=None):
     """Put the boundary of Cellpose object ``k`` where the grey value crosses
     ``level`` between the object and the background around it, pixel by pixel
     (Cellpose outlines run 1-3 px wide of the edge). Boundaries shared with
-    other objects stay Cellpose's. Returns (mask, (x0, y0)) of the crop."""
+    other objects stay Cellpose's. Returns (mask, (x0, y0)) of the crop.
+    ``box``: rows and columns of the object, if known."""
     from scipy import ndimage as ndi
 
-    rows, cols = ndi.find_objects((lab == k).astype(np.uint8))[0]
+    rows, cols = box or _box(lab, k)
     area = int((lab[rows, cols] == k).sum())
     r = math.sqrt(area / math.pi)
     band = int(min(max(round(0.25 * r), 3), 10))
@@ -68,16 +76,16 @@ def refine(a: np.ndarray, lab: np.ndarray, k: int, level: float = 0.5, passes: i
     win = (slice(r0, rows.stop + band + 4), slice(c0, cols.stop + band + 4))
     sub, own, near = a[win], lab[win] == k, lab[win]
     other = (near > 0) & ~own
-    core = ndi.binary_erosion(own, iterations=max(1, min(band, int(r / 2))))
-    outer = ndi.binary_dilation(own, iterations=band)
-    ring = ndi.binary_dilation(own, iterations=band + 3) & ~ndi.binary_dilation(own, iterations=2) & (near == 0)
+    core = shrink(own, max(1, min(band, int(r / 2))))
+    outer = grow(own, band)
+    ring = grow(own, band + 3) & ~grow(own, 2) & (near == 0)
     rim = own & ~core
     if ring.sum() < 8 or rim.sum() < 4:
-        return ndi.binary_fill_holes(own), (c0, r0)
+        return fill(own), (c0, r0)
     bg = float(np.median(sub[ring]))
     top = float(np.percentile(sub[rim], 70 if np.median(sub[rim]) >= bg else 30))
     if abs(top - bg) < 1e-6:
-        return ndi.binary_fill_holes(own), (c0, r0)
+        return fill(own), (c0, r0)
     beyond = (sub - (bg + level * (top - bg))) * np.sign(top - bg) > 0
     new = core | (outer & ~other & beyond)
     comp, n = ndi.label(new)
@@ -85,7 +93,7 @@ def refine(a: np.ndarray, lab: np.ndarray, k: int, level: float = 0.5, passes: i
         sizes = np.bincount(comp[core], minlength=n + 1) if core.any() else np.bincount(comp.ravel())
         sizes[0] = 0
         new = comp == int(sizes.argmax())
-    new = ndi.binary_fill_holes(new)
+    new = fill(new)
     # A much too wide outline needs another pass from the tighter one.
     if passes > 1 and 16 <= new.sum() < 0.9 * area:
         lab2 = lab[win].copy()
@@ -94,7 +102,7 @@ def refine(a: np.ndarray, lab: np.ndarray, k: int, level: float = 0.5, passes: i
         m2, (x0, y0) = refine(sub, lab2, k, level, passes - 1)
         return m2, (x0 + c0, y0 + r0)
     if not 0.4 * area <= new.sum() <= 1.6 * area:  # no clear edge: keep Cellpose's
-        new = ndi.binary_fill_holes(own)
+        new = fill(own)
     return new, (c0, r0)
 
 
@@ -105,26 +113,25 @@ def cut_of_body(a: np.ndarray, part: np.ndarray, whole: np.ndarray, noise: float
     particles are cut this way; touching particles show a seam or a neck.
     "notched" if there is no seam but a notch: one click cannot tell an
     irregular particle from two touching ones. None otherwise."""
-    from scipy import ndimage as ndi
     from scipy.spatial import ConvexHull
 
     if whole.sum() < 1.25 * part.sum() or (part & whole).sum() < 0.8 * part.sum():
         return None
-    edge_whole = whole & ~ndi.binary_erosion(whole)
-    cut = part & ~ndi.binary_erosion(part) & ndi.binary_erosion(whole, iterations=2)
+    edge_whole = whole & ~shrink(whole)
+    cut = part & ~shrink(part) & shrink(whole, 2)
     if cut.sum() < 4:
         return None
-    core = ndi.binary_erosion(part, iterations=3)
+    core = shrink(part, 3)
     if core.sum() < 10:
         return None
     inside = float(np.median(a[core]))
-    ring = ndi.binary_dilation(whole, iterations=6) & ~ndi.binary_dilation(whole, iterations=2)
+    ring = grow(whole, 6) & ~grow(whole, 2)
     contrast = abs(inside - float(np.median(a[ring]))) if ring.any() else 0.0
     if np.percentile(np.abs(a[cut] - inside), 75) > 0.15 * contrast + 2 * noise:
         return None  # a seam: they are different particles
     ys, xs = np.nonzero(edge_whole)
     hull = ConvexHull(np.column_stack([xs, ys]))
-    ends = edge_whole & ndi.binary_dilation(cut, iterations=4)
+    ends = edge_whole & grow(cut, 4)
     ey, ex = np.nonzero(ends)
     if not len(ex):
         return "single"
@@ -133,14 +140,14 @@ def cut_of_body(a: np.ndarray, part: np.ndarray, whole: np.ndarray, noise: float
     return "single" if depth.max() < 0.07 * 2 * math.sqrt(part.sum() / math.pi) else "notched"
 
 
-def contrast(a: np.ndarray, mask: np.ndarray) -> float:
-    """Median grey value of ``mask`` minus that of the ring around it."""
-    from scipy import ndimage as ndi
+def contrast(a: np.ndarray, lab: np.ndarray, k=True, box=None) -> float:
+    """Median grey value of object ``k`` of ``lab`` (or of a mask) minus that of
+    the ring around it."""
 
-    rows, cols = ndi.find_objects(mask.astype(np.uint8))[0]
+    rows, cols = box or _box(lab, k)
     win = (slice(max(rows.start - 8, 0), rows.stop + 8), slice(max(cols.start - 8, 0), cols.stop + 8))
-    m, sub = mask[win], a[win]
-    ring = ndi.binary_dilation(m, iterations=7) & ~ndi.binary_dilation(m, iterations=2)
+    m, sub = lab[win] == k, a[win]
+    ring = grow(m, 7) & ~grow(m, 2)
     return float(np.median(sub[m]) - np.median(sub[ring])) if ring.any() else 0.0
 
 
@@ -154,21 +161,20 @@ MIN_CONTRAST = 0.3
 SURROUNDED, GROUND_LIKE = 0.75, 0.45
 
 
-def is_gap(a: np.ndarray, lab: np.ndarray, k: int, usual: float, ground: float, body: float) -> bool:
+def is_gap(a: np.ndarray, lab: np.ndarray, k: int, usual: float, ground: float, body: float, box=None) -> bool:
     """Is Cellpose object ``k`` the gap between touching particles? Then other
     objects surround it, it stands below them by most of the usual contrast of
     a particle (``usual``), and its grey value is nearer to the unlabelled
     ``ground`` than to the particles (``body``). Looks at the whole Cellpose region:
     its refined outline is smaller. (validation/results/cellpose_background.txt)"""
-    from scipy import ndimage as ndi
 
     if not usual or body == ground:
         return False
-    rows, cols = ndi.find_objects((lab == k).astype(np.uint8))[0]
+    rows, cols = box or _box(lab, k)
     win = (slice(max(rows.start - 8, 0), rows.stop + 8), slice(max(cols.start - 8, 0), cols.stop + 8))
     sub, near = a[win], lab[win]
     own = near == k
-    ring = ndi.binary_dilation(own, iterations=6) & ~own
+    ring = grow(own, 6) & ~own
     others = ring & (near > 0)
     if others.sum() < SURROUNDED * max(ring.sum(), 1):
         return False
@@ -272,19 +278,28 @@ def share(a: np.ndarray, masks, points):
     return owner, {q: [f & (part == i) for f in full] for i, q in enumerate(seeds, 1)}, (x0, y0)
 
 
+def _usual(a, lab):
+    """What a particle looks like in this image: (boxes of the objects, usual
+    contrast, grey value of the objects, grey value of the rest)."""
+    from scipy import ndimage as ndi
+
+    boxes = ndi.find_objects(lab)
+    some = [(k, b) for k, b in enumerate(boxes, 1) if b is not None][:40]
+    usual = float(np.median([contrast(a, lab, k, b) for k, b in some])) if some else 0.0
+    body = float(np.median([np.median(a[b][lab[b] == k]) for k, b in some])) if some else 0.0
+    rest = a[lab == 0]
+    return boxes, usual, body, float(np.median(rest)) if rest.size else body
+
+
 def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                            pixel_size_u=M.DEFAULT_PIXEL_U, edge_level=0.5, label_image=None) -> dict:
     """As :func:`particert.manual.measure_areas`, separating particles with
     Cellpose. ``label_image`` replaces the Cellpose run (for tests)."""
-    from scipy import ndimage as ndi
-
     arr, px, name, sha, from_file = M._open(image, pixel_size_nm)
     if not points:
         raise ValueError("no points to measure")
-    strip, raw = M._without_strip(np.asarray(arr, dtype=np.float64))
-    a = M._smooth(raw)
-    d = np.abs(np.diff(raw, axis=1))
-    noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
+    once = M.Once(sha, arr.size)
+    strip, raw, a, noise = once(M._prepared, whole=True)(np.asarray(arr, dtype=np.float64))
     lab = np.asarray(label_image) if label_image is not None else labels(raw, sha)
     try:  # the classic outlines: fallback, and the second opinion for U
         classic = M.measure_areas(image, points, pixel_size_nm, shape=shape, pixel_size_u=pixel_size_u, choose=False,
@@ -292,14 +307,9 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
     except ValueError:
         classic = {"measurements": [], "left_out": []}
 
-    boxes = ndi.find_objects(lab)
     meas, warnings, left_out, seen, disagreement = [], [], [], {}, []
     n_cp = 0
-    # What a particle looks like in this image: brighter or darker, and by how much.
-    some = [k for k, b in enumerate(boxes, 1) if b is not None][:40]
-    usual = float(np.median([contrast(a, lab == k) for k in some])) if some else 0.0
-    body = float(np.median(ndi.median(a, lab, some))) if some else 0.0
-    ground = float(np.median(a[lab == 0])) if (lab == 0).any() else body
+    boxes, usual, body, ground = (once(_usual) if label_image is None else _usual)(a, lab)
     clicks, shared = {}, {}  # the points in each Cellpose object, and its parts
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
@@ -315,7 +325,7 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
             left_out.append({"point": [x, y], "reason": M.IN_STRIP})
             warnings.append(f"point ({x}, {y}): {M.IN_STRIP}; left out")
             continue
-        mark = M._drawn(raw, x, y)
+        mark = once(M._drawn, x, y)(raw, x, y, once(M.span)(raw))
         if mark and mark != "maybe":
             left_out.append({"point": [x, y], "reason": M.DRAWN})
             warnings.append(f"point ({x}, {y}): {M.DRAWN}; left out")
@@ -323,10 +333,15 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
         other = next((m for m in classic["measurements"] if m["point"] == [x, y] or _inside(m["outline"], x, y)), None)
         k = int(lab[y, x])
         if k and other is not None:
-            part = np.zeros(lab.shape, dtype=bool)
-            mask, (c0, r0) = refine(a, lab, k, edge_level)
-            part[r0:r0 + mask.shape[0], c0:c0 + mask.shape[1]] = mask
-            cut = cut_of_body(a, part, _raster(other["outline"], lab.shape), noise)
+            mask, (c0, r0) = refine(a, lab, k, edge_level, box=boxes[k - 1])
+            # Both outlines in a window with room for the ring around them.
+            p = np.asarray(other["outline"], dtype=float)
+            wx0, wy0 = (max(0, min(o, int(v)) - 9) for o, v in zip((c0, r0), p.min(axis=0)))
+            wx1, wy1 = (min(s, max(o + n, int(v) + 2) + 9) for s, o, n, v in
+                        zip(lab.shape[::-1], (c0, r0), mask.shape[::-1], p.max(axis=0)))
+            part = np.zeros((wy1 - wy0, wx1 - wx0), dtype=bool)
+            part[r0 - wy0:r0 - wy0 + mask.shape[0], c0 - wx0:c0 - wx0 + mask.shape[1]] = mask
+            cut = cut_of_body(a[wy0:wy1, wx0:wx1], part, _raster(p - (wx0, wy0), part.shape), noise)
             if cut == "single":
                 k = 0  # keep the whole object
             elif cut == "notched":
@@ -334,7 +349,7 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                                 "(star, dendrite, amorphous), untick the Cellpose separation")
         if k:
             if len(clicks[k]) > 1 and k not in shared:
-                shared[k] = share(a, [(mm, oo) for mm, oo in (refine(a, lab, k, edge_level + d) for d in (0, -0.15, 0.15))],
+                shared[k] = share(a, [(mm, oo) for mm, oo in (refine(a, lab, k, edge_level + d, box=boxes[k - 1]) for d in (0, -0.15, 0.15))],
                                   clicks[k])
             owner, parts, corner = shared.get(k, ({}, {}, None))
             who = owner.get((x, y), (x, y)) if parts else None
@@ -346,7 +361,7 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                 left_out.append({"point": [x, y], "reason": M.CUT})
                 warnings.append(f"point ({x}, {y}): {M.CUT}; left out")
                 continue
-            mask, off = refine(a, lab, k, edge_level)
+            mask, off = refine(a, lab, k, edge_level, box=boxes[k - 1])
             if M._cut(mask, off, lab.shape, strip) and not M._cut(mask, off, lab.shape):
                 left_out.append({"point": [x, y], "reason": M.BY_STRIP})
                 warnings.append(f"point ({x}, {y}): {M.BY_STRIP}; left out")
@@ -354,7 +369,7 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
             if parts:
                 (mask, looser, tighter), off = parts[who], corner
             else:
-                looser, tighter = (refine(a, lab, k, edge_level + d)[0] for d in (-0.15, 0.15))
+                looser, tighter = (refine(a, lab, k, edge_level + d, box=boxes[k - 1])[0] for d in (-0.15, 0.15))
             m = M._measure_mask(mask, looser, tighter, off, a, noise, px, pixel_size_u, False, [x, y])
             if m["check"]:
                 warnings.append(f"object {len(meas) + 1}: {M.NOTCHES}")
@@ -362,7 +377,7 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                 m["check"] = True
                 warnings.append(f"object {len(meas) + 1}: Cellpose joined it to another clicked particle; they were "
                                 "divided between the clicks; check the line between them, or click once if it is one particle")
-            elif is_gap(a, lab, k, usual, ground, body):  # marked, not left out: 2 of 11 were real particles
+            elif is_gap(a, lab, k, usual, ground, body, boxes[k - 1]):  # marked, not left out: 2 of 11 were real particles
                 m["check"] = True
                 warnings.append(f"object {len(meas) + 1}: it may be the gap between other particles, not a particle "
                                 "(as dark or as light as the background, with particles around it); check it")

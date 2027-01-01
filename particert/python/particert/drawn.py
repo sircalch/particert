@@ -9,6 +9,8 @@ shape that only looks like a letter is marked. Set on published figures
 import numpy as np
 from scipy import ndimage as ndi
 
+from .masks import fill, grow
+
 # Distance to the white (or black) end of the range, as a share of the range.
 AT_END, FLAT, TIGHT = 0.12, 0.06, 0.15
 LEVELS = (0.15, 0.06, 0.02)
@@ -80,7 +82,7 @@ def _box(d, x, y):
     h, w = part.shape
     if min(h, w) < 10 or h * w > 0.1 * d.size:
         return False
-    full = ndi.binary_fill_holes(part)
+    full = fill(part)
     holes = full & ~part
     return bool(full.mean() >= 0.95 and holes.mean() >= 0.02 and (d[s][holes] > 0.5).any())
 
@@ -120,21 +122,27 @@ DRAWN = ("the point is on something drawn on the image (scale bar, letters or a 
 MAYBE = "it looks like a letter or a bar drawn on the image; check that it is a particle"
 
 
-def kind(a, x, y):
-    """"bar", "text", "box", "maybe" (looks like a lone letter) or None."""
+def span(a):
+    """(lowest and highest grey value, it has greys between them)."""
     low, high = float(a.min()), float(a.max())
-    h, w = a.shape
-    if high <= low or not (0 <= x < w and 0 <= y < h):
-        return None
     middle = (a > low + FLAT * (high - low)) & (a < high - FLAT * (high - low))
-    if middle.mean() < 0.05:  # already black and white: every object has one flat tone
+    return low, high, high > low and bool(middle.mean() >= 0.05)
+
+
+def kind(a, x, y, ends=None):
+    """"bar", "text", "box", "maybe" (looks like a lone letter) or None.
+    ``ends``: span(a), if known."""
+    low, high, greys = ends or span(a)
+    h, w = a.shape
+    # Already black and white: every object has one flat tone.
+    if not greys or not (0 <= x < w and 0 <= y < h):
         return None
     found = None
     for end in (high, low):
-        d = np.abs(a - end) / (high - low)
         near = np.s_[max(y - 1, 0):y + 2, max(x - 1, 0):x + 2]
-        if d[near].min() > AT_END:
+        if (np.abs(a[near] - end) / (high - low)).min() > AT_END:
             continue
+        d = np.abs(a - end) / (high - low)
         i, j = np.unravel_index(np.argmin(d[near]), d[near].shape)
         cy, cx = i + near[0].start, j + near[1].start
         bar = _bar(d, cx, cy)
@@ -203,7 +211,7 @@ def _letter(a, d, x, y, level, other_end):
     if not flat or not (hollow or mates and bent) or clean < 0.92 or tone > (0.55 if mates and bent else 0.35):
         return None
     # Alone, but inside a label box.
-    ring = ndi.binary_dilation(np.pad(part, 4), iterations=4) & ~ndi.binary_dilation(np.pad(part, 4), iterations=2)
+    ring = grow(np.pad(part, 4), 4) & ~grow(np.pad(part, 4), 2)
     ys, xs = np.nonzero(ring)
     ys, xs = ys + s[0].start - 4, xs + s[1].start - 4
     keep = (ys >= 0) & (xs >= 0) & (ys < h) & (xs < w)

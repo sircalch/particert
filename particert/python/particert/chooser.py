@@ -14,6 +14,8 @@ import os
 import numpy as np
 from scipy import ndimage as ndi
 
+from .masks import fill, grow, shrink
+
 RADII = (24, 48, 96, 192)
 LEVELS = np.linspace(0.15, 0.85, 15)
 # An outline that overlaps the current one more than this (IoU) is left alone:
@@ -57,7 +59,7 @@ def candidates(a, gm, x, y):
                     continue  # does not close inside the window
                 box = ndi.find_objects(m.astype(np.int8))[0]
                 pad = tuple(slice(max(s.start - 8, 0), min(s.stop + 8, m.shape[j])) for j, s in enumerate(box))
-                part = ndi.binary_fill_holes(m[pad])
+                part = fill(m[pad])
                 n = int(part.sum())
                 if n < 60:
                     continue
@@ -66,8 +68,8 @@ def candidates(a, gm, x, y):
                 if key in seen:  # the same outline from a larger window
                     continue
                 seen.add(key)
-                edge = part & ~ndi.binary_erosion(part)
-                ring = ndi.binary_dilation(part, iterations=6) & ~ndi.binary_dilation(part, iterations=1)
+                edge = part & ~shrink(part)
+                ring = grow(part, 6) & ~grow(part, 1)
                 values, grads = win[pad], g[pad]
                 out.append({
                     "mask": part, "off": off, "n": n, "family": (r, sign), "level": i,
@@ -181,7 +183,7 @@ def first(a, x, y):
         iy = np.clip(np.arange(part.shape[0]) + off[1], 0, h - 1)
         ix = np.clip(np.arange(part.shape[1]) + off[0], 0, w - 1)
         values = small[np.ix_(iy, ix)]
-        ring = ndi.binary_dilation(part, iterations=5) & ~ndi.binary_dilation(part, iterations=1)
+        ring = grow(part, 5) & ~grow(part, 1)
         from .manual import _solidity
 
         # Contrast on the weakest side of the edge: one zone of an uneven object
@@ -229,7 +231,7 @@ def _refine(a, part, off, b):
         lab, k = ndi.label(m)
         if k > 1:
             m = lab == 1 + int(np.argmax(np.bincount(lab.ravel())[1:]))
-        out.append(ndi.binary_fill_holes(ndi.median_filter(m, 3)))
+        out.append(fill(ndi.median_filter(m, 3)))
     return out[0], out[1] | out[0], out[2] & out[0], (x0, y0)
 
 

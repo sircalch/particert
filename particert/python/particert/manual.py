@@ -22,8 +22,10 @@ import os
 
 import numpy as np
 
-from .drawn import DRAWN, MAYBE
+from .drawn import DRAWN, MAYBE, span
 from .drawn import kind as _drawn
+from .masks import fill, grow, shrink
+from .once import Once
 
 STEP = 0.25  # profile sampling step, px
 DEFAULT_PIXEL_U = 0.02  # relative standard uncertainty of the pixel size
@@ -51,7 +53,8 @@ def _smooth(a: np.ndarray, sigma: float = 0.7) -> np.ndarray:
     for axis in (0, 1):
         pad = [(r, r) if i == axis else (0, 0) for i in range(2)]
         p = np.pad(a, pad, mode="edge")
-        a = sum(w * np.take(p, np.arange(j, j + a.shape[axis]), axis=axis) for j, w in enumerate(g))
+        n = a.shape[axis]
+        a = sum(w * (p[j:j + n] if axis == 0 else p[:, j:j + n]) for j, w in enumerate(g))
     return a
 
 
@@ -440,19 +443,34 @@ def _mean_around(a, x, y, r=2):
 
 
 def _region(crop, seed, level, bright):
-    """Connected region on the seed's side of ``level``, holes filled."""
+    """Connected region on the seed's side of ``level``, holes filled: (mask,
+    window of ``crop`` it is given in, with room around it for a ring)."""
     from scipy import ndimage as ndi
 
     mask = crop >= level if bright else crop <= level
     lab, _ = ndi.label(mask)
     k = lab[seed]
-    return ndi.binary_fill_holes(lab == k) if k else None
+    if not k:
+        return None
+    own = lab == k
+    window = []
+    for axis in (1, 0):
+        at = np.flatnonzero(own.any(axis=axis))
+        window.append(slice(max(int(at[0]) - 8, 0), int(at[-1]) + 9))
+    window = tuple(window)
+    return fill(own[window]), window
+
+
+def _all_of(region, shape):
+    """The mask of a region in the whole crop."""
+    full = np.zeros(shape, dtype=bool)
+    full[region[1]] = region[0]
+    return full
 
 
 def _outline_one(a, x, y, frac, noise):
     """(masks at the three edge levels, offset) of the object at (x, y), or a
     reason why it cannot be outlined."""
-    from scipy import ndimage as ndi
 
     h, w = a.shape
     if not (0 <= x < w and 0 <= y < h):
@@ -465,12 +483,13 @@ def _outline_one(a, x, y, frac, noise):
         seed = (y - y0, x - x0)
         fg = _mean_around(a, x, y)
         result = None
+        tails = dict(zip((5, 30, 70, 95), np.percentile(crop, (5, 30, 70, 95))))
         # Two first guesses of the background: the extreme of the window and a
         # value nearer its middle, for windows that also hold a black data bar.
         for bright, pct in ((True, 5), (False, 95), (True, 30), (False, 70)):
             if pct in (30, 70) and result is not None and result[0][0]:
                 continue  # the first guess already closed around the point
-            tail = np.percentile(crop, pct)
+            tail = tails[pct]
             contrast = fg - tail if bright else tail - fg
             if contrast < max(3.0 * noise, 1e-9):
                 continue
@@ -482,11 +501,14 @@ def _outline_one(a, x, y, frac, noise):
                 reg = _region(crop, seed, bg + 0.5 * (obj - bg), bright)
                 if reg is None:
                     break
-                core = ndi.binary_erosion(reg, iterations=2)
-                ring = ndi.binary_dilation(reg, iterations=7) & ~ndi.binary_dilation(reg, iterations=2)
-                obj = float(np.median(crop[core if core.any() else reg]))
+                own, window = reg
+                near = crop[window]
+                core = shrink(own, 2)
+                inner = grow(own, 2)
+                ring = grow(inner, 5) & ~inner
+                obj = float(np.median(near[core if core.any() else own]))
                 if ring.any():
-                    side = crop[ring]
+                    side = near[ring]
                     side = side[side < bg + 0.5 * (obj - bg)] if bright else side[side > bg + 0.5 * (obj - bg)]
                     if side.size:
                         bg = float(np.median(side))
@@ -496,6 +518,7 @@ def _outline_one(a, x, y, frac, noise):
                     for f in (frac, max(0.05, frac - 0.15), min(0.95, frac + 0.15))]
             if any(r is None for r in regs):
                 continue
+            regs = [_all_of(r, crop.shape) for r in regs]
             big = regs[1]
             closed = not ((y0 > 0 and big[0].any()) or (y1 < h and big[-1].any())
                           or (x0 > 0 and big[:, 0].any()) or (x1 < w and big[:, -1].any())
@@ -541,7 +564,7 @@ def _neighbours(a, main, off, clicked=()):
         return []
 
     crop = a[off[1]:off[1] + main.shape[0], off[0]:off[0] + main.shape[1]]
-    ring = ndi.binary_dilation(main, iterations=6) & ~ndi.binary_dilation(main, iterations=2)
+    ring = grow(main, 6) & ~grow(main, 2)
     if not ring.any():
         return []
     fg, bg = float(np.median(crop[main])), float(np.median(crop[ring]))
@@ -552,7 +575,7 @@ def _neighbours(a, main, off, clicked=()):
     # between dark objects).
     flat = ndi.grey_closing(crop, size=15) if fg > bg else ndi.grey_opening(crop, size=15)
     seam = (flat - crop) / (fg - bg)
-    lab, k = ndi.label(ndi.binary_erosion(main & (toward < 0.5) & (seam < 0.15), iterations=5))
+    lab, k = ndi.label(shrink(main & (toward < 0.5) & (seam < 0.15), 5))
     if k < 2:
         return []
     sizes = np.bincount(lab.ravel())[1:]
@@ -590,7 +613,7 @@ def _split(a, main, off, seeds):
         local.append((ly, lx))
         yy, xx = np.ogrid[:m.shape[0], :m.shape[1]]
         markers[((yy - ly) ** 2 + (xx - lx) ** 2 <= 9) & m] = k
-    markers[~ndi.binary_dilation(m)] = -1  # the background competes too
+    markers[~grow(m)] = -1  # the background competes too
     grad = ndi.gaussian_gradient_magnitude(crop, 1.5)
     grad = (grad / max(float(grad.max()), 1e-9) * 65535).astype(np.uint16)
     lab = ndi.watershed_ift(grad, markers)
@@ -599,7 +622,7 @@ def _split(a, main, off, seeds):
     # the outer edge stays where the region put it.
     iy, ix = ndi.distance_transform_edt(lab == 0, return_distances=False, return_indices=True)
     lab = np.where(m, lab[iy, ix], 0)
-    ring = ndi.binary_dilation(m, iterations=6) & ~ndi.binary_dilation(m, iterations=2)
+    ring = grow(m, 6) & ~grow(m, 2)
     fg = float(np.median(crop[m]))
     bg = float(np.median(crop[ring])) if ring.any() else float(np.median(crop[~m])) if (~m).any() else fg
     sign = 1.0 if fg >= bg else -1.0
@@ -639,7 +662,7 @@ def _split(a, main, off, seeds):
             k = group[k]
         return k
 
-    grown = {k: ndi.binary_dilation(lab == k) for k in range(1, n + 1)}
+    grown = {k: grow(lab == k) for k in range(1, n + 1)}
     areas = {k: int((lab == k).sum()) for k in range(1, n + 1)}
     for i in range(1, n + 1):
         for j in range(i + 1, n + 1):
@@ -665,7 +688,7 @@ def _split(a, main, off, seeds):
     out = []
     for r in sorted({root(k) for k in range(1, n + 1)}):
         members = [k for k in range(1, n + 1) if root(k) == r]
-        part = ndi.binary_fill_holes(np.isin(lab, members))
+        part = fill(np.isin(lab, members))
         # Trim the slivers the cut leaves along the seams.
         opened, _ = ndi.label(ndi.binary_opening(part, iterations=2))
         ly, lx = local[members[0] - 1]
@@ -720,6 +743,13 @@ def _without_strip(raw):
     return strip, raw
 
 
+def _prepared(raw):
+    """(strip, image without it, the same smoothed, noise of its pixels)."""
+    strip, raw = _without_strip(raw)
+    d = np.abs(np.diff(raw, axis=1))
+    return strip, raw, _smooth(raw), float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
+
+
 def _cut(mask, off, shape, strip=None):
     """Whether a mask placed at ``off`` reaches the border of the image or the
     information strip."""
@@ -738,10 +768,10 @@ def _outward(a, masks, off, frac):
     h, w = masks[0].shape
     crop = a[off[1]:off[1] + h, off[0]:off[0] + w]
     every = np.logical_or.reduce(masks)
-    ring = ndi.binary_dilation(every, iterations=14) & ~ndi.binary_dilation(every, iterations=7)
+    ring = grow(every, 14) & ~grow(every, 7)
     out = []
     for mask in masks:
-        core = ndi.binary_erosion(mask, iterations=3)
+        core = shrink(mask, 3)
         obj = float(np.median(crop[core if core.any() else mask]))
         bg = float(np.median(crop[ring])) if ring.any() else obj
         level = bg + frac * (obj - bg)
@@ -760,23 +790,26 @@ _STEPS = (-2, -1, 0, 1, 2)
 def _ring_path(score):
     """Radius index per angle: the closed, smooth path of largest total score."""
     n, m = score.shape
-    s3 = np.concatenate([score] * 3)
-    acc = s3[0].copy()
-    back = np.zeros((len(s3), m), dtype=np.int8)
-    for i in range(1, len(s3)):
-        cand = np.stack([np.roll(acc, d) - 3.0 * abs(d) for d in _STEPS])
-        for j, d in enumerate(_STEPS):
-            if d > 0:
-                cand[j, :d] = -np.inf
-            if d < 0:
-                cand[j, d:] = -np.inf
-        best = cand.argmax(axis=0)
-        back[i] = np.array(_STEPS)[best]
-        acc = cand.max(axis=0) + s3[i]
-    path = np.zeros(len(s3), dtype=int)
-    path[-1] = int(acc.argmax())
-    for i in range(len(s3) - 1, 0, -1):
-        path[i - 1] = path[i] - back[i, path[i]]
+    # Best total of a path that ends at each radius, three turns in a row. Two
+    # columns on each side stand for the radii that do not exist.
+    acc = np.full((3 * n, m + 4), -np.inf)
+    acc[0, 2:-2] = score[0]
+    best, one = np.empty(m), np.empty(m)
+    for i in range(1, 3 * n):
+        last = acc[i - 1]
+        np.maximum(last[:-4], last[4:], out=best)  # two steps away
+        best -= 3.0
+        np.maximum(last[1:-3], last[3:-1], out=one)
+        np.maximum(best, one, out=best)
+        best -= 3.0
+        np.maximum(best, last[2:-2], out=best)
+        np.add(best, score[i % n], out=acc[i, 2:-2])
+    path = np.zeros(3 * n, dtype=int)
+    p = path[-1] = int(acc[-1, 2:-2].argmax())
+    for i in range(3 * n - 1, 0, -1):
+        near = acc[i - 1, p:p + 5].tolist()  # radii p - 2 to p + 2
+        p -= max(_STEPS, key=lambda d: near[2 - d] - 3.0 * abs(d))  # the first of equals
+        path[i - 1] = p
     return path[n:2 * n]
 
 
@@ -807,15 +840,21 @@ def _rays(a, x, y, rmax, sign, n=90, band=4):
     return cx, cy, th, rad, score[np.arange(n), idx], prof
 
 
-def _round_one(a, x, y, frac, noise):
+def _blurred(a):
+    from scipy import ndimage as ndi
+
+    b = ndi.gaussian_filter(a, 1.2)
+    return b, float(b.std())
+
+
+def _round_one(a, x, y, frac, noise, blurred=None):
     """Like _outline_one for a roughly round object."""
     from PIL import Image, ImageDraw
-    from scipy import ndimage as ndi
 
     h, w = a.shape
     if not (0 <= x < w and 0 <= y < h):
         return "outside the image"
-    b = ndi.gaussian_filter(a, 1.2)
+    b, spread = blurred or _blurred(a)
     limit = min(400, max(h, w) // 2)
     best, rmax = None, 16
     while True:
@@ -831,7 +870,7 @@ def _round_one(a, x, y, frac, noise):
     if best is None:
         return "no rounded object found at this point"
     strength, (cx, cy, th, rad, sc, prof), sign = best
-    weak = strength < RAY_CONTRAST * noise and strength < RAY_SHARE * float(b.std())
+    weak = strength < RAY_CONTRAST * noise and strength < RAY_SHARE * spread
     if strength < max(noise, 1e-9) or weak or np.mean(sc > 0.3 * strength) < 0.75:
         return "no closed edge around this point"
     # Sub-pixel edge and its width from the profiles lined up at the edge.
@@ -1034,10 +1073,10 @@ def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
     length, width = _rect(pts)
     corners = np.concatenate([pts + np.array(d) for d in ((-.5, -.5), (.5, -.5), (-.5, .5), (.5, .5))])
     solidity = min(1.0, area / ConvexHull(corners).volume)
-    fill = min(1.0, area / (length * width))
+    filled = min(1.0, area / (length * width))
     long = length >= 1.8 * width
-    oval = long and fill > 0.65 and solidity > 0.85 and _taper(mask) < 0.9
-    if long and fill > 0.65 and not oval:
+    oval = long and filled > 0.65 and solidity > 0.85 and _taper(mask) < 0.9
+    if long and filled > 0.65 and not oval:
         # A straight rod: the mean width of its middle part averages out the pixel
         # staircase and a rough edge, which only widen the rectangle, and does not
         # depend on the shape of the ends.
@@ -1059,7 +1098,7 @@ def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
     elif oval:
         kind = "ellipse / oval"
     elif aspect >= 1.8:
-        kind = "rod" if fill > 0.7 else "elongated, irregular"
+        kind = "rod" if filled > 0.7 else "elongated, irregular"
     else:
         kind = "irregular / amorphous"
     out = {"shape": kind, "length_nm": length * px, "width_nm": width * px, "aspect_ratio": aspect,
@@ -1067,7 +1106,7 @@ def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
 
     # What is inside: a part with a clearly different grey level that does not
     # reach the edge (hollow centre, core of a core-shell particle).
-    core = ndi.binary_erosion(mask, iterations=3)
+    core = shrink(mask, 3)
     vals = crop[core]
     if vals.size < 60 or np.ptp(vals) < 20.0:
         return out
@@ -1084,17 +1123,17 @@ def _describe(mask, edge, crop, noise, px, rays=False) -> dict:
     step = abs(vals[vals > cut].mean() - vals[vals <= cut].mean())
     if step < max(2.0 * noise, 20.0):
         return out
-    rim = core & ~ndi.binary_erosion(core, iterations=2)
+    rim = core & ~shrink(core, 2)
     for side in (crop > cut, crop <= cut):
         lab, k = ndi.label(ndi.binary_opening(side & core, iterations=1))
         if not k:
             continue
         big = 1 + int(np.argmax(np.bincount(lab.ravel())[1:]))
-        inner = ndi.binary_fill_holes(lab == big)
+        inner = fill(lab == big)
         frac = inner.sum() / area
         if not 0.06 <= frac <= 0.8 or (inner & rim).sum() > 0.05 * rim.sum():
             continue
-        iy, ix = np.nonzero(inner & ~ndi.binary_erosion(inner))
+        iy, ix = np.nonzero(inner & ~shrink(inner))
         il, iw = _rect(np.stack([ix, iy], axis=1).astype(float))
         if inner.sum() / (il * iw) < 0.55:
             continue
@@ -1160,7 +1199,7 @@ def _layer(mask, raw, off) -> bool:
         return False
     ring = np.array([np.median(view[d == k]) if np.count_nonzero(d == k) > 8 else np.nan for k in range(1, reach + 1)])
     ring = ring[~np.isnan(ring)]
-    core = view[m & ~ndi.binary_erosion(m, iterations=6) & ndi.binary_erosion(m, iterations=2)]
+    core = view[m & ~shrink(m, 6) & shrink(m, 2)]
     if ring.size < 14 or core.size < 8:
         return False
     far = float(np.median(ring[-5:]))
@@ -1247,20 +1286,19 @@ MIN_STAND_OUT, FAINT = 0.6, 1.5
 
 def _stand_out(mask, raw, off) -> float:
     """Contrast of the outline placed at ``off`` against the ring around it."""
-    from scipy import ndimage as ndi
 
     pad = 9
     m = np.pad(mask, pad)
     y0, x0 = off[1] - pad, off[0] - pad
     view = raw[max(y0, 0):y0 + m.shape[0], max(x0, 0):x0 + m.shape[1]]
     m = m[max(-y0, 0):, max(-x0, 0):][:view.shape[0], :view.shape[1]]
-    ring = ndi.binary_dilation(m, iterations=8) & ~ndi.binary_dilation(m, iterations=2)
+    ring = grow(m, 8) & ~grow(m, 2)
     if not m.any() or not ring.any():
         return math.inf
     around = view[ring]
     mid = float(np.median(around))
     spread = 1.4826 * float(np.median(np.abs(around - mid))) + 1e-6
-    rim = m & ~ndi.binary_erosion(m, iterations=2)
+    rim = m & ~shrink(m, 2)
     return max(abs(float(np.median(view[part])) - mid) for part in (m, rim)) / spread
 
 
@@ -1320,6 +1358,37 @@ UNMARKED = ("an outline without a mark can still be wrong: on annotated public i
             "to 1 in 5 on SEM, bacteria and cell images); check every outline on the image")
 
 
+class _Candidates:
+    """The candidates of chooser.py for a click, worked out when first needed."""
+
+    def __init__(self, *click):
+        self.click, self.found = click, None
+
+    def get(self):
+        from .chooser import candidates
+
+        if self.found is None:
+            self.found = candidates(*self.click)
+        return self.found
+
+
+def _better(a, gm, x, y, main, off, cands):
+    from .chooser import better
+
+    return better(a, gm, x, y, main, off, _solidity(main) < CONCAVE, cands.get())
+
+
+def _features(raw, a, gm, stats, x, y, mask, off, cands):
+    from .background import features
+
+    return features(raw, a, gm, stats, x, y, mask, off, cands.get() if cands else None)
+
+
+def _key(mask, off):
+    """An outline as part of a key."""
+    return off, mask.shape, hashlib.sha256(np.packbits(mask)).digest()
+
+
 def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level=0.5,
                   pixel_size_u=DEFAULT_PIXEL_U, choose=True) -> dict:
     """Area and equivalent circle diameter of the object under each point.
@@ -1343,10 +1412,11 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         raise ValueError("no points to measure")
     raw = np.asarray(arr, dtype=np.float64)
     untouched = raw
-    strip, raw = _without_strip(raw)
-    a = _smooth(raw)
-    d = np.abs(np.diff(raw, axis=1))
-    noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
+    once = Once(sha, raw.size)
+    strip, raw, a, noise = once(_prepared, whole=True)(raw)
+
+    def rounded(x, y):
+        return once(_round_one, x, y, edge_level)(a, x, y, edge_level, noise, once(_blurred, whole=True)(a))
 
     seg_level = max(0.5, edge_level)
     found, warnings = [], []
@@ -1360,7 +1430,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             return reason
         from . import chooser
 
-        got = chooser.first(a, x, y)
+        got = once(chooser.first, x, y)(a, x, y)
         if got is None or _solidity(got[0]) < CONCAVE:
             return reason
         second.add((x, y))
@@ -1372,7 +1442,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         if strip and strip[0] <= y < strip[1]:
             found.append((x, y, rays, IN_STRIP))
             continue
-        mark = _drawn(raw, x, y)
+        mark = once(_drawn, x, y)(raw, x, y, once(span)(raw))
         if mark == "maybe":
             lone.add((x, y))
         elif mark:
@@ -1386,9 +1456,9 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         if same is not None:
             found.append((x, y, False, same[3]))
             continue
-        res = _round_one(a, x, y, edge_level, noise) if rays else _outline_one(a, x, y, seg_level, noise)
+        res = rounded(x, y) if rays else once(_outline_one, x, y, seg_level)(a, x, y, seg_level, noise)
         if isinstance(res, str) and shape == "auto":
-            res2 = _round_one(a, x, y, edge_level, noise)
+            res2 = rounded(x, y)
             if not isinstance(res2, str):
                 res, rays = res2, True
             else:
@@ -1409,7 +1479,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             continue
         if any(j != i and holds(i, j) for j in range(len(found))) or _neighbours(a, res[0][0], res[1]):
             continue
-        other = _round_one(a, x, y, edge_level, noise) if shape == "auto" else CUT
+        other = rounded(x, y) if shape == "auto" else CUT
         if isinstance(other, str):
             found[i] = (x, y, False, again(x, y, CUT))
         else:
@@ -1498,7 +1568,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         # would otherwise take in touching objects.
         from scipy import ndimage as ndi
 
-        lo = lo & ndi.binary_dilation(main, iterations=8)
+        lo = lo & grow(main, 8)
         told = len(warnings)
         if rays and res[2] > 0.12:
             warnings.append(f"object {number}: irregular outline for a round object; check it on the image")
@@ -1513,12 +1583,12 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
         chosen = cands = None
         if (choose and edge_level == 0.5 and shape != "round" and len(members) == 1 and first not in divided
                 and not _thin_rod(main)):
-            from .chooser import better, candidates, gradient
+            from .chooser import gradient
 
             if gm is None:
-                gm = gradient(a)
-            cands = candidates(a, gm, x, y)
-            chosen = better(a, gm, x, y, main, off, _solidity(main) < CONCAVE, cands)
+                gm = once(gradient, whole=True)(a)
+            cands = _Candidates(a, gm, x, y)
+            chosen = once(_better, x, y, *_key(main, off))(a, gm, x, y, main, off, cands)
             if chosen:
                 main, lo, hi, off = chosen
         stands = _stand_out(main, raw, off)
@@ -1529,11 +1599,11 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             from . import background, chooser
 
             if gm is None:
-                gm = chooser.gradient(a)
+                gm = once(chooser.gradient, whole=True)(a)
             if stats is None:
                 # With the strip: the limits were set on whole images.
-                stats = background.image_stats(untouched, chooser.gradient(_smooth(untouched)) if strip else gm)
-            row = background.features(raw, a, gm, stats, x, y, main, off, cands)
+                stats = once(background.image_stats)(untouched, chooser.gradient(_smooth(untouched)) if strip else gm)
+            row = once(_features, x, y, *_key(main, off))(raw, a, gm, stats, x, y, main, off, cands)
             empty = background.is_background(row)
             soft = soft and row[0] < 0.3
             part = 0.1 <= row[0] < 0.7 and not empty and not background.noisy(stats)
@@ -1542,7 +1612,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
                 # that is not even inside. Look for the whole object.
                 other = again(x, y, None)
                 if other and _holds(other[0][0], x - other[1][0], y - other[1][1]):
-                    row2 = background.features(raw, a, gm, stats, x, y, other[0][0], other[1], cands)
+                    row2 = once(_features, x, y, *_key(other[0][0], other[1]))(raw, a, gm, stats, x, y, other[0][0], other[1], cands)
                     better_edge = row2[0] > row[0] + 0.1 and not background.is_background(row2)
                     if part:  # sharp on one side only: replaced by a whole that is sharp all round
                         better_edge = better_edge and row2[0] >= 0.7 and _inside(main, off, other[0][0], other[1])
@@ -1559,10 +1629,10 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             keep = background.noisy(stats) and (x, y) not in second
             doubtful, empty = empty and keep, empty and not keep
             if not empty and background.noisy(stats):
-                grain = background.grain_size(a) if grain is None else grain
+                grain = once(background.grain_size)(a) if grain is None else grain
                 empty = background.is_grain(a, main, off, grain)
                 if not empty:
-                    image_tone = background.tone(a) if image_tone is None else image_tone
+                    image_tone = once(background.tone)(a) if image_tone is None else image_tone
                     empty = other_tone = background.is_other_tone(a, main, off, image_tone)
         if empty:
             warnings.append(f"point ({x}, {y}): what was outlined is the support or a patch of it, lighter or darker the "
@@ -1578,10 +1648,10 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
                 and _second_notch(main) > TWO_NOTCHES and not _thin_rod(main):  # a ragged edge is not a group
             from .cluster import isolate
 
-            part = isolate(main, a, off, x, y)
+            part = once(isolate, x, y, *_key(main, off))(main, a, off, x, y)
             if part is not None:
                 # The looser outline may not enter the particles that were cut off.
-                lo = part | (lo & ~main & ndi.binary_dilation(part, iterations=8))
+                lo = part | (lo & ~main & grow(part, 8))
                 main, hi, cut_out = part, hi & part, True
         if strip and _cut(main, off, a.shape, strip) and not _cut(main, off, a.shape):
             warnings.append(f"point ({x}, {y}): {BY_STRIP}; left out")

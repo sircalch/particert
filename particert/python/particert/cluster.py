@@ -13,6 +13,8 @@ import math
 import numpy as np
 from scipy import ndimage as ndi
 
+from .masks import fill, grow, highest_near, shrink
+
 WAYS = ("shape", "core", "seam", "valley", "grey")
 SADDLE = 0.88  # two summits are two particles if the pass between them is lower than this
 # What a single particle looks like; a cut leaves small corners. Pixels alone
@@ -33,13 +35,13 @@ SIDE = 250  # longest side of the copy that is divided
 
 def _background(m, a):
     """Grey level around the whole group."""
-    ring = ndi.binary_dilation(m, iterations=4) & ~ndi.binary_dilation(m)
+    ring = grow(m, 4) & ~grow(m)
     return float(np.median(a[ring])) if ring.any() else float(a.min())
 
 
 def _relative(m, a, around):
     """Grey level: 0 around the group, 1 inside."""
-    core = ndi.binary_erosion(m, iterations=2)
+    core = shrink(m, 2)
     step = float(np.median(a[core if core.any() else m])) - around
     return (a - around) / (step if abs(step) > 1e-9 else 1e-9)
 
@@ -84,13 +86,19 @@ def _summits(f, m, p):
     peaks = np.argwhere((ndi.maximum_filter(f, size=5) == f) & (f > 0.25 * f[p]) & m)
     peaks = peaks[np.argsort(-f[tuple(peaks.T)], kind="stable")]
     levels = np.linspace(0.05, 1, 60) * f.max()
-    labs = [ndi.label(f > t)[0] for t in levels]
+    labs = {}
+
+    def connected(i):
+        if i not in labs:
+            labs[i] = ndi.label(f > levels[i])[0]
+        return labs[i]
+
     taken = []
     for q in [p] + [tuple(int(c) for c in q) for q in peaks]:
         for t in taken:
             saddle = 0.0
-            for level, lab in zip(levels, labs):
-                if not lab[q] or lab[q] != lab[t]:
+            for i, level in enumerate(levels):
+                if not (f[q] > level and f[t] > level) or q != t and connected(i)[q] != connected(i)[t]:
                     break
                 saddle = level
             if saddle >= SADDLE * min(f[q], f[t]):
@@ -110,7 +118,7 @@ def _flood(f, m, seeds):
     for t in np.linspace(float(f.max()), 0, 40):
         open_ = m & (f >= t)
         while True:
-            near = ndi.maximum_filter(lab, 3)
+            near = highest_near(lab)
             new = open_ & (lab == 0) & (near > 0)
             if not new.any():
                 break
@@ -130,7 +138,7 @@ def _piece(way, m, v, size, click):
     lab, k = ndi.label(ndi.binary_opening(part, iterations=max(1, int(0.02 * size))))
     if k:
         part = lab == (lab[p] or 1 + int(np.argmax(np.bincount(lab.ravel())[1:])))
-    return ndi.binary_fill_holes(part)
+    return fill(part)
 
 
 def _window(main, a, off, cx, cy, reach):
@@ -256,7 +264,7 @@ def isolate(main, a, off, x, y):
             if b > 1:
                 # Every pixel of the group goes with the nearest point of the reduced copy.
                 jy, jx = ndi.distance_transform_edt(~m, return_distances=False, return_indices=True)
-                near = ndi.binary_dilation(part, iterations=2)
+                near = grow(part, 2)
                 part = np.kron(part[jy, jx] & near, np.ones((b, b), bool))
                 part = ndi.median_filter(part, 2 * b + 1)
             ys, xs = np.nonzero(part)
@@ -268,7 +276,7 @@ def isolate(main, a, off, x, y):
             top, left = int(ys.min()), int(xs.min())
             piece = np.zeros((int(ys.max()) - top + 1, int(xs.max()) - left + 1), bool)
             piece[ys - top, xs - left] = True
-            piece = ndi.binary_fill_holes(piece & main[top:top + piece.shape[0], left:left + piece.shape[1]])
+            piece = fill(piece & main[top:top + piece.shape[0], left:left + piece.shape[1]])
             if math.pi / 4 * LEAST ** 2 <= piece.sum() < WHOLE * area:
                 pieces.append((way, (piece, top, left)))
     best, rank = None, None

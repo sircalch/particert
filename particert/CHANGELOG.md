@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Clicks are faster, with the same results. Measuring from scratch takes about a
+  third of the time, and adding a click to an image no longer measures the
+  earlier ones again: the sixth click with Cellpose went from 2.5-17 s of
+  processor time to 0.2-1.1 s (`validation/results/click_speed.txt`). The first
+  Cellpose run on an image takes as long as before.
 - The information strip inside an image is now a border for Cellpose clicks,
   grains, lines and the threshold too, not only for classic one-click areas.
   Lines that end on it are not in the mean; the threshold no longer counts the

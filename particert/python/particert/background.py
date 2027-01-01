@@ -13,6 +13,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from . import chooser
+from .masks import grow, shrink
 
 # Median gradient over the grey range above which an image is too noisy for the
 # model to tell a faint particle from background: it then only marks. Clean SEM,
@@ -44,8 +45,8 @@ def features(arr, a, gm, stats, x, y, mask, off, cands=None):
     values = a[crop]
     mask = mask[max(-y0, 0):, max(-x0, 0):][:values.shape[0], :values.shape[1]]
     off = (max(x0, 0), max(y0, 0))
-    edge = gm[crop][mask & ~ndi.binary_erosion(mask)]
-    ring = ndi.binary_dilation(mask, iterations=8) & ~ndi.binary_dilation(mask, iterations=2)
+    edge = gm[crop][mask & ~shrink(mask)]
+    ring = grow(mask, 8) & ~grow(mask, 2)
     inside = float(np.median(values[mask]))
     around = float(np.median(values[ring])) if ring.any() else inside
     solid = _solidity(mask)
@@ -94,8 +95,8 @@ def above_noise(a, mask, off, places=600) -> float:
     ys, xs = np.nonzero(mask)
     r = math.sqrt(len(ys) / math.pi)
     b = max(1, int(r / 6))  # averaged down, so that the radius is at least 6 px
-    grow = max(2, round(0.6 * r / b))
-    pad = (grow + 1) * b
+    wider = max(2, round(0.6 * r / b))
+    pad = (wider + 1) * b
     y0, x0 = ys.min() + off[1] - pad, xs.min() + off[0] - pad
     shape = np.zeros([(int(np.ptp(v)) + 1 + 2 * pad + b - 1) // b * b for v in (ys, xs)])
     shape[ys - ys.min() + pad, xs - xs.min() + pad] = 1
@@ -105,7 +106,7 @@ def above_noise(a, mask, off, places=600) -> float:
         return v[:v.shape[0] // b * b, :v.shape[1] // b * b].reshape(v.shape[0] // b, b, -1, b).mean(axis=(1, 3))
 
     inside = reduced(shape) > 0.5
-    ring = ndi.binary_dilation(inside, iterations=grow) & ~ndi.binary_dilation(inside)
+    ring = grow(inside, wider) & ~grow(inside)
     if not inside.any() or not ring.any():
         return 0.0
     small = reduced(a)
@@ -114,7 +115,7 @@ def above_noise(a, mask, off, places=600) -> float:
         return math.inf  # as large as the image: nothing to compare with
     # Places where the shape and its ring do not touch the object itself.
     ys, xs = np.indices((small.shape[0] - h + 1, small.shape[1] - w + 1))
-    free = (np.abs(ys - here_y) >= h - grow) | (np.abs(xs - here_x) >= w - grow)
+    free = (np.abs(ys - here_y) >= h - wider) | (np.abs(xs - here_x) >= w - wider)
     ys, xs = ys[free], xs[free]
     if len(ys) < places:
         return math.inf
@@ -163,7 +164,7 @@ def above_surroundings(a, mask, off) -> float:
     y0, x0 = off[1] - pad, off[0] - pad
     view = a[max(y0, 0):y0 + mask.shape[0], max(x0, 0):x0 + mask.shape[1]]
     mask = mask[max(-y0, 0):, max(-x0, 0):][:view.shape[0], :view.shape[1]]
-    ring = view[ndi.binary_dilation(mask, iterations=pad - 1) & ~ndi.binary_dilation(mask, iterations=2)]
+    ring = view[grow(mask, pad - 1) & ~grow(mask, 2)]
     if not mask.any() or not ring.size:
         return 0.0
     usual = float(np.median(ring))
@@ -207,7 +208,7 @@ def tone(a, inside=None) -> float:
         small = reduced(a)
         spots = ndi.gaussian_filter(small, size / 3 / b) - ndi.gaussian_filter(small, size / b)
         if inside is not None:
-            spots = spots[ndi.binary_erosion(reduced(inside.astype(float)) > 0.99, iterations=max(1, int(size / b)))]
+            spots = spots[shrink(reduced(inside.astype(float)) > 0.99, max(1, int(size / b)))]
         if spots.size < 500:
             return 1.0
         low, usual, high = np.percentile(spots, (0.5, 50, 99.5))
@@ -233,7 +234,7 @@ def is_other_tone(a, mask, off, image_tone) -> bool:
     y0, x0 = off[1] - pad, off[0] - pad
     view = a[max(y0, 0):y0 + mask.shape[0], max(x0, 0):x0 + mask.shape[1]]
     mask = mask[max(-y0, 0):, max(-x0, 0):][:view.shape[0], :view.shape[1]]
-    ring = ndi.binary_dilation(mask, iterations=pad - 1) & ~ndi.binary_dilation(mask)
+    ring = grow(mask, pad - 1) & ~grow(mask)
     if not mask.any() or not ring.any():
         return False
     return (view[mask].mean() > view[ring].mean()) == (image_tone < 1)

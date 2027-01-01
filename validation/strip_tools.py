@@ -20,6 +20,7 @@ from skimage import measure
 
 import manual_benchmark as MB
 import particert.cellpose_click as C
+from particert.once import forget
 import particert.manual as M
 from particert.report import load_gray
 from particert.threshold import measure_threshold
@@ -58,6 +59,7 @@ def run(tools, half, images, part, parts):
         done += 1
         for name, use in (("before", lambda _: None), ("now", find)):
             M._strip = use
+            forget()  # what was kept was measured with the other one
             C._CACHE.clear()  # the labels are kept by image, not by strip
             for x, y, true, cut, top, low in clicks:
                 if tools == "cellpose":
