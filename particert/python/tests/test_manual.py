@@ -675,3 +675,11 @@ def test_cellpose_clicks_leave_out_the_marks():
     cert = measure_areas_cellpose(img, [(100, 100), (330, 272), (301, 255)], 1.0, label_image=lab)
     assert [m["point"] for m in cert["measurements"]] == [[100, 100]]
     assert [q["reason"] for q in cert["left_out"]] == [DRAWN, DRAWN]
+
+
+def test_the_threshold_does_not_count_letters_or_bars():
+    from particert.threshold import measure_threshold
+
+    cert = measure_threshold(_with_marks(), 1.0, bright=True, min_area_px=30)
+    assert cert["result"]["n"] == 3  # two disks and the rod
+    assert sum("drawn on the image were left out" in w for w in cert["warnings"]) == 1

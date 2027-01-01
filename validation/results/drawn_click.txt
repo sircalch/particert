@@ -36,8 +36,39 @@ How it was set: on the even images 0-74. Earlier clicks (another seed) on all th
 showed two saturated particles taken for letters in odd SEM images, and the limit was tightened for them, so
 the SEM row is not fully independent; images 75-124 were marked and measured only once, at the end.
 
-What is still measured: grey letters that do not reach white or black, very small or blurred ones, panel
-letters standing alone (marked), bars that are not level, and anything in an image that is already black and
-white, where the rule is off. Saturated particles touching each other can get the mark without need (the 16).
-Cellpose clicks use the same rule; only checked there with a synthetic image. Lines and the threshold do not
-use it. Cost: 5 to 14 ms per click.
+
+2. Blurred letters, the threshold and Cellpose (same day)
+
+The tables above are of the first version. A blurred letter now also counts when one beside it on the line is
+sharp, and the threshold tool leaves out the marks it finds (before, it counted all of them, without a note).
+Set on the even images 0-74; images 125-149 (19 with marks) were marked and measured only after that.
+
+                                  images 75-124 (44)              images 125-149 (19)
+                                  used in section 1               not used
+                                  rule off    rule on             rule off    rule on
+one click on a mark                    306                             131
+  measured                          223          46                  91          21
+  without a mark                     89           6                  35           2
+one click on a particle, right      127         127                  51          51
+automatic threshold, both sides
+  objects on marks                  216          46                 105          22
+    without a mark                  216          37                 105          16
+  objects on particles              845         845                 242         242
+Cellpose click on a mark (1)           140                             131
+  measured                           98          13                  82          22
+  without a mark                     26           1                  23           0
+Cellpose click on a particle, right  70          70                  58          58
+(1) 22 of the 44 images: Cellpose is slow. One letter was measured without a mark.
+
+Threshold on 169 of the images from 150 on, no marks drawn by hand: 2693 of 2696 objects on annotated
+particles are kept; the three lost are letters printed over particles. About 10 % slower.
+
+Real particles with this version, new clicks (half to all of each set): 12498 clicks, 10 refused, all in
+published micrographs: nine on a letter or bar printed over the particle, or touching it, and one on a bright
+particle joined to the panel letter printed on it. SEM 2326 clicks, 4 marked; BAM 960, HRTEM 1998 and nuclei
+1176, none.
+
+What is still measured: grey letters that do not reach white or black, very small ones, panel letters
+standing alone (marked), bars that are not level, and anything in an image that is already black and white,
+where the rule is off. Lines do not use it: a line along a scale bar is usually drawn on purpose, to check
+the scale. Cost: 5 to 15 ms per click on a free computer.

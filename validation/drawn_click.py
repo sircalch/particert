@@ -5,9 +5,12 @@ this repository). drawn_marks.txt holds boxes drawn by eye around the marks of
 images 0-74 (set "a") and 75-124 (set "b"), in pixels: L letters, B bar, X
 label box. The rule was set on the even images of "a", and the limits of the
 letters were tightened once after looking at the particles refused in its odd
-images; "b" was marked and measured only after that.
+images; "b" was marked and measured only after that. Blurred letters and
+the threshold were added then; set "c" (125-149) was marked and measured after them.
 
-    python drawn_click.py marks EMPS a|b PART PARTS OUT.pkl   clicks on marks and particles, rule off and on
+    python drawn_click.py marks EMPS a|b|c PART PARTS OUT.pkl   clicks on marks and particles, rule off and on
+    python drawn_click.py cellpose EMPS a|b|c PART PARTS OUT.pkl   the same with Cellpose clicks
+    python drawn_click.py threshold EMPS a|b|c|rest [PART PARTS]   automatic threshold, rule off and on (rest: 150 on)
     python drawn_click.py particles EMPS SET PART PARTS SEED  the rule alone on clicks inside annotated particles
     python drawn_click.py summary OUT.pkl ...
 SET: emps or the start of a name in manual_benchmark.SETS. EMPS: its folder.
@@ -61,7 +64,7 @@ def on_mark(a, kind, box, rng):
     return [(int(xs[j]) + x0, int(ys[j]) + y0) for j in rng.choice(len(ys), min(len(ys), CLICKS[kind]), replace=False)]
 
 
-def marks(root, which, part, parts):
+def marks(root, which, part, parts, cellpose=False):
     pairs, rows, rule = emps(root), [], M._drawn
     for line in (Path(__file__).parent / "drawn_marks.txt").read_text().splitlines():
         words = line.split()
@@ -75,12 +78,18 @@ def marks(root, which, part, parts):
                   for p in on_mark(a, kind, [int(c) for c in box.split(",")], rng)]
         props = [q for q in measure.regionprops(lab) if q.area >= 100]
         points += [("P", inside(props[i], rng, 1, 0.5)[0], props[i].label) for i in rng.permutation(len(props))[:6]]
+        cells = C.labels(M._without_strip(a)[1], str(k)) if cellpose else None
         for kind, p, label in points:
             row = {"image": k, "kind": kind, "point": p}
+            mark = rule(M._without_strip(a)[1], *p)
             for name, use in (("off", lambda *_: None), ("on", rule)):
+                if name == "on" and mark != "maybe":  # slow: nothing else changes
+                    row[name] = None if mark else row["off"]
+                    continue
                 M._drawn, row[name] = use, None
                 try:
-                    m = M.measure_areas(a, [p], 1.0)["measurements"][0]
+                    m = (C.measure_areas_cellpose(a, [p], 1.0, label_image=cells) if cellpose
+                         else M.measure_areas(a, [p], 1.0))["measurements"][0]
                 except ValueError:
                     continue
                 o, true = C._raster(m["outline"], a.shape), lab == label
@@ -113,6 +122,47 @@ def particles(root, name, part, parts, seed):
     print(name, n, "clicks", dict(found), f"{1000 * spent / max(n, 1):.0f} ms per click")
 
 
+def threshold(root, which, part=0, parts=1):
+    """Objects of the automatic threshold with most of their area in the boxes of the
+    marks, or in annotated particles. Set "rest" has no boxes: only the particles count."""
+    import particert.threshold as T
+
+    pairs, rule, total = emps(root), T._marks, collections.Counter()
+    boxes = {}
+    for line in (Path(__file__).parent / "drawn_marks.txt").read_text().splitlines():
+        words = line.split()
+        if words[0] == which:
+            boxes[int(words[1])] = [[int(c) for c in b.split(",")] for b in words[3::2]]
+    images = [k for k in boxes or range(150, len(pairs)) if k % parts == part]
+    for k in images:
+        a = np.asarray(load_gray(pairs[k][0])[0], float)
+        lab = pairs[k][1]()[:a.shape[0]] > 0
+        marked = np.zeros(a.shape, bool)
+        for x0, y0, x1, y1 in boxes.get(k, []):
+            marked[max(y0 - 3, 0):y1 + 3, max(x0 - 3, 0):x1 + 3] = True
+        for bright in (True, False):
+            for name, use in (("off", lambda *_: (None, 0, set())), ("on", rule)):
+                T._marks, t = use, time.time()
+                try:
+                    got = T.measure_threshold(a, 1.0, bright=bright, min_area_px=40)["measurements"]
+                except ValueError:
+                    got = []
+                total[name, "ms"] += 1000 * (time.time() - t)
+                for m in got:
+                    o = C._raster(m["outline"], a.shape)
+                    if marked[o].mean() > 0.6:
+                        total[name, "on marks"] += 1
+                        total[name, "on marks, no mark"] += not m["check"]
+                    elif lab[o].mean() > 0.6:
+                        total[name, "on particles"] += 1
+                        total[name, "on particles, marked"] += m["check"]
+            if total["on", "on particles"] < total["off", "on particles"] - total["lost", ""]:
+                total["lost", ""] = total["off", "on particles"] - total["on", "on particles"]
+                print("  fewer particles in image", k, "bright" if bright else "dark")
+    T._marks = rule
+    print(which, len(images), "images", {" ".join(q).strip(): round(v) for q, v in sorted(total.items())})
+
+
 def summary(files):
     rows = [r for f in files for r in pickle.load(open(f, "rb"))]
     print(len({r["image"] for r in rows}), "images")
@@ -128,7 +178,9 @@ if __name__ == "__main__":
     job, rest = sys.argv[1], sys.argv[2:]
     if job == "summary":
         summary(rest)
-    elif job == "marks":
-        pickle.dump(marks(rest[0], rest[1], int(rest[2]), int(rest[3])), open(rest[4], "wb"))
+    elif job == "threshold":
+        threshold(*rest[:2], *(int(v) for v in rest[2:]))
+    elif job in ("marks", "cellpose"):
+        pickle.dump(marks(rest[0], rest[1], int(rest[2]), int(rest[3]), job == "cellpose"), open(rest[4], "wb"))
     else:
         particles(rest[0], rest[1], *(int(v) for v in rest[2:5]))

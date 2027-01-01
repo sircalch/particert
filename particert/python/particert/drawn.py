@@ -91,11 +91,13 @@ def _stroke(part):
     return 2 * r - 1 <= max(THIN * max(part.shape), 2), part.sum() / (2 * r - 0.5) ** 2
 
 
-def _flat(d, part, level):
-    """The middle of the strokes has one tone, which grain and shaded edges do not."""
+def _core(d, part, level):
+    """(the middle of the strokes is near the end of the range, and has one tone).
+    Grain and shaded edges do not; blurred letters only meet the first."""
     depth = ndi.distance_transform_edt(np.pad(part, 1))[1:-1, 1:-1]
     core = d[depth >= min(2, depth.max())]
-    return float((np.abs(core - np.median(core)) < FLAT).mean()) >= 0.6 and float(np.median(core)) < 0.5 * level
+    near = float(np.median(core)) < 0.5 * level
+    return near, near and float((np.abs(core - np.median(core)) < FLAT).mean()) >= 0.6
 
 
 def _clean(d, s, part, level):
@@ -152,6 +154,10 @@ def kind(a, x, y):
     return found
 
 
+def _sharp(clean, tone):
+    return clean >= 0.75 and tone <= 0.2 or clean >= 0.93 and tone <= 0.35
+
+
 def _letter(a, d, x, y, level, other_end):
     h, w = d.shape
     lab, _ = ndi.label(d < level, np.ones((3, 3)))
@@ -165,12 +171,13 @@ def _letter(a, d, x, y, level, other_end):
     if ph < 5 or ph > TEXT_SIZE * h or pw > 1.5 * TEXT_SIZE * w:
         return None
     thin, length = _stroke(part)
-    if not thin or not _flat(d[s], part, level):
+    near, flat = _core(d[s], part, level)
+    if not thin or not near:
         return None
     solid = _solid(part)
     hollow = length >= LONG and solid < HOLLOW or length >= LONG / 2 and solid < 0.65
     # Others of the same line: same foot or same head, close by, also thin.
-    mates, bent = 0, hollow
+    mates, bent, sure = 0, hollow, False
     for n, q in enumerate(places, 1):
         if n == k or q is None:
             continue
@@ -185,13 +192,15 @@ def _letter(a, d, x, y, level, other_end):
             continue
         other = lab[q] == n
         t, l = _stroke(other)
-        if t and _flat(d[q], other, level):
+        near, one_tone = _core(d[q], other, level)
+        if t and near and one_tone:
             mates += 1
+            sure = sure or _sharp(*_clean(d, q, other, level))
             bent = bent or (l >= LONG and _solid(other) < HOLLOW)
     clean, tone = _clean(d, s, part, level)
-    if mates and bent and (clean >= 0.75 and tone <= 0.2 or clean >= 0.93 and tone <= 0.35):
-        return "text"
-    if not (hollow or mates and bent) or clean < 0.92 or tone > (0.55 if mates and bent else 0.35):
+    if mates and bent and (flat and _sharp(clean, tone) or sure and clean >= 0.8 and tone <= 0.9):
+        return "text"  # a blurred letter counts when one beside it is sharp
+    if not flat or not (hollow or mates and bent) or clean < 0.92 or tone > (0.55 if mates and bent else 0.35):
         return None
     # Alone, but inside a label box.
     ring = ndi.binary_dilation(np.pad(part, 4), iterations=4) & ~ndi.binary_dilation(np.pad(part, 4), iterations=2)

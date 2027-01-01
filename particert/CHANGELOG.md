@@ -27,10 +27,13 @@
   3 of 240); no right outline was lost.
 - One click on a scale bar, a letter or a label drawn on the image is no longer
   measured as a particle; a lone shape that looks like a letter is marked to be
-  checked. On 44 published micrographs not used to set it, clicks on such marks
-  that were measured fell from 223 to 52 of 306, and without a mark from 89 to 6;
-  the same 127 particles were right. In 20254 clicks inside annotated particles
-  none was refused, except two that fell on a letter printed over the particle.
+  checked. On 19 published micrographs not used to set it, clicks on such marks
+  that were measured fell from 91 to 21 of 131, and without a mark from 35 to 2;
+  with Cellpose, from 82 to 22 and from 23 to 0. The same particles were right.
+  In 12498 clicks inside annotated particles one was wrongly refused, joined to a
+  letter printed on it.
+- The threshold no longer counts them either, and says how many it left out. On
+  those images, from 105 to 22; none of the 242 particles was lost.
 - Cellpose clicks: a region that may be the gap between touching particles is
   marked to be checked, with a note. On 178 SEM and TEM images 31 of 1068 clicks
   on the background returned something, now 6 of them without a mark (before 8).

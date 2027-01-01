@@ -51,13 +51,15 @@ def _split(mask):
     return lab > 0
 
 
-def _objects(g, level, bright, min_area, max_area, min_circ, exclude_edges, fill_holes, split, strip=None):
+def _objects(g, level, bright, min_area, max_area, min_circ, exclude_edges, fill_holes, split, strip=None, drawn=None):
     """(label image, numbers of the kept objects, their mask)."""
     from scipy import ndimage as ndi
 
     mask = g > level if bright else g <= level
     if strip:  # neither the strip nor its text is an object
         mask[strip[0]:strip[1]] = False
+    if drawn is not None:
+        mask &= ~drawn
     if fill_holes:
         mask = ndi.binary_fill_holes(mask)
     if split:
@@ -82,6 +84,30 @@ def _objects(g, level, bright, min_area, max_area, min_circ, exclude_edges, fill
                 continue
         keep.append(k)
     return lab, keep, mask
+
+
+def _marks(raw, g, lab, keep, bright):
+    """(mask of the scale bars, letters and labels among the objects, objects that may be one)."""
+    from scipy import ndimage as ndi
+
+    from .drawn import AT_END, FLAT, kind
+
+    far = (255.0 - g if bright else g) / 255.0  # from the end of the scale
+    boxes = ndi.find_objects(lab)
+    drawn, maybe = [], set()
+    for k in keep:
+        part = lab[boxes[k - 1]] == k
+        v = np.where(part, far[boxes[k - 1]], np.inf)
+        if v.min() > AT_END or (v[part] < FLAT).mean() < 0.05:  # quick: most particles end here
+            continue
+        flat = np.argwhere(v <= v.min() + 0.01)
+        y, x = flat[len(flat) // 2]
+        got = kind(raw, int(x) + boxes[k - 1][1].start, int(y) + boxes[k - 1][0].start)
+        if got == "maybe":
+            maybe.add(k)
+        elif got:
+            drawn.append(k)
+    return (ndi.binary_dilation(np.isin(lab, drawn), iterations=2) if drawn else None), len(drawn), maybe
 
 
 def _circularity(m) -> float:
@@ -116,7 +142,15 @@ def measure_threshold(image, pixel_size_nm=None, *, level=None, bright=None, min
         raise ValueError("no object at this threshold: move the level or lower the smallest area")
     if len(keep) > MAX_OBJECTS:
         raise ValueError(f"{len(keep)} objects: raise the smallest area (or check bright/dark)")
-    a = M._smooth(M._without_strip(raw)[1])
+    clean = M._without_strip(raw)[1]
+    drawn, n_drawn, maybe = _marks(clean, g, lab, keep, bright)
+    if n_drawn:
+        args += (drawn,)
+        lab, keep, mask = _objects(g, level, *args)
+        if not keep:
+            raise ValueError("only letters or a scale bar at this threshold: move the level")
+        maybe = _marks(clean, g, lab, keep, bright)[2] if maybe else maybe
+    a = M._smooth(clean)
     d = np.abs(np.diff(raw, axis=1))
     noise = float(1.4826 * np.median(d) / math.sqrt(2)) if d.size else 0.0
     boxes = ndi.find_objects(lab)
@@ -129,8 +163,12 @@ def measure_threshold(image, pixel_size_nm=None, *, level=None, bright=None, min
         i = len(ys) // 2
         m = M._measure_mask(m_, ndi.binary_dilation(m_), ndi.binary_erosion(m_), (c0, r0), a, noise, px,
                             pixel_size_u, False, [int(xs[i]) + c0, int(ys[i]) + r0])
-        m["check"] = False
+        m["check"] = k in maybe
         meas.append(m)
+    if n_drawn:
+        warnings.append(f"{n_drawn} scale bars, letters or labels drawn on the image were left out")
+    if maybe:
+        warnings.append(f"{len(maybe)} objects look like a letter or a bar drawn on the image; check that they are particles")
     mean = float(np.mean([m["value_nm"] for m in meas]))
 
     def mean_px(lv):

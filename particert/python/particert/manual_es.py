@@ -165,6 +165,12 @@ _TEXTS = {
     "the objects cover {} % of the image: check bright/dark":
         "los objetos cubren {} % de la imagen: revisa si son claros u oscuros",
     "the image has a single grey value: nothing to threshold": "la imagen tiene un solo tono de gris: no hay qué separar",
+    "{} scale bars, letters or labels drawn on the image were left out":
+        "no se contaron {} barras de escala, letras o etiquetas dibujadas en la imagen",
+    "{} objects look like a letter or a bar drawn on the image; check that they are particles":
+        "{} objetos parecen una letra o una barra dibujada en la imagen; revisa que sean partículas",
+    "only letters or a scale bar at this threshold: move the level":
+        "con este umbral solo quedan letras o una barra de escala: mueve el nivel",
     "no object at this threshold: move the level or lower the smallest area":
         "no hay objetos con este umbral: mueve el nivel o baja el área mínima",
     "{} objects: raise the smallest area (or check bright/dark)":
