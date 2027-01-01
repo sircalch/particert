@@ -1,0 +1,40 @@
+Several clicked particles inside one Cellpose object (cellpose_share.py, 2026-12-31). Right: IoU 0.5 or more.
+"a -> b": without and with dividing the object between the clicks (particert.cellpose_click.share).
+
+Before, only the first click of such an object was measured, as the whole object, and the others were "counted once".
+Now each pixel goes to the click with the cheapest path to it, where crossing an edge is expensive. Every divided
+particle is marked to be checked. Clicks closer than 0.7 radii are still one particle.
+
+1. Images used to choose the method and its limits (positions 0-24 of each set)
+EMPS, SEM and TEM: 24 images, 724 particles, 8 of them in 4 shared objects
+  measured 1 -> 2; right 1 -> 1; wrong 0 -> 1, without a mark 0 -> 0; median diameter error 0 -> 12 %
+  one particle clicked twice: 84, taken for two 0 -> 19
+SEM nanoparticles (Zenodo): 24 images, 4474 particles, 54 of them in 27 shared objects
+  measured 23 -> 44; right 7 -> 32; wrong 16 -> 12, without a mark 3 -> 0; median diameter error 71 -> 9 %
+  one particle clicked twice: 146, taken for two 0 -> 48
+BAM TiO2 SEM: 24 images, 3196 particles, 459 of them in 215 shared objects
+  measured 210 -> 425; right 81 -> 308; wrong 129 -> 117, without a mark 38 -> 1; median diameter error 49 -> 12 %
+  one particle clicked twice: 183, taken for two 0 -> 55
+
+On these images, right out of 459 (TiO2) and 54 (SEM) with other ways to divide the same objects: nearest click 304 and 31;
+watershed on the gradient 295 and 35 at best; the splitter of the classic method 233 and 29; this one 335 and 39
+(prototype scored on Cellpose's refined outline, before the limits of the full tool).
+
+2. Images not used for it, measured once (EMPS 24-84, SEM 24-54, TiO2 24-40)
+EMPS, SEM and TEM: 60 images, 1893 particles, 14 of them in 7 shared objects
+  measured 6 -> 12; right 2 -> 6; wrong 4 -> 6, without a mark 0 -> 0; median diameter error 69 -> 25 %
+  one particle clicked twice: 241, taken for two 0 -> 59
+SEM nanoparticles (Zenodo): 30 images, 2343 particles, 94 of them in 47 shared objects
+  measured 42 -> 84; right 8 -> 81; wrong 34 -> 3, without a mark 13 -> 0; median diameter error 27 -> 12 %
+  one particle clicked twice: 177, taken for two 0 -> 51
+BAM TiO2 SEM: 16 images, 1997 particles, 374 of them in 172 shared objects
+  measured 165 -> 352; right 69 -> 269; wrong 96 -> 83, without a mark 32 -> 0; median diameter error 41 -> 10 %
+  one particle clicked twice: 121, taken for two 1 -> 40
+
+Part 2 together: 482 particles in 226 shared objects: right 79 -> 356 (16 -> 74 %), wrong 134 -> 92, without a mark 45 -> 0.
+One part of the SEM set stopped with an error (an outline of one pixel from the classic method could not be drawn, a fault
+of the program since Cellpose clicks exist); it was corrected and that part run again, with the same rule.
+
+The price: two clicks far apart on one and the same particle are taken for two particles in 150 of 539 cases (28 %; the two
+clicks are at random in its inner half). Nothing in the image tells the two cases apart well; the note says to click once.
+Without the second click a hidden particle stays joined, and is only noticed if the click is near the edge (cellpose_objects.txt).

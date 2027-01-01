@@ -181,7 +181,8 @@ def _raster(outline, shape) -> np.ndarray:
     from PIL import Image, ImageDraw
 
     im = Image.new("1", (shape[1], shape[0]), 0)
-    ImageDraw.Draw(im).polygon([(float(x), float(y)) for x, y in outline], outline=1, fill=1)
+    pts = [(float(x), float(y)) for x, y in outline]
+    ImageDraw.Draw(im).polygon(pts * 2 if len(pts) < 2 else pts, outline=1, fill=1)  # one pixel has one point
     return np.asarray(im, dtype=bool)
 
 
@@ -213,6 +214,64 @@ def near_edge(outline, x: int, y: int) -> bool:
     return not (x0 <= x < x1 and y0 <= y < y1) or bool(depth[y - y0, x - x0] < NEAR_EDGE * depth.max())
 
 
+#: Two clicks in one Cellpose object are two particles if they are at least this
+#: far apart, in radii of a circle with the area each would have; an edge
+#: between them makes a pixel up to 1 + EDGE_COST times farther.
+APART, EDGE_COST = 0.7, 20.0
+
+
+def share(a: np.ndarray, masks, points):
+    """Divide one Cellpose object among the clicks in it: each pixel goes to the
+    click with the cheapest path to it, where crossing an edge is expensive.
+    ``masks``: [(mask, offset)], the object and its looser and tighter outlines.
+    Returns (owner of each point, {owner: masks of its part}, offset); points too
+    close together have the same owner. (validation/results/cellpose_share.txt)"""
+    from scipy import ndimage as ndi
+    from scipy import sparse
+    from scipy.sparse.csgraph import dijkstra
+
+    x0, y0 = (min(off[i] for _, off in masks) for i in (0, 1))
+    x1, y1 = (max(off[i] + m.shape[1 - i] for m, off in masks) for i in (0, 1))
+    full = []
+    for m, (c, r) in masks:
+        f = np.zeros((y1 - y0, x1 - x0), dtype=bool)
+        f[r - y0:r - y0 + m.shape[0], c - x0:c - x0 + m.shape[1]] = m
+        full.append(f)
+    m = full[0]
+    limit = APART * math.sqrt(m.sum() / math.pi) * math.sqrt(2 / len(points))
+    owner = {}
+    for p in points:
+        near = [q for q in dict.fromkeys(owner.values()) if math.dist(p, q) < limit]
+        owner[p] = min(near, key=lambda q: math.dist(p, q)) if near else p
+    seeds = list(dict.fromkeys(owner.values()))
+    if len(seeds) < 2:
+        return owner, {}, (x0, y0)
+    slope = ndi.gaussian_gradient_magnitude(a[y0:y1, x0:x1], 1.0)
+    cost = 1 + EDGE_COST * slope / max(float(np.percentile(slope[m], 95)), 1e-9)
+    number = np.full(m.shape, -1)
+    number[m] = np.arange(int(m.sum()))
+    h, w = m.shape
+    rows, cols, steps = [], [], []
+    for dy, dx, far in ((0, 1, 1.0), (1, 0, 1.0), (1, 1, math.sqrt(2)), (1, -1, math.sqrt(2))):
+        one = np.s_[:h - dy, max(0, -dx):w - max(dx, 0)]
+        two = np.s_[dy:, max(dx, 0):w - max(0, -dx)]
+        ok = (number[one] >= 0) & (number[two] >= 0)
+        rows.append(number[one][ok])
+        cols.append(number[two][ok])
+        steps.append((far * (cost[one] + cost[two]) / 2)[ok])
+    n = int(m.sum())
+    graph = sparse.csr_matrix((np.concatenate(steps), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
+    ys, xs = np.nonzero(m)
+    start = [int(np.argmin((xs + x0 - x) ** 2 + (ys + y0 - y) ** 2)) for x, y in seeds]
+    part = np.zeros(m.shape, dtype=np.int32)
+    part[m] = dijkstra(graph, directed=False, indices=start).argmin(axis=0) + 1
+    if np.bincount(part[m], minlength=len(seeds) + 1)[1:].min() < 20:
+        return {p: points[0] for p in points}, {}, (x0, y0)
+    iy, ix = ndi.distance_transform_edt(part == 0, return_distances=False, return_indices=True)
+    part = part[iy, ix]  # the looser outline takes the nearest part
+    return owner, {q: [f & (part == i) for f in full] for i, q in enumerate(seeds, 1)}, (x0, y0)
+
+
 def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                            pixel_size_u=M.DEFAULT_PIXEL_U, edge_level=0.5, label_image=None) -> dict:
     """As :func:`particert.manual.measure_areas`, separating particles with
@@ -241,6 +300,12 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
     usual = float(np.median([contrast(a, lab == k) for k in some])) if some else 0.0
     body = float(np.median(ndi.median(a, lab, some))) if some else 0.0
     ground = float(np.median(a[lab == 0])) if (lab == 0).any() else body
+    clicks, shared = {}, {}  # the points in each Cellpose object, and its parts
+    for p in points:
+        x, y = int(round(float(p[0]))), int(round(float(p[1])))
+        if 0 <= y < lab.shape[0] and 0 <= x < lab.shape[1] and not (strip and strip[0] <= y < strip[1]):
+            if (x, y) not in clicks.setdefault(int(lab[y, x]), []):
+                clicks[int(lab[y, x])].append((x, y))
     for p in points:
         x, y = int(round(float(p[0]))), int(round(float(p[1])))
         if not (0 <= y < lab.shape[0] and 0 <= x < lab.shape[1]):
@@ -263,8 +328,13 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                 warnings.append(f"point ({x}, {y}): only a part of a uniform region was taken; if it is one irregular particle "
                                 "(star, dendrite, amorphous), untick the Cellpose separation")
         if k:
-            if k in seen:
-                warnings.append(f"point ({x}, {y}): same object as number {seen[k]}; counted once")
+            if len(clicks[k]) > 1 and k not in shared:
+                shared[k] = share(a, [(mm, oo) for mm, oo in (refine(a, lab, k, edge_level + d) for d in (0, -0.15, 0.15))],
+                                  clicks[k])
+            owner, parts, corner = shared.get(k, ({}, {}, None))
+            who = owner.get((x, y), (x, y)) if parts else None
+            if (k, who) in seen:
+                warnings.append(f"point ({x}, {y}): same object as number {seen[k, who]}; counted once")
                 continue
             rows, cols = boxes[k - 1]
             if rows.start <= 0 or cols.start <= 0 or rows.stop >= lab.shape[0] or cols.stop >= lab.shape[1]:
@@ -276,15 +346,22 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                 left_out.append({"point": [x, y], "reason": M.BY_STRIP})
                 warnings.append(f"point ({x}, {y}): {M.BY_STRIP}; left out")
                 continue
-            looser, tighter = (refine(a, lab, k, edge_level + d)[0] for d in (-0.15, 0.15))
+            if parts:
+                (mask, looser, tighter), off = parts[who], corner
+            else:
+                looser, tighter = (refine(a, lab, k, edge_level + d)[0] for d in (-0.15, 0.15))
             m = M._measure_mask(mask, looser, tighter, off, a, noise, px, pixel_size_u, False, [x, y])
             if m["check"]:
                 warnings.append(f"object {len(meas) + 1}: {M.NOTCHES}")
-            if is_gap(a, lab, k, usual, ground, body):  # marked, not left out: 2 of 11 were real particles
+            if parts:
+                m["check"] = True
+                warnings.append(f"object {len(meas) + 1}: Cellpose joined it to another clicked particle; they were "
+                                "divided between the clicks; check the line between them, or click once if it is one particle")
+            elif is_gap(a, lab, k, usual, ground, body):  # marked, not left out: 2 of 11 were real particles
                 m["check"] = True
                 warnings.append(f"object {len(meas) + 1}: it may be the gap between other particles, not a particle "
                                 "(as dark or as light as the background, with particles around it); check it")
-            seen[k] = len(meas) + 1
+            seen[k, who] = len(meas) + 1
             n_cp += 1
             disagreement.append(min(abs(other["value_nm"] / m["value_nm"] - 1), 1.0) if other else 1.0)
         elif (other is not None and usual
@@ -304,7 +381,7 @@ def measure_areas_cellpose(image, points, pixel_size_nm=None, *, shape="auto",
                 left_out.append({"point": [x, y], "reason": "no particle found at this point"})
                 warnings.append(f"point ({x}, {y}): no particle found at this point; left out")
             continue
-        if near_edge(m["outline"], x, y):
+        if not (k and parts) and near_edge(m["outline"], x, y):
             m["check"] = True
             warnings.append(f"object {len(meas) + 1}: the click is at the edge of this outline; if you meant a smaller "
                             "particle beside or behind it, outline that one with points; if not, click nearer the centre")

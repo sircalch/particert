@@ -176,7 +176,9 @@ For areas, choose *Área* and click inside each object (particle, pore, grain,
 plate): it is outlined on its own and you get area, equivalent diameter and
 Feret diameters. On synthetic shapes the diameter was within 1 % on average
 from 40 px up and 1-3 % low at 10-20 px. Tick *Separar partículas juntas
-(Cellpose)* for objects that touch and for AFM images. Tick *Granos en
+(Cellpose)* for objects that touch and for AFM images, and click each particle
+once: if Cellpose joined two, the clicks divide them (74 % right on public SEM and
+TEM images, always marked to be checked, `validation/results/cellpose_share.txt`). Tick *Granos en
 contacto* for grains with no background between them (never certified).
 
 Lines on soft, dome-shaped objects come out short at half height (bacteria in

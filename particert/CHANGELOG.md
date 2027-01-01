@@ -28,6 +28,13 @@
   by another may have been joined to it. On 102 images not used to set it, wrong
   outlines without a mark went from 14 to 11 of 44, and 9 of 442 right ones got
   a mark they did not need.
+- Cellpose clicks: two or more clicks inside one Cellpose object now divide it
+  between them; before, only the first was measured, as the whole object. On 106
+  images not used to set it, 356 of 482 such particles were right (before 79),
+  and no wrong one was left without a mark (before 45). Two clicks far apart on
+  the same particle can now be taken for two, always marked: click once.
+- **Fixed:** a Cellpose click could stop with an error when the classic method
+  outlined a single pixel there.
 - **Fixed:** in the app, a file that cannot be used (wrong type, too many
   images) could cut the connection instead of showing the reason.
 

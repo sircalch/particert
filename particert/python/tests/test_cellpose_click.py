@@ -67,3 +67,25 @@ def test_a_click_at_the_edge_of_the_outline_is_marked():
         c = measure_areas_cellpose(img, [point], 1.0, label_image=lab)
         assert c["measurements"][0]["check"] is marked
         assert any("the click is at the edge" in w for w in c["warnings"]) is marked
+
+
+def test_two_clicks_divide_particles_that_cellpose_joined():
+    yy, xx = np.mgrid[:200, :200]
+    big, behind = np.hypot(xx - 80, yy - 100) <= 40, np.hypot(xx - 125, yy - 100) <= 25
+    img = np.full((200, 200), 40.0)
+    img[behind], img[big] = 130.0, 180.0
+    img = ndi.gaussian_filter(img, 1.0) + np.random.default_rng(1).normal(0, 2, img.shape)
+    lab = (big | behind).astype(np.int32)
+    c = measure_areas_cellpose(img, [[75, 100], [135, 100]], 1.0, label_image=lab)
+    first, second = c["measurements"]
+    assert abs(first["value_nm"] / 80 - 1) < 0.05 and first["check"] and second["check"]
+    assert abs(second["value_nm"] / (2 * np.sqrt((behind & ~big).sum() / np.pi)) - 1) < 0.08
+    assert sum("divided between the clicks" in w for w in c["warnings"]) == 2
+    c = measure_areas_cellpose(img, [[75, 100], [80, 104]], 1.0, label_image=lab)  # a double click
+    assert len(c["measurements"]) == 1 and any("counted once" in w for w in c["warnings"])
+
+
+def test_an_outline_of_one_pixel_is_drawn():
+    from particert.cellpose_click import _raster
+
+    assert np.argwhere(_raster([[3, 2]], (6, 6))).tolist() == [[2, 3]]
