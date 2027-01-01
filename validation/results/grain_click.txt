@@ -44,3 +44,24 @@ Gold nanorods and CsPbBr3 nanocrystals (real_rods_crystals.py): measured 105 of 
 
 5. Synthetic dots 4 to 20 px wide (dots_click.py, 36 per case): the same as in dots_click.txt except
 d  4 px noise 30 click: refused 17/36 (before 14/36)
+
+6. Tone of the particles (background.tone, is_other_tone; later on 2026-12-31). Three changes, on noisy images only:
+   - The image tells whether its particles are dark or light: how far its lightest spots rise over the usual level against
+     how far the darkest fall below it. 59 Pd/C images 0.53-0.79 at the middle scale; 12 Au/Ge 0.55-0.76; noise alone
+     0.99-1.03; SEM and fluorescence 1.03-3.1 (36 images). An outline of the opposite tone is left out (limits 0.85 and
+     1/0.85), unless it is plainly unlike its surroundings.
+   - An outline wider than 0.4 of the image that holds such particles is the support, and is left out.
+   - The limit of contrast against noise is 5 instead of 4.5.
+   Set on the 60 Pd/C images of parts 1 and 2 with new clicks: background 77 -> 32 of 720, right 64 -> 64, wrong 128 -> 108.
+
+   Check, measured once with new clicks (grain_click.py, "+"): the 56 images of part 3. Only their totals had been seen, but
+   no image of these two sets is new any more. Without the rules -> the rule of parts 1-5 -> all rules:
+HRTEM Pd/C (nNPipe): 36 images, 36 noisy
+  clicks on objects 216: right 47 -> 46 -> 46, wrong 134 -> 65 -> 61
+  clicks on background 432: returned 205 -> 50 -> 25, without a mark 1 -> 0 -> 0
+HRTEM Au/Ge (nNPipe): 20 images, 20 noisy
+  clicks on objects 109: right 89 -> 89 -> 89, wrong 3 -> 1 -> 1
+  clicks on background 240: returned 13 -> 4 -> 3, without a mark 0 -> 0 -> 0
+   THE RESULT TO QUOTE NOW: together 28 of 672 (4.2 %); Au/Ge 1.2 %, Pd/C 5.8 %, still a little over the aim of 5 %.
+   Synthetic dots, gold nanorods and CsPbBr3 nanocrystals: every result the same as before.
+   What was left on the 60 images used to set it is almost all dark patches, of the same tone as the particles.

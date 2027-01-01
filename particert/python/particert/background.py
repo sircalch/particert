@@ -174,13 +174,69 @@ def above_surroundings(a, mask, off) -> float:
 # clear of the noise or it is only a few grains wide, unless it is plainly unlike
 # the pixels around it. Set on half of the nNPipe HRTEM images and on synthetic
 # dots, checked on the other half (validation/results/grain_click.txt).
-CLEAR, GRAINS, PLAIN = 4.5, 6.0, 4.0
+CLEAR, GRAINS, PLAIN = 5.0, 6.0, 4.0
 
 
 def is_grain(a, mask, off, grain) -> bool:
     if above_surroundings(a, mask, off) >= PLAIN:
         return False
     return 2 * math.sqrt(mask.sum() / math.pi) < GRAINS * grain or above_noise(a, mask, off) < CLEAR
+
+
+# One tone of particle: the spots of the other tone are at most this share as strong.
+# Noise alone gives 0.99-1.03, HRTEM of dark particles 0.55-0.77, bright particles over 1 / 0.85.
+ONE_TONE = 0.85
+# Share of the image side from which an outline may be the support and not a particle.
+WIDE = 0.4
+
+
+def tone(a, inside=None) -> float:
+    """Are the particles of the image light or dark? How far the lightest spots
+    rise over the usual level, against how far the darkest fall below it, for
+    spots of about 1, 2 and 4 % of the image side (geometric mean). Below 1:
+    dark particles. ``inside``: only look there."""
+    logs = []
+    for share in (100, 50, 25):
+        size = max(a.shape) / share
+        b = max(1, int(size / 8))
+        h, w = a.shape[0] // b, a.shape[1] // b
+
+        def reduced(v):
+            return v[:h * b, :w * b].reshape(h, b, w, b).mean(axis=(1, 3))
+
+        small = reduced(a)
+        spots = ndi.gaussian_filter(small, size / 3 / b) - ndi.gaussian_filter(small, size / b)
+        if inside is not None:
+            spots = spots[ndi.binary_erosion(reduced(inside.astype(float)) > 0.99, iterations=max(1, int(size / b)))]
+        if spots.size < 500:
+            return 1.0
+        low, usual, high = np.percentile(spots, (0.5, 50, 99.5))
+        if high <= usual or low >= usual:
+            return 1.0
+        logs.append(math.log((high - usual) / (usual - low)))
+    return math.exp(float(np.mean(logs)))
+
+
+def is_other_tone(a, mask, off, image_tone) -> bool:
+    """On a noisy image whose particles are all dark (or all light), an outline of
+    the opposite tone is a piece of background, unless it is plainly unlike the
+    pixels around it; and a very wide one that holds such particles is the support."""
+    wide = 2 * math.sqrt(mask.sum() / math.pi) > WIDE * min(a.shape)
+    if wide:
+        full = np.zeros(a.shape, dtype=bool)
+        full[off[1]:off[1] + mask.shape[0], off[0]:off[0] + mask.shape[1]] = mask
+        return not ONE_TONE < tone(a, full) < 1 / ONE_TONE
+    if ONE_TONE < image_tone < 1 / ONE_TONE or above_surroundings(a, mask, off) >= PLAIN:
+        return False
+    pad = max(4, round(0.6 * math.sqrt(mask.sum() / math.pi))) + 2
+    mask = np.pad(mask, pad)
+    y0, x0 = off[1] - pad, off[0] - pad
+    view = a[max(y0, 0):y0 + mask.shape[0], max(x0, 0):x0 + mask.shape[1]]
+    mask = mask[max(-y0, 0):, max(-x0, 0):][:view.shape[0], :view.shape[1]]
+    ring = ndi.binary_dilation(mask, iterations=pad - 1) & ~ndi.binary_dilation(mask)
+    if not mask.any() or not ring.any():
+        return False
+    return (view[mask].mean() > view[ring].mean()) == (image_tone < 1)
 
 
 def is_background(row) -> bool:

@@ -65,6 +65,10 @@ _TEXTS = {
     "a particle, outline it with points":
         "punto ({}, {}): lo delineado casi no se distingue de su alrededor (ruido o fondo); no se midió. Si es una "
         "partícula, delinéala con «Puntos»",
+    "point ({}, {}): what was outlined is the support or a patch of it, lighter or darker the opposite way to the "
+    "particles of this image; left out. If you want to measure it, outline it with points":
+        "punto ({}, {}): lo delineado es el soporte o una mancha de él, de tono contrario al de las partículas de esta "
+        "imagen; no se midió. Si quieres medirlo, delinéalo con «Puntos»",
     "point ({}, {}): this looks like background (a gap or a faint patch), not like the other particles; left out. "
     "Outline it with points if it is one":
         "punto ({}, {}): parece fondo (un hueco o una mancha tenue), no una partícula como las otras; no se midió. Si "

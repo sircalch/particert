@@ -196,6 +196,31 @@ def test_grain_is_told_from_a_particle_on_a_noisy_image():
         assert background.is_grain(img, speck == k, (0, 250), grain)
 
 
+def test_light_patches_are_background_when_the_particles_are_dark():
+    from particert import background
+
+    rng = np.random.default_rng(6)
+    yy, xx = np.mgrid[:800, :800]
+    img = ndimage.gaussian_filter(rng.normal(0, 1, (800, 800)), 2.0)
+    img = 100 + 20 * img / img.std()
+    assert 0.9 < background.tone(img) < 1.1  # noise alone has no tone
+    dark = np.zeros((800, 800), dtype=bool)
+    for x, y in ((150, 150), (400, 200), (650, 150), (200, 600), (500, 620)):
+        dark |= (xx - x) ** 2 + (yy - y) ** 2 <= 25**2
+    patch = (xx - 650) ** 2 + (yy - 450) ** 2 <= 20**2
+    img[dark] -= 50
+    img[patch] += 30
+    found = background.tone(img)
+    assert found < background.ONE_TONE
+    one = (xx - 400) ** 2 + (yy - 200) ** 2 <= 25**2
+    assert background.is_other_tone(img, patch, (0, 0), found)
+    assert not background.is_other_tone(img, one, (0, 0), found)
+    support = (xx - 400) ** 2 + (yy - 400) ** 2 <= 380**2
+    assert background.is_other_tone(img, support, (0, 0), found)  # it holds the particles
+    img[patch] += 120  # plainly lighter: not a patch of support
+    assert not background.is_other_tone(img, patch, (0, 0), found)
+
+
 def test_object_next_to_a_black_data_bar():
     img = np.full((240, 320), 95.0)
     img[60:140, 100:180] = 180.0

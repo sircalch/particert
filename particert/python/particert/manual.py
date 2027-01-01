@@ -1347,7 +1347,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
 
     seg_level = max(0.5, edge_level)
     found, warnings = [], []
-    gm = stats = grain = None
+    gm = stats = grain = image_tone = None
     second = set()  # points outlined on the second attempt (chooser.first)
 
     def again(x, y, reason):
@@ -1512,7 +1512,7 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             if chosen:
                 main, lo, hi, off = chosen
         stands = _stand_out(main, raw, off)
-        empty, doubtful = stands < MIN_STAND_OUT, False
+        empty, doubtful, other_tone = stands < MIN_STAND_OUT, False, False
         soft = (x, y) in second  # unless its edge turns out to be sharp
         # Objects cut from a shared region have edges no threshold reproduces.
         if not empty and edge_level == 0.5 and len(members) == 1 and first not in divided:
@@ -1551,8 +1551,14 @@ def measure_areas(image, points, pixel_size_nm=None, *, shape="auto", edge_level
             if not empty and background.noisy(stats):
                 grain = background.grain_size(a) if grain is None else grain
                 empty = background.is_grain(a, main, off, grain)
+                if not empty:
+                    image_tone = background.tone(a) if image_tone is None else image_tone
+                    empty = other_tone = background.is_other_tone(a, main, off, image_tone)
         if empty:
-            warnings.append(f"point ({x}, {y}): what was outlined barely differs from its surroundings (noise or "
+            warnings.append(f"point ({x}, {y}): what was outlined is the support or a patch of it, lighter or darker the "
+                            "opposite way to the particles of this image; left out. If you want to measure it, outline "
+                            "it with points" if other_tone else
+                            f"point ({x}, {y}): what was outlined barely differs from its surroundings (noise or "
                             "background); left out. If it is a particle, outline it with points")
             left_out.append({"point": [x, y], "reason": "no particle found at this point"})
             by_rays.pop()
